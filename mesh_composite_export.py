@@ -1,7 +1,7 @@
 """Split structured blocks into pairwise-conformal export blocks.
 
-Legacy STAR macros assume six blocks per channel. This explicit export plan
-is not a SubchannelMeshResult and must not bypass that macro's topology guard.
+This explicit export plan is not a SubchannelMeshResult. Its physical-face
+catalog is not yet consumed by the STAR macro; the topology guard stays active.
 """
 from dataclasses import dataclass
 import numpy as np
@@ -20,6 +20,9 @@ class ConformalExportPlan:
     external_faces: tuple  # child block, face, boundary tag
     node_ids: tuple
     points: np.ndarray
+    physical_faces: tuple = ()
+    source_contacts: tuple = ()
+    block_source_ids: tuple = ()
 
 
 def _axis(face):return 1 if face.startswith('i_') else 0
@@ -54,7 +57,7 @@ def prepare_composite_export(blocks,pairwise,composites,*,tol=1e-12,boundary_tag
         refs=((it.block_a,it.face_a),(it.block_b,it.face_b))
         if refs[0]==refs[1] or any(ref in reserved for ref in refs):raise ValueError('Повторное владение обычной гранью.')
         reserved.update(refs)
-        links.append((it.block_a,it.face_a,it.block_b,it.face_b,0,len(face_nodes(blocks[it.block_a],it.face_a))-1,it.reversed))
+        links.append((it.block_a,it.face_a,it.block_b,it.face_b,0,len(face_nodes(blocks[it.block_a],it.face_a))-1,bool(it.reversed)))
     for it in composites:
         links.extend((it.block_a,it.face_a,p.block_b,p.face_b,p.start_a,p.stop_a,p.reversed) for p in it.pieces)
     cuts=[[{0,x.shape[0]-1},{0,x.shape[1]-1}] for x,y in blocks]
@@ -158,6 +161,9 @@ def export_composite_plot3d(plan,params,filename):
     manifest=dict(schema=1,kind='conformal_split_plot3d',star_setup_ready=False,
         extrusion=dict(cells=params.nz,height_m=params.z_len,node_id_rule='section_id + k * section_node_count'),
         section_node_count=len(plan.points),points_m=plan.points.tolist(),
+        physical_faces=[asdict(face) for face in plan.physical_faces],
+        source_contacts=[asdict(contact) for contact in plan.source_contacts],
+        block_source_ids=list(plan.block_source_ids),
         blocks=[dict(source=list(source),node_ids=ids.tolist()) for source,ids in zip(plan.sources,plan.node_ids)],
         interfaces=[asdict(it) for it in plan.interfaces],
         external_faces=[dict(block=bid,face=face,tag=tag) for bid,face,tag in plan.external_faces])
