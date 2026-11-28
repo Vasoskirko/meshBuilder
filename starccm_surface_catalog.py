@@ -5,6 +5,9 @@ from starccm_export_geometry import export_geometry,surface_signature
 
 
 def surface_catalog(result,model,rod_mode='sectors_60',fuse=False):
+    if getattr(result,'physical_plan',None) is not None:
+        from starccm_prepared_mesh import prepared_surface_catalog
+        return prepared_surface_catalog(result,model,rod_mode,fuse)
     _,domains=export_geometry(result,model)
     if not domains:return dict(domains=[],rods=[],sides=[],endcaps=[],fused=fuse)
     source={d['source_id']:d['number'] for d in domains}

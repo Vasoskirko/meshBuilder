@@ -59,6 +59,7 @@ class SubchannelMeshResult:
     block_params: list = field(default_factory=list)
     intended_interfaces: tuple = ()
     composite_interfaces: tuple = ()
+    physical_plan: object = None
 
 def _face_nodes(block, face):
     v = np.stack(block, axis=-1)

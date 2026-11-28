@@ -25,6 +25,8 @@ QUALITY_METRICS = (
 
 
 def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_props, yplus_data, options):
+    if getattr(mesh_result,'physical_plan',None) is not None:
+        options=dict(options);options.setdefault('rod_wall_mode','by_rod')
     workflow=None
     if 'workflow' in options:
         from copy import deepcopy
@@ -53,12 +55,18 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         dx2 = bx[:-1, 1:] - bx[1:, :-1]; dy2 = by[:-1, 1:] - by[1:, :-1]
         s_in_total += float((0.5 * np.abs(dx1 * dy2 - dy1 * dx2)).sum())
 
-    p_wet_total = 0.0
-    for idx, (bx, by) in enumerate(blocks):
-        starts_at_wall = mesh_result.wall_starts[idx] if hasattr(mesh_result, "wall_starts") and idx < len(mesh_result.wall_starts) else True
-        x_w, y_w = (bx[:, 0], by[:, 0]) if starts_at_wall else (bx[:, -1], by[:, -1])
-        p_wet_total += float(np.hypot(np.diff(x_w), np.diff(y_w)).sum())
-
+    if getattr(mesh_result,'physical_plan',None) is not None:
+        from mesh_interface_diagnostics import face_nodes
+        p_wet_total=sum(float(np.linalg.norm(np.diff(face_nodes(blocks[f.block],f.face),axis=0),axis=1).sum())
+                        for f in mesh_result.physical_plan.physical_faces if f.kind in ('rod','shell'))
+        if not options.get('inner_fuse',True):raise ValueError('Подготовленный план требует объединения внутренних блоков.')
+        if workflow and workflow.get('tdc_enabled'):raise ValueError('TDC для подготовленной периферийной схемы ещё не проверен.')
+    else:
+        p_wet_total = 0.0
+        for idx, (bx, by) in enumerate(blocks):
+            starts_at_wall = mesh_result.wall_starts[idx] if hasattr(mesh_result, "wall_starts") and idx < len(mesh_result.wall_starts) else True
+            x_w, y_w = (bx[:, 0], by[:, 0]) if starts_at_wall else (bx[:, -1], by[:, -1])
+            p_wet_total += float(np.hypot(np.diff(x_w), np.diff(y_w)).sum())
     if p_wet_total <= 1e-9: p_wet_total = 0.0285885
     if s_in_total <= 1e-12: s_in_total = 5.22986e-5
 
@@ -420,6 +428,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('                int identity = classifyBoundary(bd.area, bd.cx, bd.cy, boundaryGeometry);')
     c.append('                if (identity == 0) gaps.add(bd);')
     c.append('                else if (identity > 0) { rods.add(bd); rodIds.put(bd.bnd, identity - 1); }')
+    c.append('                else if (identity <= -2) bd.bnd.setPresentationName("shell_"+subNum+"_W"+(-identity-2));')
     c.append('                else throw new IllegalStateException("Неизвестная боковая поверхность: " + bd.bnd.getPresentationName() + "; проверьте геометрию импорта.");')
     c.append('            }')
     c.append('            for (BoundaryData bd : gaps) {')
@@ -972,13 +981,13 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('')
     c.extend(r"""
     private int classifyBoundary(double area, double x, double y, double[][] signatures) {
-        int identity = -1;
+        int identity = -1; boolean matched=false;
         for (double[] row : signatures) {
             if (Math.abs(area - row[2]) <= Math.max(1e-5, row[2] * 2e-4)
                     && Math.hypot(x - row[3], y - row[4]) <= 1e-7) {
-                int candidate = row[0] == 0 ? 0 : 1 + (int) row[1];
-                if (identity >= 0 && identity != candidate) throw new IllegalStateException("Неоднозначная геометрия поверхности");
-                identity = candidate;
+                int candidate = row[0] == 2 ? -2-(int)row[1] : (row[0] == 0 ? 0 : 1 + (int) row[1]);
+                if (matched && identity != candidate) throw new IllegalStateException("Неоднозначная геометрия поверхности");
+                identity = candidate; matched=true;
             }
         }
         return identity;

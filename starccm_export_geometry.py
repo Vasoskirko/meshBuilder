@@ -21,6 +21,9 @@ def export_geometry(result, model):
     """Use the actual block order, not the mutable GUI selection order."""
     from mesh_interface_diagnostics import require_star_conformity
     require_star_conformity(result)
+    if getattr(result,'physical_plan',None) is not None:
+        from starccm_prepared_mesh import prepared_geometry
+        return prepared_geometry(result,model)
     blocks = result.blocks
     instances = getattr(result, 'instances_map', [])
     signatures = []
