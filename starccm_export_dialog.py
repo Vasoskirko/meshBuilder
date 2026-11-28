@@ -424,6 +424,14 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.generate_button = btn_gen
         from starccm_unified_ui import install
         install(self, main_lay, lbl_header)
+        self.restrict_prepared_controls()
+
+    def restrict_prepared_controls(self):
+        if getattr(self.mesh_result,'physical_plan',None) is not None:
+            self.tdc_enabled.setChecked(False);self.tdc_enabled.setEnabled(False)
+            self.tdc_enabled.setToolTip('TDC периферийной схемы ещё не проверен.')
+            self.rb_wall_60.setText('По исходным участкам стержней')
+            self.export_mode.setCurrentIndex(self.export_mode.findData('general'))
 
     def update_dependencies(self):
         self.spin_n_planes.setEnabled(self.chk_g_n_planes.isChecked())
@@ -592,6 +600,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.export_mode.setCurrentIndex(self.export_mode.findData(values["export_mode"]))
         from starccm_unified_ui import apply_workflow
         apply_workflow(self,values["workflow"])
+        self.restrict_prepared_controls()
         self.update_dz_hint()
         self.update_dependencies()
 
@@ -619,6 +628,8 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             except (OSError, ValueError) as exc:QMessageBox.warning(self, "Профиль экспорта", str(exc))
 
     def generate_and_save(self):
+        if getattr(self.mesh_result,'physical_plan',None) is not None and self.export_mode.currentData()!='general':
+            QMessageBox.warning(self,'TDC недоступен','TDC для периферийной схемы ещё не проверен.');return
         if getattr(self,'_export_job',None) is not None:return
         if self.export_mode.currentData() in ('tmc_reference','tdc'):
             from starccm_unified_export import export_tdc
@@ -672,6 +683,21 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         def log(text):
             if parent is not None and hasattr(parent,'append_mesh_message'):parent.append_mesh_message(text)
         def compute(progress):
+            if getattr(result,'physical_plan',None) is not None:
+                from starccm_prepared_mesh import write_prepared_star_bundle
+                from starccm_tmc_export import _publish
+                import json
+                progress(5,'Подготовка периферийного комплекта')
+                with tempfile.TemporaryDirectory(prefix='.peripheral_export_',dir=p_macro.parent) as tmp:
+                    staged=write_prepared_star_bundle(tmp,p_xyz.name,result.physical_plan,result.params,model,fluid,yp,opts)
+                    code=staged[2].read_text(encoding='utf-8').replace('public class setup_starccm_subchannels ','public class '+p_macro.stem+' ')
+                    staged[2].write_text(code,encoding='utf-8')
+                    metadata=json.loads(staged[1].read_text(encoding='utf-8'));metadata['macro']=p_macro.name
+                    staged[1].write_text(json.dumps(metadata,ensure_ascii=False),encoding='utf-8')
+                    progress(97,'Публикация сетки, связности и макроса')
+                    meta_path=Path(str(p_xyz)+'.topology.json')
+                    _publish({p_xyz:staged[0],meta_path:staged[1],p_macro:staged[2]})
+                return p_xyz,p_macro,meta_path
             progress(2,'Генерация Java-макроса')
             java_code=smg.generate_starccm_java_macro(xyz_filename=p_xyz.name,
                 mesh_result=result,bundle_model=model,fluid_props=fluid,yplus_data=yp,options=opts)

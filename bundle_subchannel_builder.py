@@ -140,6 +140,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
 
     def mesh_inputs(self):
         """Snapshot build inputs, excluding selection/highlight of the editor target."""
+        if getattr(self,'_peripheral_mode',False):return self.peripheral_panel.inputs()
         panel = self.mesh_subpanel
         from bundle_local_core import wall_params,DEFAULTS
         layer = deepcopy((
@@ -174,7 +175,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             return
         try:
             # Commit visible wall drafts before direct export/fill checks too.
-            self.mesh_subpanel.save_current_ui_to_active_scope()
+            if not getattr(self,'_peripheral_mode',False):self.mesh_subpanel.save_current_ui_to_active_scope()
             layer, core = self.mesh_inputs()
         except ValueError:
             layer, core = None, None
@@ -183,6 +184,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self._layer_inputs = None
         if self._mesh_inputs is not None and (layer, core) != self._mesh_inputs:
             self.current_mesh_result = None
+            if hasattr(self,'peripheral_panel'):self.peripheral_panel.set_export_enabled(False)
             self.clear_mesh_diagnostics()
             self.current_quality_report = None
             self._mesh_inputs = None
@@ -820,6 +822,11 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         blockers=[QSignalBlocker(widget) for widget in widgets]
         p.updating=True
         try:
+            self._peripheral_mode=False
+            self._peripheral_settings=project.data['mesh']['peripheral']
+            if hasattr(self,'peripheral_panel'):
+                from bundle_peripheral_ui import DEFAULTS
+                self.peripheral_panel.apply(self._peripheral_settings or DEFAULTS);self.peripheral_panel.set_export_enabled(False)
             self.model=project.model;self.base_params=project.base
             self.template_configs=project.templates;self.block_custom_configs=project.blocks
             self.current_mesh_result=None;self.current_layer_result=None;self.current_quality_report=None
@@ -863,6 +870,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self._custom_limits=None;self.update_inspector();self.on_fit_view();self.rebuild_view()
         self.tabs.setCurrentIndex(view['tab'])
         self.left_stack.setCurrentIndex(1 if view['tab']>0 and self.model.selected_subchannels else 0)
+        if view['tab']>0 and len(self.model.selected_subchannels)==1 and self.model.subchannels[next(iter(self.model.selected_subchannels))].sub_type=='peripheral':
+            from bundle_peripheral_ui import activate
+            activate(self);self.tabs.setCurrentIndex(view['tab'])
         p.current_fluid_props={};p.last_yplus_result={}
         if p.yplus_saved_state:
             # Recompute reference quantities from inputs, never trust serialized results.
@@ -878,6 +888,10 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
 
 
     def switch_to_mesh_mode(self):
+        if len(self.model.selected_subchannels)==1 and self.model.subchannels[next(iter(self.model.selected_subchannels))].sub_type=='peripheral':
+            from bundle_peripheral_ui import activate
+            activate(self);return
+        self._peripheral_mode=False
         from meshbuilder.geometry.mesh_support import require_supported_mesh
         try:require_supported_mesh(self.model,self.model.selected_subchannels)
         except ValueError as error:
@@ -1368,9 +1382,11 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
 
             gid = k + 1
             is_active = gid in self.mesh_subpanel.selected_block_ids() if self.mesh_subpanel.scope_mode=="block" else self.highlighted_block_id == gid
-            is_custom = gid in self.block_custom_configs
-            tid = self.get_template_for_block(gid)
-            has_tmpl = tid in self.template_configs
+            peripheral=getattr(self,'_peripheral_mode',False)
+            if peripheral:is_active=self.highlighted_block_id==gid
+            is_custom = not peripheral and gid in self.block_custom_configs
+            tid = self.get_template_for_block(gid) if not peripheral else 0
+            has_tmpl = not peripheral and tid in self.template_configs
 
             # Ownership/selection belongs to the block badge, not its physical
             # boundary: otherwise rod walls look like faulty interfaces.
@@ -1426,6 +1442,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         return QMessageBox.question(self,'Проблемы стыков',text,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
 
     def on_select_mesh_block(self,event):
+        if getattr(self,'_peripheral_mode',False):return
         if event.inaxes is not self.ax_mesh or event.button!=1 or self.current_mesh_result is None:return
         if self.btn_ruler.isChecked() or getattr(self.toolbar_mesh,'mode','') or getattr(self,'_mesh_diagnostic',None):return
         from matplotlib.path import Path
@@ -1499,6 +1516,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             if self.star_export_options is not None:
                 try:dlg.apply_options(self.star_export_options)
                 except ValueError as exc:self.append_mesh_message(f'Сохранённые настройки экспорта не подходят новой сетке: {exc}. Окно открыто со значениями по умолчанию.')
+            if hasattr(dlg,'restrict_prepared_controls'):dlg.restrict_prepared_controls()
             dlg.exec()
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка", f"Не удалось открыть окно экспорта STAR-CCM+:\n{exc}")

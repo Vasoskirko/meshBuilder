@@ -114,7 +114,14 @@ def validate_project(data):
     if data['format']!=FORMAT or type(data['version']) is not int or data['version'] not in (1,VERSION):raise BundleProjectError('Неизвестный формат или версия проекта')
     data=deepcopy(data);data['version']=VERSION
     model=restore_geometry(data['geometry'])
-    mesh=data['mesh'];keys(mesh,('base','templates','blocks','core'),'Сетка');base=params(mesh['base'])
+    mesh=data['mesh']
+    if not isinstance(mesh,dict):raise BundleProjectError('Сетка: требуется объект')
+    mesh.setdefault('peripheral',None)
+    keys(mesh,('base','templates','blocks','core','peripheral'),'Сетка');base=params(mesh['base'])
+    if mesh['peripheral'] is not None:
+        from bundle_peripheral_settings import validate_settings
+        try:mesh['peripheral']=validate_settings(mesh['peripheral'])
+        except ValueError as error:raise BundleProjectError(str(error)) from error
     tbind,bbind=bindings(model)
     def overrides(raw,expected):
         if not isinstance(raw,dict):raise BundleProjectError('Неверные переопределения')
@@ -161,6 +168,8 @@ def commit_active_inputs(owner):
     for widget in owner.geometry_controls():
         if not widget.hasAcceptableInput():raise BundleProjectError('Проверьте ввод геометрии')
         with QSignalBlocker(widget):widget.interpretText()
+    if getattr(owner,'_peripheral_mode',False):
+        owner.peripheral_panel.state();owner.validate_mesh_inputs();return
     if p.current_law()=='wall_core':
         name='core_layers' if p.combo_core_mode.currentData()=='fixed_count' else 'core_max_cells'
         if not p.fields[name].hasAcceptableInput():raise BundleProjectError('Проверьте число слоёв ядра')
@@ -193,7 +202,8 @@ def capture_project(owner):
     view=dict(scope=p.scope_mode,template=p.combo_templates.currentData(),block=p.combo_blocks.currentData(),tab=owner.tabs.currentIndex(),detail=owner.combo_detail.currentData(),geometry_inputs=[w.value() for w in owner.geometry_controls()])
     # Geometry view may not have populated block editors yet.
     if not tb:view.update(scope='all',template=None,block=None)
-    data=dict(format=FORMAT,version=VERSION,geometry=geometry(owner.model),mesh=dict(base=asdict(owner.base_params),templates=encode(owner.template_configs,tb),blocks=encode(owner.block_custom_configs,bb),core=core),
+    peripheral=owner.peripheral_panel.state() if hasattr(owner,'peripheral_panel') else getattr(owner,'_peripheral_settings',None)
+    data=dict(format=FORMAT,version=VERSION,geometry=geometry(owner.model),mesh=dict(base=asdict(owner.base_params),templates=encode(owner.template_configs,tb),blocks=encode(owner.block_custom_configs,bb),core=core,peripheral=peripheral),
         calculator=deepcopy(p.yplus_saved_state),export=deepcopy(getattr(owner,'star_export_options',None)),view=view)
     return validate_project(data)
 
