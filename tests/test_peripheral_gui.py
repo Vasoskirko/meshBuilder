@@ -21,11 +21,11 @@ class PeripheralGuiTests(unittest.TestCase):
         return w,p
     def build(self,w,p):
         with patch('bundle_peripheral_ui.QMessageBox.warning') as warning:p.build();warning.assert_not_called()
-        self.assertTrue(w.can_export_mesh());self.assertEqual(len(w.current_mesh_result.blocks),10)
+        self.assertTrue(w.can_export_mesh());self.assertEqual(len(w.current_mesh_result.blocks),6)
     def test_build_edit_direct_exports_blocked_rebuild_allowed(self):
         w,p=self.window();self.build(w,p)
         self.assertEqual(w.left_stack.currentIndex(),w._peripheral_page)
-        self.assertEqual(w.tabs.currentIndex(),1);self.assertEqual(w.table_blocks.rowCount(),10)
+        self.assertEqual(w.tabs.currentIndex(),1);self.assertEqual(w.table_blocks.rowCount(),6)
         self.assertTrue(w.ax_mesh.collections);self.assertTrue(w.ax_layers.lines)
         for name in ('height','rod_thickness','shell_growth'):
             self.build(w,p);p.fields[name].setValue(p.fields[name].value()+.01)

@@ -14,6 +14,6 @@ def validate_settings(data):
             if type(value) is not bool:raise ValueError('Неверная настройка Hermite.')
         elif type(value) not in ((int,) if type(default) is int else (int,float)) or not math.isfinite(value) or not RANGES[key][0]<=value<=RANGES[key][1]:
             raise ValueError('Неверный параметр периферийной сетки: '+key)
-    cells=(data['ni']-1)*(4*(data['nj']-1)+4*data['rod_cells']+2*data['shell_cells'])*data['nz']
+    cells=(data['ni']-1)*(6*(data['nj']-1)+4*data['rod_cells']+2*data['shell_cells'])*data['nz']
     if cells>2000000:raise ValueError('Для первого периферийного режима доступно до 2 млн ячеек. Уменьшите разбиение.')
-    return dict(data)
+    return dict(data,hermite=True)

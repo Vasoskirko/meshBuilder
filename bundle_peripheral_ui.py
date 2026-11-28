@@ -16,7 +16,7 @@ class CompactDecimalSpinBox(DecimalSpinBox):
 
 
 def build_single(model,sid,base,data,progress):
-    from meshbuilder.geometry.peripheral_mesh import build_peripheral_layered_preview
+    from meshbuilder.geometry.peripheral_six import build_six_peripheral
     from mesh_subchannel import _candidate_face_pairs
     from mesh_interface_diagnostics import face_nodes
     from mesh_core import BlockInterface
@@ -24,10 +24,10 @@ def build_single(model,sid,base,data,progress):
     from starccm_physical_boundaries import with_physical_boundaries
     from starccm_prepared_mesh import as_star_mesh
     data=validate_settings(data);progress(5,'Построение слоёв и ядра')
-    blocks=build_peripheral_layered_preview(model,sid,data['ni'],data['nj'],rod_thickness=data['rod_thickness']*1e-3,
+    blocks,diagnostics=build_six_peripheral(model,sid,data['ni'],data['nj'],rod_thickness=data['rod_thickness']*1e-3,
         rod_cells=data['rod_cells'],rod_growth=data['rod_growth'],shell_thickness=data['shell_thickness']*1e-3,
-        shell_cells=data['shell_cells'],shell_growth=data['shell_growth'],clustering=data['clustering'],hermite=data['hermite'])
-    progress(25,'Проверка стыков')
+        shell_cells=data['shell_cells'],shell_growth=data['shell_growth'],alignment=data['clustering'],progress=progress)
+    progress(55,'Проверка стыков')
     faces=[(bid,face,face_nodes(block,face)) for bid,block in enumerate(blocks) for face in ('i_min','i_max','j_min','j_max')]
     interfaces=[]
     for i,j in _candidate_face_pairs(faces,1e-12):
@@ -35,7 +35,7 @@ def build_single(model,sid,base,data,progress):
         if a==b or u.shape!=v.shape:continue
         if np.allclose(u,v,rtol=0,atol=1e-12):interfaces.append(BlockInterface(a,fa,b,fb))
         elif np.allclose(u,v[::-1],rtol=0,atol=1e-12):interfaces.append(BlockInterface(a,fa,b,fb,True))
-    if len(interfaces)!=12:raise ValueError('Не удалось подтвердить все 12 стыков периферийной сетки.')
+    if len(interfaces)!=6:raise ValueError('Не удалось подтвердить все 6 стыков периферийной сетки.')
     plan=prepare_composite_export(blocks,interfaces,())
     plan=with_physical_boundaries(plan,model,[sid]*len(blocks))
     params=replace(base,ni=data['ni'],nj=data['nj'],nz=data['nz'],z_len=data['height']*1e-3,law='uniform',mode='shape_count')
@@ -44,13 +44,14 @@ def build_single(model,sid,base,data,progress):
     from mesh_subchannel import BlockMetricsInfo
     metrics=[]
     for i,((x,y),w) in enumerate(zip(result.blocks,widths)):
-        role='Ядро' if i<4 else 'Оболочка' if i<6 else 'Стержень'
-        rod=model.rods[model.subchannels[sid].rod_ids[0 if i<8 else 1]] if i>=6 else None
+        physical=next(f for f in plan.physical_faces if f.block==i and f.kind in ('rod','shell'))
+        role='Стержень → ядро' if physical.kind=='rod' else 'Оболочка → ядро'
+        rod=model.rods[physical.entity_id] if physical.kind=='rod' else None
         ds=float(np.hypot(np.diff(x[:,0]),np.diff(y[:,0])).mean())
         metrics.append(BlockMetricsInfo(i+1,sid,i+1,0,'uniform',role,role+(f' R{rod.rod_id}' if rod else ''),
             rod.diameter if rod else 0.,x.shape[0],x.shape[1],params.nz,float(w[:,0].mean()*1e6),float(w[:,-1].mean()*1e6),
             ds*1e6,float(np.hypot(np.diff(x[:,-1]),np.diff(y[:,-1])).mean()*1e6),1.,ds/float(w[:,0].mean()),role))
-    return replace(result,all_block_widths=widths,block_metrics=metrics)
+    return replace(result,all_block_widths=widths,block_metrics=metrics,diagnostics=dict(result.diagnostics,peripheral=diagnostics))
 
 
 class PeripheralPanel(QWidget):
@@ -62,7 +63,7 @@ class PeripheralPanel(QWidget):
         groups=[('Сетка', [('ni','Узлы по дуге'),('nj','Узлы ядра по j'),('nz','Ячейки по высоте'),('height','Высота, мм')]),
                 ('Слой стержней',[('rod_thickness','Толщина, мм'),('rod_cells','Ячейки'),('rod_growth','Рост')]),
                 ('Слой оболочки',[('shell_thickness','Толщина, мм'),('shell_cells','Ячейки'),('shell_growth','Рост')]),
-                ('Ядро',[('clustering','Сгущение (0 — равномерно)')])]
+                ('Ядро',[('clustering','Выравнивание по дуге (макс.)')])]
         for name,rows in groups:
             group=QGroupBox(name);form=QFormLayout(group)
             for key,label in rows:
@@ -71,7 +72,7 @@ class PeripheralPanel(QWidget):
                 widget.setRange(*RANGES[key]);widget.setValue(DEFAULTS[key]);widget.setMaximumWidth(160)
                 self.fields[key]=widget;form.addRow(label,widget)
             layout.addWidget(group)
-        self.hermite=QCheckBox('Hermite в ядре');self.hermite.setChecked(True);layout.addWidget(self.hermite)
+        self.hermite=QCheckBox('Нормальный выход от стенок');self.hermite.setChecked(True);self.hermite.setEnabled(False);layout.addWidget(self.hermite)
         self.build_button=QPushButton('Собрать полную сетку');layout.addWidget(self.build_button);self.build_button.clicked.connect(self.build)
         self.quality_button=QPushButton('Контроль качества…');layout.addWidget(self.quality_button);self.quality_button.clicked.connect(owner.on_check_quality)
         self.star_button=QPushButton('Экспорт для STAR-CCM+…');layout.addWidget(self.star_button);self.star_button.clicked.connect(owner.on_export_starccm_dialog)
@@ -155,7 +156,7 @@ class PeripheralPanel(QWidget):
                 owner._mesh_drawn=False;owner.instances_lookup={};owner.highlighted_block_id=None
                 owner.clear_mesh_diagnostics();owner.populate_blocks_table();owner.redraw_mesh_views()
                 self.set_export_enabled(True);owner.report_viscous_units()
-                owner.append_mesh_message('Периферийная сетка построена: 10 блоков, 12 проверенных стыков. Экспорт доступен; реальный STAR-CCM+ ещё требует проверки.')
+                owner.append_mesh_message('Периферийная сетка построена: 6 общих блоков, 6 проверенных стыков. Экспорт доступен; реальный STAR-CCM+ ещё требует проверки.')
             owner._run_mesh_task('Периферийная сетка',compute,completed,'Построение периферийной сетки')
         except Exception as error:
             owner.validate_mesh_inputs();QMessageBox.warning(owner,'Периферийная сетка',str(error))
