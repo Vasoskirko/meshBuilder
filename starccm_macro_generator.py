@@ -42,7 +42,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     yplus_data = export_yplus_data(yplus_data, default_h1=p.h1)
     blocks = mesh_result.blocks
     blocks_count = len(blocks)
-    subchannels_count = getattr(mesh_result, "subchannels_count", max(1, blocks_count // 6))
+    from starccm_block_layout import block_groups,layout_support,layout_metadata
+    zone_groups=block_groups(mesh_result)
+    subchannels_count=len(zone_groups)
 
     # Точный расчет геометрических параметров живого сечения и смоченного периметра:
     s_in_total = 0.0
@@ -172,6 +174,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     topology_settings=dict(schema=2 if custom_surfaces else 1,inter_fuse=inter_fuse,rod_mode=rod_mode,io=inlet_outlet_mode,nz=p.nz,height=lz_m)
     if custom_surfaces:topology_settings.update(disabled_internal_pairs=workflow['disabled_internal_pairs'],pairs=workflow['boundary_pairs'],conditions=workflow['boundary_conditions'],rod_kinds={str(rid):bundle_model.rods[rid].rod_type for row in catalog['rods'] for rid in row['rod_ids']})
     if needs_analytic_flow:topology_settings['periodic_flow_binding']='analytic_reference_v1'
+    topology_settings["block_groups"]=zone_groups
     digest.update(json.dumps(topology_settings,sort_keys=True).encode())
     for block in blocks:
         for coordinate in block:
@@ -214,7 +217,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         c.append('import star.coremodule.ui.plotsetup.dscfg.HistogramDataSeriesConfig;')
         c.append('')
     c.append('public class setup_starccm_subchannels extends StarMacro {')
-    metadata=json.dumps(dict(options=options,subchannels=subchannels_count,expected_cells=expected_cells,
+    metadata=json.dumps(dict(options=options,subchannels=subchannels_count,block_groups=layout_metadata(zone_groups),expected_cells=expected_cells,
         height_m=lz_m,fluid_density=rho,fluid_dynamic_viscosity=mu),ensure_ascii=True,sort_keys=True)
     c.append('    private final String exportSettings = ' + json.dumps(metadata) + ';')
     c.append('')
@@ -262,26 +265,11 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         c.append('            return;')
         c.append('        }')
         c.append('')
-    c.append('        // 2. Объединение блоков по подканалам (6 секторов в каждый подканал)')
+    c.append('        // 2. Объединение по явным источникам блоков')
     c.append('        int numSubchannels = ' + str(subchannels_count) + ';')
     c.append('        sim.println(">>> [2/7] Объединение блоков по подканалам (кол-во: " + numSubchannels + ")...");')
-    c.append('')
-    c.append('        for (int s = 1; s <= numSubchannels; s++) {')
-    c.append('            List<Region> zones = new ArrayList<>();')
-    c.append('            for (int b = (s - 1) * 6 + 1; b <= s * 6; b++) {')
-    c.append('                Region z = regMgr.getRegion("Zone " + b);')
-    c.append('                if (z != null) zones.add(z);')
-    c.append('            }')
-    c.append('            if (!zones.isEmpty()) {')
     fuse_arg = "true" if inner_fuse else "false"
-    c.append('                meshMgr.combineRegions(zones, ' + fuse_arg + ', true, 0.02, true);')
-    c.append('                Region r = regMgr.getRegion("Zone " + ((s - 1) * 6 + 1));')
-    c.append('                if (r != null) {')
-    c.append('                    r.setPresentationName("Subchannel_" + s);')
-    c.append('                    subchannelRegions.add(r);')
-    c.append('                }')
-    c.append('            }')
-    c.append('        }')
+    c.append('        subchannelRegions.addAll(combineBlockGroups(regMgr,meshMgr,blockGroups(),'+fuse_arg+'));')
     c.append('')
     if preserve_sectors:
         c.append('        // Preserve source-sector boundaries BEFORE inter-subchannel Fuse.')
@@ -1149,6 +1137,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.extend(PHYSICS_SUPPORT.strip('\n').splitlines())
     c.extend(ANALYSIS_SUPPORT.strip('\n').splitlines())
     c.extend(JAVA_SUPPORT.strip('\n').splitlines())
+    c.extend(layout_support(zone_groups).strip('\n').splitlines())
     c.append('}')
     code = "\n".join(c) + "\n"
     if workflow:
