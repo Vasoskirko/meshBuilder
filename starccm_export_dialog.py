@@ -429,7 +429,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
     def restrict_prepared_controls(self):
         if getattr(self.mesh_result,'physical_plan',None) is not None:
             self.tdc_enabled.setChecked(False);self.tdc_enabled.setEnabled(False)
-            self.tdc_enabled.setToolTip('TDC периферийной схемы ещё не проверен.')
+            self.tdc_enabled.setToolTip('TDC подготовленной стеночной схемы ещё не проверен.')
             self.rb_wall_60.setText('По исходным участкам стержней')
             self.export_mode.setCurrentIndex(self.export_mode.findData('general'))
 
@@ -629,7 +629,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
 
     def generate_and_save(self):
         if getattr(self.mesh_result,'physical_plan',None) is not None and self.export_mode.currentData()!='general':
-            QMessageBox.warning(self,'TDC недоступен','TDC для периферийной схемы ещё не проверен.');return
+            QMessageBox.warning(self,'TDC недоступен','TDC для подготовленной стеночной схемы ещё не проверен.');return
         if getattr(self,'_export_job',None) is not None:return
         if self.export_mode.currentData() in ('tmc_reference','tdc'):
             from starccm_unified_export import export_tdc
@@ -687,7 +687,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
                 from starccm_prepared_mesh import write_prepared_star_bundle
                 from starccm_tmc_export import _publish
                 import json
-                progress(5,'Подготовка периферийного комплекта')
+                progress(5,'Подготовка комплекта стеночной сетки')
                 with tempfile.TemporaryDirectory(prefix='.peripheral_export_',dir=p_macro.parent) as tmp:
                     staged=write_prepared_star_bundle(tmp,p_xyz.name,result.physical_plan,result.params,model,fluid,yp,opts)
                     code=staged[2].read_text(encoding='utf-8').replace('public class setup_starccm_subchannels ','public class '+p_macro.stem+' ')

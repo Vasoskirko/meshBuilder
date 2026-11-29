@@ -905,8 +905,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.left_stack.setCurrentIndex(1)
         self.tabs.setCurrentIndex(1)
         self.mesh_subpanel.lbl_status.setText("Режим сеточной модели активен. Настройте параметры и нажмите кнопку построения.")
-        if any(self.model.subchannels[sid].sub_type=='peripheral' for sid in self.model.selected_subchannels):
-            self.append_mesh_message('Периферийные блоки используют общие законы сетки. Шаблоны «Оболочка» позволяют задать отдельный слой стенки; без переопределений используются общие параметры. Внутренний узел подбирается по геометрии независимо от слоя.')
+        if any(self.model.subchannels[sid].sub_type in ('peripheral','corner') for sid in self.model.selected_subchannels):
+            self.append_mesh_message('Периферийные и угловые блоки используют общие законы сетки. Шаблоны «Оболочка» позволяют задать отдельный слой стенки; без переопределений используются общие параметры. Внутренний узел подбирается по геометрии независимо от слоя.')
         self.mesh_subpanel.update_live_advisor_hint()
 
     def switch_to_geometry_mode(self):

@@ -19,7 +19,7 @@ def as_star_mesh(plan,params,model):
     ids=list(dict.fromkeys(labelled.block_source_ids))
     for sid in ids:
         sub=model.subchannels[sid]
-        if sub.sub_type not in ('interior','guide_sub','instrument_sub','peripheral'):
+        if sub.sub_type not in ('interior','guide_sub','instrument_sub','peripheral','corner'):
             raise ValueError('Этот тип исходной области ещё не поддерживается макросом.')
         polygon=np.asarray(sub.polygon_points)
         vectors=np.roll(polygon,-1,axis=0)-polygon

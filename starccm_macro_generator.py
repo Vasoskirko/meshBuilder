@@ -60,7 +60,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         p_wet_total=sum(float(np.linalg.norm(np.diff(face_nodes(blocks[f.block],f.face),axis=0),axis=1).sum())
                         for f in mesh_result.physical_plan.physical_faces if f.kind in ('rod','shell'))
         if not options.get('inner_fuse',True):raise ValueError('Подготовленный план требует объединения внутренних блоков.')
-        if workflow and workflow.get('tdc_enabled'):raise ValueError('TDC для подготовленной периферийной схемы ещё не проверен.')
+        if workflow and workflow.get('tdc_enabled'):raise ValueError('TDC для подготовленной стеночной схемы ещё не проверен.')
     else:
         p_wet_total = 0.0
         for idx, (bx, by) in enumerate(blocks):

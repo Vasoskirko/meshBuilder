@@ -96,7 +96,7 @@ def restore_geometry(data):
 
 def bindings(model):
     templates,instances=classify_subchannel_blocks(model,selected_sub_ids=sorted(model.selected_subchannels))
-    return ({str(k):list(t.signature) for k,t in templates.items()},
+    return ({str(k):json.loads(json.dumps(t.signature)) for k,t in templates.items()},
             {str(i.global_block_id):[i.subchannel_id,i.block_index,i.rod_id,i.neighbor_rod_id] for i in instances})
 
 @dataclass

@@ -434,18 +434,20 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
     skipped_peripheral = 0; instances_map = []; all_wall_starts = []; all_geom_data = []
     block_metrics = []; all_block_widths = []; all_params=[]; intended_interfaces=[]; problems=[]
 
-    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub", "peripheral")]
+    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub", "peripheral", "corner")]
     skipped_peripheral = len(sub_ids) - len(valid_subs)
-    if not valid_subs: raise ValueError("Нет внутренних треугольных подканалов среди выбранных.")
+    if not valid_subs: raise ValueError("Нет поддерживаемых подканалов среди выбранных.")
 
     for sub_idx, sid in enumerate(valid_subs):
         if progress_callback:
             progress_callback(.8 * sub_idx / len(valid_subs), f"Подканал {sub_idx+1}/{len(valid_subs)}")
         s = bundle_model.subchannels[sid]
+        count=sum(inst.subchannel_id==sid for inst in instances)
+        offset=len(all_blocks)
         sub_p_list = []
-        for b_idx in range(6):
+        for b_idx in range(count):
             inst = inst_lookup.get((sid, b_idx))
-            gid = inst.global_block_id if inst else (sub_idx * 6 + b_idx + 1)
+            gid = inst.global_block_id if inst else (offset + b_idx + 1)
             tid = inst.template_id if inst else 1
             if (sid, b_idx) in block_custom_overrides: p_blk = block_custom_overrides[(sid, b_idx)]
             elif gid in block_custom_overrides: p_blk = block_custom_overrides[gid]
@@ -456,10 +458,10 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
             sub_p_list.append(p_blk)
             instances_map.append((sid, b_idx, tid, gid))
 
-        if s.sub_type=='peripheral':
-            from meshbuilder.geometry.peripheral_common import generate_peripheral
-            sub_res=generate_peripheral(bundle_model,sid,sub_p_list,auto_fill_core,hermite_tfi,allow_nonconformal)
-            rods_cycle=[bundle_model.rods.get(inst_lookup[sid,i].rod_id) for i in range(6)]
+        if s.sub_type in ('peripheral','corner'):
+            from meshbuilder.geometry.peripheral_common import generate_wall_subchannel
+            sub_res=generate_wall_subchannel(bundle_model,sid,sub_p_list,auto_fill_core,hermite_tfi,allow_nonconformal)
+            rods_cycle=[bundle_model.rods.get(inst_lookup[sid,i].rod_id) for i in range(count)]
         else:
             rA, rB, rC = bundle_model.rods[s.rod_ids[0]], bundle_model.rods[s.rod_ids[1]], bundle_model.rods[s.rod_ids[2]]
             cA = np.array([rA.x, rA.y]) * 1e-3; cB = np.array([rB.x, rB.y]) * 1e-3; cC = np.array([rC.x, rC.y]) * 1e-3
@@ -474,13 +476,12 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         base_act = sub_res.params
         if base_widths is None: base_widths = sub_res.layer_widths
 
-        offset = sub_idx * 6
         all_blocks.extend(sub_res.blocks)
         all_wall_starts.extend(sub_res.wall_starts)
         all_geom_data.extend(sub_res.geom_data)
         all_block_widths.extend(sub_res.all_block_widths)
 
-        for b_idx in range(6):
+        for b_idx in range(count):
             gid = offset + b_idx + 1
             inst = inst_lookup.get((sid, b_idx))
             tid = inst.template_id if inst else 1
@@ -694,7 +695,7 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
     diag = dict(layer_result.diagnostics)
     diag["complete"] = True
     diag["interface_problems"]=problems
-    diag["cells_2d"] = len(filled_blocks) * (new_p.ni - 1) * (new_nj - 1)
+    diag["cells_2d"] = sum((x.shape[0]-1)*(x.shape[1]-1) for x,y in filled_blocks)
     diag["cells_3d"] = diag["cells_2d"] * new_p.nz
     diag["min_jacobian"] = min_jac
     diag["is_layer_only"] = False
@@ -713,12 +714,12 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
         alignment_info.update(aspect_diagnostics(filled_blocks,[b[0].shape[1] for b in blocks],wall_starts))
         diag['core_alignment']=alignment_info
     updated_metrics = []
-    for m in layer_result.block_metrics:
+    for index,m in enumerate(layer_result.block_metrics):
         m_copy = BlockMetricsInfo(
             global_id=m.global_id, subchannel_id=m.subchannel_id, sector_idx=m.sector_idx,
             template_id=m.template_id, law=m.law, law_display=m.law_display, rod_name=m.rod_name,
-            rod_diameter_mm=m.rod_diameter_mm, ni=m.ni, nj=new_nj, nz=m.nz,
-            h1_um=m.h1_um, h_last_um=float(global_dist.widths.max()) * 1e6,
+            rod_diameter_mm=m.rod_diameter_mm, ni=m.ni, nj=filled_blocks[index][0].shape[1], nz=m.nz,
+            h1_um=m.h1_um, h_last_um=float(global_dist.widths[index*ni:(index+1)*ni,-1].mean()) * 1e6,
             azimuth_step_wall_um=m.azimuth_step_wall_um, azimuth_step_opp_um=m.azimuth_step_opp_um,
             growth_q=m.growth_q, aspect_ratio_wall=m.aspect_ratio_wall,
             special_param_str=f"Ядро: {global_dist.count} сл., плато {global_dist.plateau.min()*1e6:.1f}–{global_dist.plateau.max()*1e6:.1f} мкм"

@@ -640,16 +640,16 @@ class MeshSubpanel(QWidget if HAS_QT else object):
             ni_val = self.fields["ni"].value()
             m = getattr(self.parent_window, "model", None)
             rods_d = m.rods if m else None
-            if m and any(m.subchannels[sid].sub_type=='peripheral' for sid in m.selected_subchannels):
-                from meshbuilder.geometry.peripheral_common import peripheral_layout
+            if m and any(m.subchannels[sid].sub_type in ('peripheral','corner') for sid in m.selected_subchannels):
+                from meshbuilder.geometry.peripheral_common import wall_layout
                 arcs=[];walls=[]
                 for sid in m.selected_subchannels:
-                    if m.subchannels[sid].sub_type!='peripheral':continue
-                    rows,_=peripheral_layout(m,sid)
+                    if m.subchannels[sid].sub_type not in ('peripheral','corner'):continue
+                    rows,_=wall_layout(m,sid)
                     for row in rows:
                         step=float(np.linalg.norm(np.diff(row['sample'](129),axis=0),axis=1).sum())/max(1,ni_val-1)/UNITS[self.cell_unit]
                         (walls if row['rod_id']<0 else arcs).append(step)
-                self.lbl_azimuth_step.setText(f'Периферийные блоки при ni={ni_val}: Δφ ≈ {min(arcs):.2f}–{max(arcs):.2f} {self.cell_unit}; вдоль оболочки ≈ {min(walls):.2f}–{max(walls):.2f} {self.cell_unit}.')
+                self.lbl_azimuth_step.setText(f'Стеночные блоки при ni={ni_val}: Δφ ≈ {min(arcs):.2f}–{max(arcs):.2f} {self.cell_unit}; вдоль оболочки ≈ {min(walls):.2f}–{max(walls):.2f} {self.cell_unit}.')
             else:
                 self.lbl_azimuth_step.setText(
                     evaluate_azimuth_hint_for_assembly(ni_val, rods_d, unit=self.cell_unit, uscale=1.0 / UNITS[self.cell_unit])
