@@ -170,6 +170,13 @@ def _build_sector_block(c_rod, r_rod, theta_start, theta_end, pt_O, pt_M, p, fli
     arc = c_rod + r_rod * np.column_stack((np.cos(theta), np.sin(theta)))
 
     opposite = pt_O + np.linspace(0, 1, ni)[:, None] * (pt_M - pt_O)
+    return _build_wall_block(arc,opposite,p,flip,auto_fill_core,hermite_tfi,
+                             abs(t_end-t_start)*r_rod/max(1,ni-1))
+
+
+def _build_wall_block(arc,opposite,p,flip=False,auto_fill_core=False,hermite_tfi=False,ds_wall=None):
+    """Shared normal laws for circular rods and straight shell walls."""
+    ni=p.ni
     direction = opposite - arc
     lengths = np.linalg.norm(direction, axis=1)
 
@@ -227,9 +234,8 @@ def _build_sector_block(c_rod, r_rod, theta_start, theta_end, pt_O, pt_M, p, fli
     jac = mc.cross2(b - a, d - a)
     if np.any(jac <= 0): x, y = x[:, ::-1], y[:, ::-1]
 
-    arc_len = abs(t_end - t_start) * r_rod
-    ds_wall = arc_len / max(1, ni - 1)
-    ds_opp = np.linalg.norm(pt_M - pt_O) / max(1, ni - 1)
+    ds_wall = ds_wall if ds_wall is not None else float(np.linalg.norm(np.diff(arc,axis=0),axis=1).mean())
+    ds_opp = np.linalg.norm(opposite[-1] - opposite[0]) / max(1, ni - 1)
 
     geom_info = {
         "arc": arc, "opposite": opposite, "direction": direction, "lengths": lengths, "flip": flip,
@@ -428,7 +434,7 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
     skipped_peripheral = 0; instances_map = []; all_wall_starts = []; all_geom_data = []
     block_metrics = []; all_block_widths = []; all_params=[]; intended_interfaces=[]; problems=[]
 
-    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub") and len(bundle_model.subchannels[sid].rod_ids) == 3]
+    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub", "peripheral")]
     skipped_peripheral = len(sub_ids) - len(valid_subs)
     if not valid_subs: raise ValueError("Нет внутренних треугольных подканалов среди выбранных.")
 
@@ -436,14 +442,6 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         if progress_callback:
             progress_callback(.8 * sub_idx / len(valid_subs), f"Подканал {sub_idx+1}/{len(valid_subs)}")
         s = bundle_model.subchannels[sid]
-        rA, rB, rC = bundle_model.rods[s.rod_ids[0]], bundle_model.rods[s.rod_ids[1]], bundle_model.rods[s.rod_ids[2]]
-        cA = np.array([rA.x, rA.y]) * 1e-3; cB = np.array([rB.x, rB.y]) * 1e-3; cC = np.array([rC.x, rC.y]) * 1e-3
-        rA_m, rB_m, rC_m = rA.diameter * 0.5e-3, rB.diameter * 0.5e-3, rC.diameter * 0.5e-3
-        if center_method == "centroid":
-            pt_c = (cA + cB + cC) / 3.0
-        else:
-            pt_c = find_equi_clearance_point(cA, rA_m, cB, rB_m, cC, rC_m)
-
         sub_p_list = []
         for b_idx in range(6):
             inst = inst_lookup.get((sid, b_idx))
@@ -458,7 +456,20 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
             sub_p_list.append(p_blk)
             instances_map.append((sid, b_idx, tid, gid))
 
-        sub_res = generate_subchannel_mesh(cA, rA_m, cB, rB_m, cC, rC_m, sub_p_list, auto_fill_core=auto_fill_core, pt_center=pt_c, center_method=center_method, hermite_tfi=hermite_tfi,allow_nonconformal=allow_nonconformal)
+        if s.sub_type=='peripheral':
+            from meshbuilder.geometry.peripheral_common import generate_peripheral
+            sub_res=generate_peripheral(bundle_model,sid,sub_p_list,auto_fill_core,hermite_tfi,allow_nonconformal)
+            rods_cycle=[bundle_model.rods.get(inst_lookup[sid,i].rod_id) for i in range(6)]
+        else:
+            rA, rB, rC = bundle_model.rods[s.rod_ids[0]], bundle_model.rods[s.rod_ids[1]], bundle_model.rods[s.rod_ids[2]]
+            cA = np.array([rA.x, rA.y]) * 1e-3; cB = np.array([rB.x, rB.y]) * 1e-3; cC = np.array([rC.x, rC.y]) * 1e-3
+            rA_m, rB_m, rC_m = rA.diameter * 0.5e-3, rB.diameter * 0.5e-3, rC.diameter * 0.5e-3
+            if center_method == "centroid":
+                pt_c = (cA + cB + cC) / 3.0
+            else:
+                pt_c = find_equi_clearance_point(cA, rA_m, cB, rB_m, cC, rC_m)
+            sub_res = generate_subchannel_mesh(cA, rA_m, cB, rB_m, cC, rC_m, sub_p_list, auto_fill_core=auto_fill_core, pt_center=pt_c, center_method=center_method, hermite_tfi=hermite_tfi,allow_nonconformal=allow_nonconformal)
+            rods_cycle = [rA, rB, rB, rC, rC, rA]
         all_params.extend(sub_p_list)
         base_act = sub_res.params
         if base_widths is None: base_widths = sub_res.layer_widths
@@ -469,7 +480,6 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         all_geom_data.extend(sub_res.geom_data)
         all_block_widths.extend(sub_res.all_block_widths)
 
-        rods_cycle = [rA, rB, rB, rC, rC, rA]
         for b_idx in range(6):
             gid = offset + b_idx + 1
             inst = inst_lookup.get((sid, b_idx))
@@ -500,12 +510,12 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
             elif p_curr.law == "power": spec_desc = f"Степень α = {p_curr.shape:.2f}"
             else: spec_desc = f"Рост q = {q_est:.3f}"
 
-            r_type_ru = "ТВЭЛ" if r_curr.rod_type == "fuel" else ("НК" if r_curr.rod_type == "guide" else "ИК")
+            r_type_ru = "Оболочка" if r_curr is None else ("ТВЭЛ" if r_curr.rod_type == "fuel" else ("НК" if r_curr.rod_type == "guide" else "ИК"))
 
             block_metrics.append(BlockMetricsInfo(
                 global_id=gid, subchannel_id=sid, sector_idx=b_idx + 1, template_id=tid,
-                law=p_curr.law, law_display=law_disp, rod_name=f"{r_type_ru} R{r_curr.rod_id}",
-                rod_diameter_mm=r_curr.diameter, ni=ni_val, nj=nj_val, nz=nz_val,
+                law=p_curr.law, law_display=law_disp, rod_name=f"{r_type_ru} R{r_curr.rod_id}" if r_curr else r_type_ru,
+                rod_diameter_mm=r_curr.diameter if r_curr else 0., ni=ni_val, nj=nj_val, nz=nz_val,
                 h1_um=h1_val * 1e6, h_last_um=h_last_val * 1e6,
                 azimuth_step_wall_um=ds_w * 1e6, azimuth_step_opp_um=ds_o * 1e6,
                 growth_q=q_est, aspect_ratio_wall=ar_wall, special_param_str=spec_desc
@@ -573,7 +583,7 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         "skipped_peripheral": skipped_peripheral, "templates_count": len(templates),
         "is_layer_only": is_layer_only, "interface_problems":problems
     }
-    return SubchannelMeshResult(
+    result = SubchannelMeshResult(
         params=base_act, blocks=all_blocks, subchannels_count=len(valid_subs),
         interfaces=tuple(all_interfaces), diagnostics=diagnostics, complete=not is_layer_only,
         layer_widths=base_widths, templates=templates, instances_map=instances_map,
@@ -581,6 +591,9 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         all_block_widths=all_block_widths,block_params=all_params,
         intended_interfaces=tuple(dict.fromkeys([*intended_interfaces,*all_interfaces]))
     )
+    from meshbuilder.geometry.peripheral_common import attach_physical_plan
+    return attach_physical_plan(result,bundle_model)
+
 
 def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6, max_cells=5000, transition_ratio=1.0, core_mode="cfd_growth", core_layers=20, hermite_tfi=False, align_core=False, progress_callback=None, allow_nonconformal=False, core_overrides=None, _group=False):
     if layer_result.complete: return layer_result
@@ -712,7 +725,7 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
         )
         updated_metrics.append(m_copy)
 
-    return SubchannelMeshResult(
+    result = SubchannelMeshResult(
         params=new_p, blocks=filled_blocks, subchannels_count=layer_result.subchannels_count,
         interfaces=final_interfaces, diagnostics=diag, complete=True,
         intended_interfaces=tuple(intended),block_params=layer_result.block_params,
@@ -721,6 +734,11 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
         geom_data=layer_result.geom_data, block_metrics=updated_metrics,
         all_block_widths=filled_block_widths
     )
+    if not _group:
+        from meshbuilder.geometry.peripheral_common import attach_physical_plan
+        return attach_physical_plan(result,bundle_model)
+    return result
+
 
 def export_subchannel_plot3d(result, filename, progress_callback=None):
     if any(i['kind']=='geometry_mismatch' for i in getattr(result,'diagnostics',{}).get('interface_problems',[])):

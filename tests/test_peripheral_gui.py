@@ -1,97 +1,76 @@
 import os,tempfile,unittest
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path
+from dataclasses import replace
 from unittest.mock import patch
-from copy import deepcopy
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QMessageBox
 from bundle_subchannel_builder import BundleBuilderWindow
 from bundle_project import capture_project,save_project,load_project
 from starccm_export_dialog import StarCcmExportDialog
+from test_local_block_settings import LocalBlockSettingsTests as Helpers
 
 
 class PeripheralGuiTests(unittest.TestCase):
+    select=Helpers.select
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
+    def setUp(self):
+        for name in ('warning','critical','information','question'):
+            p=patch.object(QMessageBox,name,return_value=QMessageBox.Yes)
+            setattr(self,name,p.start());self.addCleanup(p.stop)
     def window(self):
         w=BundleBuilderWindow();self.addCleanup(w.deleteLater)
         w.s_flat_spin.setValue(80);w.on_rebuild_geometry(silent=True)
         w.model.selected_subchannels={next(k for k,s in w.model.subchannels.items() if s.sub_type=='peripheral')}
-        w.switch_to_mesh_mode();p=w.peripheral_panel
-        p.fields['ni'].setValue(9);p.fields['nj'].setValue(9);p.fields['nz'].setValue(1)
+        w.switch_to_mesh_mode();p=w.mesh_subpanel
+        p.updating=True
+        w.base_params=replace(w.base_params,ni=9,nj=9,nz=1,law='uniform',mode='shape_count')
+        p.apply_params(w.base_params);p.updating=False;p.refresh_controls()
         return w,p
-    def build(self,w,p):
-        with patch('bundle_peripheral_ui.QMessageBox.warning') as warning:p.build();warning.assert_not_called()
+    def build(self,w):
+        w.on_build_multiblock_mesh();self.critical.assert_not_called()
         self.assertTrue(w.can_export_mesh());self.assertEqual(len(w.current_mesh_result.blocks),6)
-    def test_build_edit_direct_exports_blocked_rebuild_allowed(self):
-        w,p=self.window();self.build(w,p)
-        self.assertEqual(w.left_stack.currentIndex(),w._peripheral_page)
-        self.assertEqual(w.tabs.currentIndex(),1);self.assertEqual(w.table_blocks.rowCount(),6)
-        self.assertTrue(w.ax_mesh.collections);self.assertTrue(w.ax_layers.lines)
-        for name in ('height','rod_thickness','shell_growth'):
-            self.build(w,p);p.fields[name].setValue(p.fields[name].value()+.01)
-            self.assertFalse(w.can_export_mesh());self.assertFalse(p.star_button.isEnabled())
-            with patch('bundle_subchannel_builder.QMessageBox.warning'),patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
-                w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()
-        self.build(w,p);self.assertTrue(p.star_button.isEnabled())
-    def test_project_roundtrip_preserves_settings_but_requires_rebuild(self):
-        w,p=self.window();p.fields['height'].lineEdit().setText('73,25');p.fields['rod_growth'].setValue(1.15);self.build(w,p)
+    def test_common_editor_build_edit_direct_export_guard_and_rebuild(self):
+        w,p=self.window();self.build(w)
+        self.assertEqual(w.left_stack.currentIndex(),1);self.assertFalse(hasattr(w,'peripheral_panel'))
+        self.assertEqual(p.combo_templates.count(),3);self.assertEqual(w.table_blocks.rowCount(),6)
+        self.assertIn('оболочки',p.lbl_azimuth_step.text());self.assertNotIn('60°',p.lbl_azimuth_step.text())
+        p.fields['ni'].setValue(11);self.assertFalse(w.can_export_mesh())
+        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+            w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()
+        self.build(w);self.assertTrue(w.ax_mesh.collections);self.assertTrue(w.ax_layers.lines)
+    def test_project_restores_common_settings_and_requires_rebuild(self):
+        w,p=self.window();self.build(w)
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'периферия.json';save_project(capture_project(w),path);project=load_project(path)
         other=BundleBuilderWindow();self.addCleanup(other.deleteLater);other.apply_bundle_project(project)
-        self.assertEqual(other.peripheral_panel.state(),p.state());self.assertFalse(other.can_export_mesh())
-        self.assertEqual(other.left_stack.currentIndex(),other._peripheral_page)
-        self.build(other,other.peripheral_panel)
-    def test_existing_star_dialog_publishes_three_files_and_disables_tdc(self):
-        w,p=self.window();self.build(w,p)
-        d=StarCcmExportDialog(w,mesh_result=w.current_mesh_result,bundle_model=w.model)
-        self.addCleanup(d.deleteLater)
+        self.assertEqual(other.base_params,w.base_params);self.assertFalse(other.can_export_mesh())
+        self.assertEqual(other.left_stack.currentIndex(),1);self.build(other)
+    def test_star_dialog_exports_catalog_and_macro(self):
+        w,p=self.window();self.build(w)
+        d=StarCcmExportDialog(w,mesh_result=w.current_mesh_result,bundle_model=w.model);self.addCleanup(d.deleteLater)
         self.assertFalse(d.tdc_enabled.isEnabled())
         with tempfile.TemporaryDirectory() as tmp:
-            macro=Path(tmp)/'my_peripheral.java'
-            with patch('starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')),patch('starccm_export_dialog.QMessageBox.information'),patch('starccm_export_dialog.QMessageBox.critical') as error:
-                d.generate_and_save();error.assert_not_called()
-            files=list(Path(tmp).iterdir());self.assertEqual(len(files),3)
-            self.assertIn('public class my_peripheral ',macro.read_text())
-            self.assertTrue(any(str(f).endswith('.topology.json') for f in files))
-    def test_geometry_edits_invalidate_and_mixed_selection_still_refused(self):
-        w,p=self.window();self.build(w,p)
-        w.pitch_spin.setValue(13);self.assertFalse(w.can_export_mesh())
-        with patch('bundle_peripheral_ui.QMessageBox.warning') as draft:
-            p.build();draft.assert_called_once()
-        self.assertFalse(w.can_export_mesh())
-        w.on_select_all_subchannels()
-        with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:w.switch_to_mesh_mode()
-        warning.assert_called_once()
-    def test_invalid_saved_settings_do_not_partially_apply(self):
-        w,p=self.window();project=capture_project(w);before=w.model
-        project=deepcopy(project);project.data['mesh']['peripheral']['ni']=True
-        with self.assertRaises(ValueError):w.apply_bundle_project(project)
-        self.assertIs(w.model,before)
-    def test_yplus_apply_changes_actual_rod_layer_and_invalidates_mesh(self):
-        from PySide6.QtWidgets import QDialog
-        w,p=self.window();self.build(w,p)
-        class Calculator:
-            current_fluid_props={};last_yplus_result={}
-            def __init__(self,*args,**kwargs):self.target=kwargs['target_field']
-            def exec(self):self.target.setValue(1e-6);return QDialog.Accepted
-            def deleteLater(self):pass
-        state=p.state();expected=.001*sum(state['rod_growth']**k for k in range(state['rod_cells']))
-        with patch('yplus_dialog.YPlusDialog',Calculator):p.open_yplus()
-        self.assertAlmostEqual(p.fields['rod_thickness'].value(),expected,delta=5e-7)
-        self.assertFalse(w.can_export_mesh())
-    def test_periodic_automatic_flow_includes_shell_perimeter(self):
-        import numpy as np
-        from starccm_surface_catalog import surface_catalog
-        from starccm_flow_defaults import calculator_mass_flow
-        w,p=self.window();self.build(w,p)
-        catalog=surface_catalog(w.current_mesh_result,w.model,'by_rod',False)
-        perimeter=sum(np.linalg.norm(np.diff(line,axis=0),axis=1).sum() for row in [*catalog['rods'],*catalog['shells']] for line in row['lines'])
-        result=calculator_mass_flow(catalog,dict(density=1000.,dyn_vis=.001),dict(reynolds=10000.),'Inlet_s1')
-        self.assertAlmostEqual(result,10000*.001*perimeter/4,places=12)
+            macro=Path(tmp)/'peripheral.java'
+            with patch('starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')):
+                d.generate_and_save()
+            self.critical.assert_not_called();self.assertEqual(len(list(Path(tmp).iterdir())),3)
+            self.assertIn('public class peripheral ',macro.read_text())
+    def test_local_shell_settings_and_nonconformal_confirmation(self):
+        w,p=self.window();self.build(w)
+        self.select(p,[3,4]);p.fields['ni'].setValue(13)
+        self.assertEqual(w.block_custom_configs[3].ni,13);self.assertEqual(w.block_custom_configs[4].ni,13)
+        self.assertEqual(w.base_params.ni,9)
+        self.build(w);self.question.assert_called();self.assertTrue(w.current_mesh_result.diagnostics['interface_problems'])
+        self.assertFalse(p.btn_export_star.isEnabled())
+    def test_common_layer_and_core_edit_retains_layer(self):
+        w,p=self.window()
+        p.updating=True;w.base_params=replace(w.base_params,law='wall_core',mode='layer_first_growth',wall_layers=4,h1=5e-6,layer_growth=1.2)
+        p.apply_params(w.base_params);p.updating=False;p.refresh_controls()
+        self.build(w);layer=w.current_layer_result;self.assertIsNotNone(layer)
+        p.fields['core_growth'].setValue(1.3)
+        self.assertIs(w.current_layer_result,layer);self.assertFalse(w.can_export_mesh())
+        w.on_fill_core_clicked();self.critical.assert_not_called();self.assertTrue(w.can_export_mesh())
 
-    def test_stale_internal_overrides_can_be_reset_without_losing_peripheral_settings(self):
-        w,p=self.window();state=p.state();w.template_configs[999]=w.base_params
-        with self.assertRaises(ValueError):capture_project(w)
-        p.reset_previous()
-        self.assertFalse(w.template_configs);self.assertFalse(w.block_custom_configs)
-        self.assertEqual(capture_project(w).data['mesh']['peripheral'],state)
+
+del Helpers

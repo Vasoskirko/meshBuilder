@@ -10,12 +10,12 @@ from meshbuilder.geometry.mesh_support import require_supported_mesh
 
 
 class MeshSupportTests(unittest.TestCase):
-    def test_every_wall_region_and_mixed_selection_rejected_before_build(self):
+    def test_corner_and_mixed_selection_rejected_before_build(self):
         m=BundleModel(s_flat=80)
         regular=next(k for k,s in m.subchannels.items() if s.sub_type=='interior')
-        walls=[k for k,s in m.subchannels.items() if s.sub_type in ('peripheral','corner')]
+        walls=[k for k,s in m.subchannels.items() if s.sub_type=='corner']
         self.assertTrue(walls)
-        self.assertEqual({m.subchannels[k].sub_type for k in walls},{'peripheral','corner'})
+        self.assertEqual({m.subchannels[k].sub_type for k in walls},{'corner'})
         for sid in walls:
             for selection in ([sid],[regular,sid]):
                 with self.subTest(selection=selection),patch('mesh_subchannel.classify_subchannel_blocks') as classify:

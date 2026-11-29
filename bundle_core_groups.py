@@ -38,9 +38,12 @@ def fill_groups(layer,model,defaults,overrides,progress):
     diag=dict(reports[0] if len(reports)==1 else layer.diagnostics,complete=True,is_layer_only=False,cells_2d=cells,
               cells_3d=cells*layer.params.nz,min_jacobian=_check_quad_jacobians(blocks),
               interface_problems=problems,matched_interfaces=len(interfaces),core_groups=len(groups))
-    return replace(layer,blocks=blocks,interfaces=interfaces,diagnostics=diag,complete=True,
+    result=replace(layer,blocks=blocks,interfaces=interfaces,diagnostics=diag,complete=True,
         params=replace(layer.params,nj=blocks[0][0].shape[1]),all_block_widths=widths,intended_interfaces=intended,
         block_metrics=[m for m in metrics if m is not None])
+
+    from meshbuilder.geometry.peripheral_common import attach_physical_plan
+    return attach_physical_plan(result,model)
 
 
 def fill_with_overrides(layer,model,base,templates,blocks,options,progress=None):

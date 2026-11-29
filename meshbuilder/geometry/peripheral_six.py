@@ -116,6 +116,20 @@ def build_six_peripheral(model,sid,ni=33,core_nodes=25,*,rod_thickness=.0002,rod
     if P-r1-r2<=2*rod_thickness or min(H-r1,H-r2)<=rod_thickness+shell_thickness:
         raise ValueError('Пристеночные слои перекрывают физический зазор.')
     rod=(rod_thickness,rod_cells,rod_growth);shell=(shell_thickness,shell_cells,shell_growth)
+    blocks,counts,growths,score,centre,strength=_select_center(P,H,r1,r2,ni,core_nodes,rod,shell,alignment,progress)
+    transformed=[]
+    for x,y in blocks:
+        p=a+x[:,:,None]*tangent+y[:,:,None]*normal
+        # Local frame may be reflected with respect to laboratory axes.
+        if np.linalg.det(np.stack((tangent,normal),axis=1))<0:p=p[::-1]
+        transformed.append((p[:,:,0],p[:,:,1]))
+    from mesh_subchannel import _check_quad_jacobians
+    _check_quad_jacobians(transformed)
+    return transformed,dict(center_m=(a+centre[0]*tangent+centre[1]*normal).tolist(),wall_cells=counts,
+                            core_growth_range=growths,topology='six_common_blocks',alignment_used=strength,quality_sample_ni=min(ni,33),quality_score=score)
+
+
+def _select_center(P,H,r1,r2,ni,core_nodes,rod,shell,alignment,progress=None):
     scale=1e3
     def residual(c):
         x,y=c/scale
@@ -149,13 +163,4 @@ def build_six_peripheral(model,sid,ni=33,core_nodes=25,*,rod_thickness=.0002,rod
             break
         except ValueError:continue
     else:raise ValueError('Не удалось согласовать слои и ядро без перевёрнутых ячеек.')
-    transformed=[]
-    for x,y in blocks:
-        p=a+x[:,:,None]*tangent+y[:,:,None]*normal
-        # Local frame may be reflected with respect to laboratory axes.
-        if np.linalg.det(np.stack((tangent,normal),axis=1))<0:p=p[::-1]
-        transformed.append((p[:,:,0],p[:,:,1]))
-    from mesh_subchannel import _check_quad_jacobians
-    _check_quad_jacobians(transformed)
-    return transformed,dict(center_m=(a+centre[0]*tangent+centre[1]*normal).tolist(),wall_cells=counts,
-                            core_growth_range=growths,topology='six_common_blocks',alignment_used=strength,quality_sample_ni=min(ni,33),quality_score=score)
+    return blocks,counts,growths,score,centre,strength
