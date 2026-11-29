@@ -207,6 +207,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 and self.current_mesh_result.complete)
 
     def on_canvas_resize(self, event):
+        if getattr(self,'_section_scene',None):self._section_scene.update_labels()
         if self._custom_limits is None:
             self.on_fit_view()
 
@@ -543,7 +544,12 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             r_base = (self.model.s_flat / 2.0) / math.cos(math.radians(30)) * 1.08
             self._custom_limits = (-r_base, r_base, -r_base, r_base)
 
+        from meshbuilder.geometry.rendering import SectionScene
+        if getattr(self,'_section_scene',None):self._section_scene.disconnect()
         self.ax.clear()
+        scene=SectionScene(self.ax)
+        self.canvas.setToolTip('Мелкие подписи скрыты на общем виде и появляются при приближении. Контуры и выбор объектов сохраняются.')
+        self._section_scene=scene
 
         hex_poly = Polygon(
             self.model.hex_vertices,
@@ -553,7 +559,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             linewidth=2.5,
             zorder=2,
         )
-        self.ax.add_patch(hex_poly)
+        scene.patch(hex_poly)
 
         for i in range(6):
             mid = (self.model.hex_vertices[i] + self.model.hex_vertices[(i + 1) % 6]) / 2.0
@@ -600,11 +606,12 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 linewidth=1.5,
                 zorder=3,
             )
-            self.ax.add_patch(poly)
-            self.ax.text(
+            scene.patch(poly)
+            scene.label(
                 label_point(self.model,sub.sub_id)[0],
                 label_point(self.model,sub.sub_id)[1],
                 "−",
+                span_mm=math.sqrt(sub.a_fluid_mm2),min_pixels=0 if sub_id==self.model.active_sub_id else 20,
                 ha="center",
                 va="center",
                 color="#900C3F",
@@ -626,11 +633,12 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 linestyle="--",
                 zorder=3,
             )
-            self.ax.add_patch(poly)
-            self.ax.text(
+            scene.patch(poly)
+            scene.label(
                 label_point(self.model,sub.sub_id)[0],
                 label_point(self.model,sub.sub_id)[1],
                 "+",
+                span_mm=math.sqrt(sub.a_fluid_mm2),min_pixels=20,
                 ha="center",
                 va="center",
                 color="#d35400",
@@ -651,7 +659,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                     linestyle="-.",
                     zorder=1,
                 )
-                self.ax.add_patch(poly)
+                scene.patch(poly)
                 lbl = {
                     "interior": "Регул.",
                     "guide_sub": "НК",
@@ -660,10 +668,11 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                     "corner": "Углов.",
                     "recovered": "Восст.",
                 }.get(sub.sub_type, "+")
-                self.ax.text(
+                scene.label(
                     label_point(self.model,sub.sub_id)[0],
                     label_point(self.model,sub.sub_id)[1],
                     lbl,
+                    span_mm=math.sqrt(sub.a_fluid_mm2),min_pixels=42,
                     ha="center",
                     va="center",
                     color="#5d6d7e",
@@ -702,13 +711,14 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 linestyle="--" if rod.is_clashing else "-",
                 zorder=5,
             )
-            self.ax.add_patch(circle)
+            scene.patch(circle)
 
             label = f"R{rod.rod_id}" + badge
-            self.ax.text(
+            scene.label(
                 rod.x,
                 rod.y,
                 label,
+                span_mm=rod.diameter,min_pixels=0 if is_active or rod.rod_type!="fuel" else 40,
                 ha="center",
                 va="center",
                 color="#1a252f",
@@ -755,6 +765,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.ax.set_xlim(xmin, xmax)
             self.ax.set_ylim(ymin, ymax)
 
+        scene.finish()
         self.ax.axis("off")
         self.canvas.draw_idle()
 

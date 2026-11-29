@@ -17,6 +17,7 @@
 | Угловой подканал | Периферийная основа и остаток: 8 блоков; при двух остатках на концах стороны — 10 | [wall_layout](../meshbuilder/geometry/peripheral_common.py), [инструкция](corner_mesh.md) |
 | Совместная выборка разных поддерживаемых типов | Фактическая нумерация блоков, проверка стыков, подготовленная топология экспорта | [mesh_subchannel.py](../mesh_subchannel.py), [starccm_prepared_mesh.py](../starccm_prepared_mesh.py) |
 | Гидравлика | A, смоченный P, Dh=4A/P для подканалов и их сумм; CSV без предварительного округления | [hydraulics.py](../meshbuilder/geometry/hydraulics.py), [bundle_hydraulics_dialog.py](../bundle_hydraulics_dialog.py) |
+| Вид большой сборки | Групповая отрисовка контуров, подписи по масштабу с учётом DPI, панорамирование без перестроения модели | [rendering.py](../meshbuilder/geometry/rendering.py), [проверки](../tests/test_geometry_rendering.py) |
 | Выбор жидкости, инспектор, соседство | Выбор/снятие, несколько областей, все области, предлагаемые соседи; исключение стержней при клике | [selection.py](../meshbuilder/geometry/selection.py), [hit_test.py](../meshbuilder/geometry/hit_test.py) |
 | Проверка покрытия | Непокрытая жидкость, перекрытия, пересечения, некорректные полигоны и расхождения площади; кэш/фоновая проверка | [diagnostics.py](../meshbuilder/geometry/diagnostics.py), [описание](geometry_diagnostics.md) |
 
