@@ -13,7 +13,7 @@ REPORT_SUPPORT = r'''
     }
     private boolean reportNeedsMonitor(String name) {
         if(meshOnlyReport(name) || name.endsWith("_Area"))return false;
-        if(name.matches(".*_(WallShearMean|Cf_Wall|DynamicPressure_In|Density_In|Density_Out|Viscosity_In|Viscosity_Out|Pressure_In|Pressure_Out|MassFlow_In|MassFlow_Out)$"))return false;
+        if(name.matches(".*_(WallShearMean|ShellShearMean|Cf_Wall|Cf_Shell|DynamicPressure_In|Density_In|Density_Out|Viscosity_In|Viscosity_Out|Pressure_In|Pressure_Out|MassFlow_In|MassFlow_Out)$"))return false;
         if(name.matches("(MassFlow|Energy_Flow)_(Inlet|Outlet)_Total") || name.matches("TotalEnthalpy_(Inlet|Outlet)"))return false;
         return true;
     }

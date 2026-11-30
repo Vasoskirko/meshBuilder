@@ -14,7 +14,18 @@ ANALYSIS_SUPPORT = r'''
     private List<Boundary> rodBoundaries(Region region) {
         List<Boundary> result=new ArrayList<>();
         for (Boundary b : region.getBoundaryManager().getBoundaries())
-            if (tagged(b,"meshBuilder.Role.Rod")) result.add(b);
+            if (isPhysicalWall(b) && tagged(b,"meshBuilder.Role.Rod")) result.add(b);
+        return result;
+    }
+    private boolean isPhysicalWall(Boundary boundary) {
+        return !(boundary instanceof InterfaceBoundary) && boundary.getBoundaryType() instanceof WallBoundary;
+    }
+    private List<Boundary> shellBoundaries(Region region) {
+        List<Boundary> result=new ArrayList<>();
+        for (Boundary b : region.getBoundaryManager().getBoundaries())
+            if (isPhysicalWall(b)
+                    && (tagged(b,"meshBuilder.Role.Shell") || b.getPresentationName().matches("shell_[0-9]+_W[0-9]+")))
+                result.add(b);
         return result;
     }
     private FieldFunction analysisField(Simulation sim, String key) {
@@ -52,12 +63,12 @@ ANALYSIS_SUPPORT = r'''
     }
     private String reportRef(String name) { return "${" + name + "Report}"; }
     private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
-            List<? extends NamedObject> walls, NamedObject inlet, NamedObject outlet, double length,
+            List<? extends NamedObject> rods, List<? extends NamedObject> shell, NamedObject inlet, NamedObject outlet, double length,
             List<String> choices, boolean thermal, int[] counts) {
-        createSubchannelAnalysis(sim,number,domain,walls,inlet,outlet,null,length,choices,thermal,counts);
+        createSubchannelAnalysis(sim,number,domain,rods,shell,inlet,outlet,null,length,choices,thermal,counts);
     }
     private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
-            List<? extends NamedObject> walls, NamedObject inlet, NamedObject outlet, NamedObject geometrySection, double length,
+            List<? extends NamedObject> rods, List<? extends NamedObject> shell, NamedObject inlet, NamedObject outlet, NamedObject geometrySection, double length,
             List<String> choices, boolean thermal, int[] counts) {
         String prefix="Sub"+number+"_";
         List<NamedObject> in=Collections.singletonList(inlet), out=Collections.singletonList(outlet);
@@ -74,9 +85,19 @@ ANALYSIS_SUPPORT = r'''
             scalarReport(sim,"surface",prefix+"Area_In",areaIn,one,counts);
             scalarReport(sim,"surface",prefix+"Area_Out",areaOut,one,counts);
             scalarReport(sim,"volume",prefix+"Volume",domain,one,counts);
-            scalarReport(sim,"surface",prefix+"RodArea",walls,one,counts);
             exportHeight(sim,length);
-            derivedReport(sim,prefix+"WettedPerimeter",reportRef(prefix+"RodArea")+" / ${ExportHeight}",len,counts);
+            String wettedArea=null;
+            if (!rods.isEmpty()) {
+                scalarReport(sim,"surface",prefix+"RodArea",rods,one,counts);
+                wettedArea=reportRef(prefix+"RodArea");
+            }
+            if (!shell.isEmpty()) {
+                scalarReport(sim,"surface",prefix+"ShellArea",shell,one,counts);
+                String shellArea=reportRef(prefix+"ShellArea");
+                wettedArea=wettedArea==null ? shellArea : "("+wettedArea+" + "+shellArea+")";
+            }
+            if (wettedArea==null) throw new IllegalStateException("No physical wetted walls");
+            derivedReport(sim,prefix+"WettedPerimeter",wettedArea+" / ${ExportHeight}",len,counts);
             derivedReport(sim,prefix+"HydraulicDiameter","4 * "+reportRef(prefix+"Area_In")+" / "+reportRef(prefix+"WettedPerimeter"),len,counts);
         } catch (Exception e) { warn(sim,"  [!] Subchannel geometry " + number + ": " + e.getMessage()); }
         if (choices.contains("hydraulics") || choices.contains("wall")) try {
@@ -106,17 +127,22 @@ ANALYSIS_SUPPORT = r'''
             FieldFunction shear=analysisField(sim,"WallShearStress");
             UserFieldFunction magnitude=getOrCreateFF(sim,"MB_WallShearMagnitude","mag($$"+shear.getFunctionName()+")");
             magnitude.setDimensions(pressure);
-            scalarReport(sim,"area",prefix+"WallShearMean",walls,magnitude,counts);
+            scalarReport(sim,"area",prefix+"WallShearMean",rods,magnitude,counts);
             derivedReport(sim,prefix+"Cf_Wall",reportRef(prefix+"WallShearMean")+" / "+reportRef(prefix+"DynamicPressure_In"),dimless,counts);
             derivedReport(sim,prefix+"Darcy_Wall","4 * "+reportRef(prefix+"Cf_Wall"),dimless,counts);
+            if (!shell.isEmpty()) {
+                scalarReport(sim,"area",prefix+"ShellShearMean",shell,magnitude,counts);
+                derivedReport(sim,prefix+"Cf_Shell",reportRef(prefix+"ShellShearMean")+" / "+reportRef(prefix+"DynamicPressure_In"),dimless,counts);
+                derivedReport(sim,prefix+"Darcy_Shell","4 * "+reportRef(prefix+"Cf_Shell"),dimless,counts);
+            }
         } catch (Exception e) { warn(sim,"  [!] Subchannel wall friction " + number + ": " + e.getMessage()); }
         if (choices.contains("thermal") && thermal) try {
             FieldFunction temperature=analysisField(sim,"Temperature");
             scalarReport(sim,"massflow",prefix+"BulkTemperature_In",in,temperature,counts);
             scalarReport(sim,"massflow",prefix+"BulkTemperature_Out",out,temperature,counts);
-            scalarReport(sim,"area",prefix+"WallTemperature",walls,temperature,counts);
-            scalarReport(sim,"area",prefix+"WallHeatFluxMean",walls,analysisField(sim,"BoundaryHeatFlux"),counts);
-            createHeatReport(sim,prefix+"RodHeatPower",walls,counts);
+            scalarReport(sim,"area",prefix+"WallTemperature",rods,temperature,counts);
+            scalarReport(sim,"area",prefix+"WallHeatFluxMean",rods,analysisField(sim,"BoundaryHeatFlux"),counts);
+            createHeatReport(sim,prefix+"RodHeatPower",rods,counts);
         } catch (Exception e) { warn(sim,"  [!] Subchannel thermal " + number + ": " + e.getMessage()); }
         if (choices.contains("thermal") && !thermal) warn(sim,"  [!] Thermal reports require energy: Sub"+number);
     }

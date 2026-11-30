@@ -4,7 +4,7 @@ class CheckAnalysis {
     List<String> warnings=new ArrayList<>();
     void warn(Simulation s,String message) { warnings.add(message); }
     Collection<?> objects(Object manager) { return ((Manager)manager).entries.values(); }
-    boolean tagged(NamedObject o,String label) { return o.owned; }
+    boolean tagged(NamedObject o,String label) { return o instanceof Boundary && ((Boundary)o).roles.contains(label); }
     void own(Simulation s,NamedObject o) { o.owned=true; }
     <T extends NamedObject> T findOwned(Simulation s,Object manager,String name,Class<T> type) {
         NamedObject o=((Manager)manager).entries.get(name);
@@ -72,9 +72,23 @@ class CheckAnalysis {
     static class SurfaceIntegralReport extends Report { double getReportMonitorValue(){return parts.parts.size()==1 && parts.parts.get(0) instanceof PlaneSection ? ((PlaneSection)parts.parts.get(0)).area : Double.NaN;} }
     static class VolumeIntegralReport extends Report {}
     static class PlaneSection extends NamedObject { double area=2.615107506207965E-5; }
-    static class Boundary extends NamedObject {}
-    static class BoundaryManager { List<Boundary> getBoundaries() { return List.of(); } }
-    static class Region extends NamedObject { BoundaryManager getBoundaryManager() { return new BoundaryManager(); } }
+    static class WallBoundary {}
+    static class Boundary extends NamedObject {
+        Set<String> roles=new HashSet<>();
+        Object type=new WallBoundary();
+        double area;
+        Object getBoundaryType() { return type; }
+        String getPresentationName() { return name; }
+    }
+    static class InterfaceBoundary extends Boundary {}
+    static class BoundaryManager {
+        List<Boundary> boundaries=new ArrayList<>();
+        List<Boundary> getBoundaries() { return boundaries; }
+    }
+    static class Region extends NamedObject {
+        BoundaryManager manager=new BoundaryManager();
+        BoundaryManager getBoundaryManager() { return manager; }
+    }
     static class StarUpdateModeOption {
         enum Type { EVENT } Type selected;void setSelected(Type t) { selected=t; }
     }
@@ -119,6 +133,58 @@ class CheckAnalysis {
         <T> T get(Class<T> c) { return c.cast(parameters); } void println(String s) {}
     }
     static void require(boolean condition,String message) { if(!condition) throw new AssertionError(message); }
+    static Report report(Simulation s,String name) { return (Report)s.reports.entries.get(name); }
+    static double wallArea(Report report) {
+        return report.parts.parts.stream().mapToDouble(part -> ((Boundary)part).area).sum();
+    }
+    void checkWettedWalls(Simulation s, List<String> options, int[] counts) {
+        double length=.05;
+        PlaneSection section=new PlaneSection();
+        section.area=.00004;
+        Boundary rod=new Boundary();
+        rod.name="rod_R1"; rod.area=.0008; rod.roles.add("meshBuilder.Role.Rod");
+        Boundary legacyShell=new Boundary();
+        legacyShell.name="shell_1_W0"; legacyShell.area=.0004;
+        Boundary renamedShell=new Boundary();
+        renamedShell.name="renamed"; renamedShell.area=.0003;
+        renamedShell.roles.add("meshBuilder.Role.Shell");
+        Boundary symmetry=new Boundary();
+        symmetry.name="shell_1_W1"; symmetry.type=new Object(); symmetry.roles.add("meshBuilder.Role.Rod");
+        Boundary side=new Boundary();
+        side.name="Side_s1_E2";
+        Boundary periodic=new InterfaceBoundary(), internal=new InterfaceBoundary();
+        periodic.name="shell_1_W2"; internal.name="shell_1_W3"; internal.roles.add("meshBuilder.Role.Rod");
+        for (int number=1; number<=3; number++) {
+            Region source=new Region();
+            source.manager.boundaries.addAll(List.of(rod,symmetry,side,periodic,internal));
+            if (number>=2) source.manager.boundaries.add(legacyShell);
+            if (number==3) source.manager.boundaries.add(renamedShell);
+            List<Boundary> shell=shellBoundaries(source);
+            List<Boundary> expectedShell=number==1 ? List.of() : number==2 ? List.of(legacyShell) : List.of(legacyShell,renamedShell);
+            require(shell.equals(expectedShell),"incorrect shell scope for source "+number);
+            List<Boundary> rods=rodBoundaries(source);
+            require(rods.equals(List.of(rod)),"incorrect rod scope");
+            createSubchannelAnalysis(s,number,List.of(source),rods,shell,section,section,length,options,true,counts);
+            String prefix="Sub"+number+"_";
+            String rodRef=reportRef(prefix+"RodArea");
+            String area=number==1 ? rodRef : "("+rodRef+" + "+reportRef(prefix+"ShellArea")+")";
+            require(report(s,prefix+"WettedPerimeter").definition.equals(area+" / ${ExportHeight}"),"wetted area dependencies");
+            require(report(s,prefix+"HydraulicDiameter").definition.equals("4 * "+reportRef(prefix+"Area_In")+" / "+reportRef(prefix+"WettedPerimeter")),"diameter dependencies");
+            Report shellArea=report(s,prefix+"ShellArea");
+            require(number==1 ? shellArea==null : shellArea.parts.parts.equals(expectedShell),"shell area scope");
+            double perimeter=(wallArea(report(s,prefix+"RodArea"))+(shellArea==null ? 0 : wallArea(shellArea)))/length;
+            double diameter=4*((SurfaceIntegralReport)report(s,prefix+"Area_In")).getReportMonitorValue()/perimeter;
+            double expectedPerimeter=.016+new double[]{0,.008,.014}[number-1];
+            require(Math.abs(perimeter-expectedPerimeter)<1e-12 && Math.abs(diameter-4*.00004/expectedPerimeter)<1e-12,"Pwet or Dh");
+            for (String name:List.of("RodArea","WallShearMean","WallTemperature","WallHeatFluxMean","RodHeatPower"))
+                require(report(s,prefix+name).parts.parts.equals(List.of(rod)),name+" changed rod scope");
+            Report shellShear=report(s,prefix+"ShellShearMean");
+            require(number==1 ? shellShear==null : shellShear.parts.parts.equals(expectedShell),"shell shear scope");
+            for (String end:List.of("In","Out"))
+                require(report(s,prefix+"Reynolds_"+end).definition.contains(reportRef(prefix+"HydraulicDiameter")),"Re dependency");
+            require(((UserFieldFunction)s.fields.entries.get("MB_Reynolds_Sub"+number)).definition.contains(reportRef(prefix+"HydraulicDiameter")),"local Re dependency");
+        }
+    }
     public static void main(String[] args) {
         CheckAnalysis c=new CheckAnalysis();Simulation s=new Simulation();
         for(String key:List.of("Density","DynamicViscosity","Pressure","Temperature","BoundaryHeatFlux","WallShearStress","Velocity")) {
@@ -126,7 +192,7 @@ class CheckAnalysis {
         }
         PlaneSection in=new PlaneSection(),out=new PlaneSection();Region region=new Region();Boundary wall=new Boundary();
         List<String> options=List.of("geometry","hydraulics","wall","thermal");int[] counts={0,0};
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),in,out,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,counts);
         require(c.warnings.isEmpty(),c.warnings.toString());
         require(s.reports.entries.get("Sub2_Volume") instanceof VolumeIntegralReport,"volume report type");
         require(((Report)s.reports.entries.get("Sub2_RodArea")).parts.parts.equals(List.of(wall)),"source wall scope");
@@ -139,13 +205,13 @@ class CheckAnalysis {
         String re=((Report)s.reports.entries.get("Sub2_Reynolds_In")).definition;
         require(re.equals("abs(${Sub2_MassFlow_InReport}) * ${Sub2_HydraulicDiameterReport} / (${Sub2_Area_InReport} * ${Sub2_Viscosity_InReport})"),re);
         int n=s.reports.entries.size();
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),in,out,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,counts);
         require(s.reports.entries.size()==n,"duplicate reports on rerun");
         // Reproduce unavailable pre-initialization periodic surfaces. AREA must
         // use a regular interior cut, but solution/flow reports keep the sides.
         Boundary periodicIn=new Boundary(),periodicOut=new Boundary();PlaneSection geometry=new PlaneSection();
         Report priorArea=(Report)s.reports.entries.get("Sub2_Area_In");
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),periodicIn,periodicOut,geometry,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),periodicIn,periodicOut,geometry,.05,options,true,counts);
         SurfaceIntegralReport areaIn=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_In");
         SurfaceIntegralReport areaOut=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_Out");
         require(areaIn==priorArea && s.reports.entries.size()==n,"area report type/identity changed");
@@ -169,9 +235,12 @@ class CheckAnalysis {
         require(s.events.entries.size()==1,"duplicate events");
         s.solvers.unsteady=false;c.createTimeMean(s,List.of(region),"Pressure",1);
         require(!s.monitors.entries.containsKey("MB_TimeMean_Pressure"),"mean created for steady solver");
+        Simulation wetted=new Simulation();
+        wetted.fields.entries.putAll(s.fields.entries);
+        c.checkWettedWalls(wetted,options,counts);
         // Failure of one field must not claim a valid Reynolds report.
         Simulation missing=new Simulation();missing.fields.entries.putAll(s.fields.entries);missing.fields.entries.remove("DynamicViscosity");
-        c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),in,out,.05,List.of("hydraulics"),false,counts);
+        c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),List.of(),in,out,.05,List.of("hydraulics"),false,counts);
         require(!missing.reports.entries.containsKey("Sub1_Reynolds_In"),"Re created with missing viscosity");
     }
 }

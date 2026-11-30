@@ -176,7 +176,8 @@
 | `Area_In`, `Area_Out` | Интеграл 1 по соответствующему сечению, м² |
 | `Volume` | Объёмный интеграл 1 по домену, м³ |
 | `RodArea` | Интеграл 1 по стенкам стержней внутри подканала, м² |
-| `WettedPerimeter` | `RodArea / L`, м; для прямого экструдированного канала |
+| `ShellArea` | Интеграл 1 по физической стенке оболочки внутри подканала, м². Для внутренних подканалов отсутствует |
+| `WettedPerimeter` | `(RodArea + ShellArea) / L`, м; для внутреннего подканала `RodArea / L` |
 | `HydraulicDiameter` | `4 Area_In / WettedPerimeter`, м |
 | `MassFlow_In`, `MassFlow_Out` | Знаковый расход через сечения с нормалью +Z, кг/с |
 | `Density_In/Out`, `Viscosity_In/Out` | Средние по площади нативные Density и DynamicViscosity на входе/выходе |
@@ -185,7 +186,8 @@
 | `Reynolds_In/Out` | `abs(mdot) Dh / (A mu_A)` для соответствующего сечения |
 | `WallShearMean` | Средний по площади модуль вектора WallShearStress на стенках стержней, Па |
 | `Cf_Wall` | `WallShearMean / (0.5 rho_In Ub_In²)` |
-| `Darcy_Wall` | `4 Cf_Wall`, коэффициент по среднему модулю напряжения трения |
+| `Darcy_Wall` | `4 Cf_Wall`, коэффициент по среднему модулю напряжения трения на стержнях |
+| `ShellShearMean`, `Cf_Shell`, `Darcy_Shell` | Аналогичные отчёты по оболочке, если у подканала есть её стенка |
 | `BulkTemperature_In/Out` | Нативное Mass Flow Average температуры на сечениях, K |
 | `WallTemperature`, `WallHeatFluxMean` | Средние по площади температура и BoundaryHeatFlux на стенках стержней |
 | `RodHeatPower` | Интеграл BoundaryHeatFlux по стенкам стержней, Вт |

@@ -79,7 +79,7 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('Subchannel_2_Section_Z_50mm',execute)
         self.assertIn('createSubchannelAnalysis(sim,2,sourceParts.get(1)',execute)
         self.assertNotIn('createSubchannelAnalysis(sim,1,',execute)
-        self.assertIn('threshold(sim,allRods,wallMask2,"Subchannel_2_RodWalls")',execute)
+        self.assertIn('threshold(sim,rodWalls,wallMask2,"Subchannel_2_RodWalls")',execute)
         self.assertNotIn('"MassFlow_Inlet_Total"',execute)
         # Always use current material fields; no dependence on exported constant properties.
         helpers=macro[macro.index('    private void createSubchannelAnalysis'):macro.index('    private void createTimeMean')]
@@ -92,6 +92,34 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('prefix+"Reynolds_Out"',helpers)
         self.assertIn('"MB_Reynolds_Sub"+number',helpers)
         self.assertIn('${Density} * mag($$Velocity)',helpers)
+    def test_prepared_sources_keep_shell_and_rod_report_selections_separate(self):
+        from bundle_geometry import BundleModel
+        from starccm_macro_generator import generate_starccm_java_macro
+        from test_corner_mesh import CornerMeshTests
+
+        model = BundleModel(s_flat=80)
+        ids = [next(sid for sid, sub in model.subchannels.items() if sub.sub_type == kind)
+               for kind in ('interior', 'peripheral', 'corner')]
+        _, result = CornerMeshTests().full(model, ids)
+        for fuse in (False, True):
+            with self.subTest(fuse=fuse):
+                macro = generate_starccm_java_macro('mesh.xyz', result, model, {}, {},
+                    dict(inter_fuse=fuse, subchannel_reports=['hydraulics', 'wall', 'thermal']))
+                self.assertIn('for(Boundary rod:allRods)if(rod.getBoundaryType() instanceof WallBoundary)thermalRods.add(rod);', macro)
+                self.assertIn('createHeatReport(sim, "Heat_Flux_Rods_Total", thermalRods, reportCounts);', macro)
+                for number, sid in enumerate(dict.fromkeys(result.physical_plan.block_source_ids), 1):
+                    call = next(line for line in macro.splitlines()
+                                if f'createSubchannelAnalysis(sim,{number},' in line)
+                    with self.subTest(source=model.subchannels[sid].sub_type):
+                        self.assertIn('for (Boundary rod : allRods) if (isPhysicalWall(rod)) rodWalls.add(rod);', macro)
+                        self.assertIn(f'threshold(sim,rodWalls,wallMask{number},"Subchannel_{number}_RodWalls")', call)
+                        if model.subchannels[sid].sub_type == 'interior':
+                            self.assertIn(f'"Subchannel_{number}_RodWalls")),Collections.emptyList(),', call)
+                        elif fuse:
+                            self.assertIn(f'threshold(sim,shellWalls,wallMask{number},"Subchannel_{number}_ShellWalls")', call)
+                        else:
+                            self.assertIn(f'shellBoundaries(subchannelRegions.get({number-1}))', call)
+
     def test_time_means_only_generated_for_hybrid_and_energy_enabled(self):
         steady=self.macro(time_mean_fields=list(MEAN_CHOICES))
         execute=steady[:steady.index('    private double[][] boundaryGeometry')]

@@ -165,6 +165,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     signatures, domains = export_geometry(mesh_result, bundle_model)
     if inter_fuse and len(domains) != subchannels_count:
         raise ValueError("Для анализа подканалов после Fuse нужна геометрия исходных подканалов")
+    physical_plan = getattr(mesh_result, 'physical_plan', None)
+    shell_sources = {face.source_id for face in physical_plan.physical_faces if face.kind == 'shell'} if physical_plan else set()
     sub_centers = [d["center"] for d in domains]
     if not sub_centers:
         sub_centers = [(0., 0.)] * subchannels_count
@@ -432,7 +434,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('                int identity = classifyBoundary(bd.area, bd.cx, bd.cy, boundaryGeometry);')
     c.append('                if (identity == 0) gaps.add(bd);')
     c.append('                else if (identity > 0) { rods.add(bd); rodIds.put(bd.bnd, identity - 1); }')
-    c.append('                else if (identity <= -2) bd.bnd.setPresentationName("shell_"+subNum+"_W"+(-identity-2));')
+    c.append('                else if (identity <= -2) { bd.bnd.setPresentationName("shell_"+subNum+"_W"+(-identity-2)); mark(sim,bd.bnd,"meshBuilder.Role.Shell"); }')
     c.append('                else throw new IllegalStateException("Неизвестная боковая поверхность: " + bd.bnd.getPresentationName() + "; проверьте геометрию импорта.");')
     c.append('            }')
     c.append('            for (BoundaryData bd : gaps) {')
@@ -750,6 +752,12 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('            LabCoordinateSystem labCoord = sim.getCoordinateSystemManager().getLabCoordinateSystem();')
     c.append('            double lz = ' + f"{lz_m:.16e}" + ';')
     c.append('')
+    if analysis_choices and report_selected and domains:
+        c.append('            List<Boundary> rodWalls=new ArrayList<>();')
+        c.append('            for (Boundary rod : allRods) if (isPhysicalWall(rod)) rodWalls.add(rod);')
+    if analysis_choices and inter_fuse and any(d['source_id'] in shell_sources and d['number'] in report_selected
+                                               for d in domains):
+        c.append('            List<Boundary> shellWalls=shellBoundaries(subchannelRegions.get(0));')
     c.append('            List<List<? extends NamedObject>> sourceParts = new ArrayList<>();')
     if inter_fuse:
         for d in domains:
@@ -798,11 +806,18 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         if analysis_choices and number in report_selected:
             in_name = plane_label("Section_Global" if subchannels_count == 1 and 0. in plane_positions(n_planes,key_planes) else f"Subchannel_{number}_Section", 0., lz_m)
             out_name = plane_label("Section_Global" if subchannels_count == 1 and 1. in plane_positions(n_planes,key_planes) else f"Subchannel_{number}_Section", 1., lz_m)
-            # Wall Threshold uses the original triangle, including shared rods after Fuse.
+            # Scope wall reports to the original source polygon, including shared rods after Fuse.
+            shell_walls = 'Collections.emptyList()'
             if domains:
                 expression = domain_expression(domains[number-1]["triangle"])
                 c.append(f'            UserFieldFunction wallMask{number}=getOrCreateFF(sim,"MB_WallMask_Sub{number}","{expression}");')
-                walls = f'Collections.singletonList(threshold(sim,allRods,wallMask{number},"Subchannel_{number}_RodWalls"))'
+                walls = f'rodWalls.isEmpty() ? Collections.emptyList() : Collections.singletonList(threshold(sim,rodWalls,wallMask{number},"Subchannel_{number}_RodWalls"))'
+                if domains[number-1]['source_id'] in shell_sources:
+                    if inter_fuse:
+                        shell_walls = (f'shellWalls.isEmpty() ? Collections.emptyList() : '
+                                       f'Collections.singletonList(threshold(sim,shellWalls,wallMask{number},"Subchannel_{number}_ShellWalls"))')
+                    else:
+                        shell_walls = f'shellBoundaries(subchannelRegions.get({number-1}))'
             else:
                 walls = f'rodBoundaries(subchannelRegions.get({number-1}))'
             categories = ','.join(json.dumps(v) for v in analysis_choices)
@@ -819,9 +834,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 area_name=plane_label(f"Subchannel_{number}_Section",area_pos,lz_m)
                 c.append(f'            createPlaneSection(sim,labCoord,uLen,sourceParts.get({number-1}),"{area_name}",lz*{area_pos:.17g});')
                 geometry_arg=f'(PlaneSection)sim.getPartManager().getObject("{area_name}")'
-                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
             else:
-                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
     if gap_sections:
         for gap in shared_gap_sections(domains):
             a, b = gap['a'], gap['b']
