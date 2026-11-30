@@ -53,15 +53,17 @@ def write_stubs(root):
     'ConstantScalarProfileMethod':'public Quantity getQuantity(){return null;}',
     'Tag':'','TagManager':'public Tag createNewUserTag(String n){return null;} public void setTags(NamedObject o,java.util.List<Tag> l){}',
     }
-    extends={n:'NamedObject' for n in common if n not in ('NamedObject','StarMacro','Dimensions')}
+    named_body=common.pop('NamedObject')
+    extends={n:'star.base.neo.NamedObject' for n in common if n not in ('NamedObject','StarMacro','Dimensions')}
     for n in ('PhysicalTimeMonitor','ReportMonitor','FieldMeanMonitor'):extends[n]='Monitor'
     extends['UserFieldFunction']='FieldFunction'
     extends['InterfaceBoundary']='Boundary'
     def put(pkg,name,body,base=None):
         path=Path(root)/pkg.replace('.','/');path.mkdir(parents=True,exist_ok=True)
-        (path/(name+'.java')).write_text('package '+pkg+';\npublic class '+name+(' extends '+base if base else '')+' {\n'+body+'\n}\n')
+        (path/(name+'.java')).write_text('package '+pkg+';\nimport star.base.neo.NamedObject;\npublic class '+name+(' extends '+base if base else '')+' {\n'+body+'\n}\n')
+    put('star.base.neo','NamedObject',named_body)
     for n,body in common.items():put('star.common',n,body,extends.get(n))
-    put('star.base.report','Report','public star.common.Units getUnits(){return null;} public double getReportMonitorValue(){return 0;} public star.common.ReportMonitor createMonitor(){return null;}','star.common.NamedObject')
+    put('star.base.report','Report','public star.common.Units getUnits(){return null;} public double getReportMonitorValue(){return 0;} public star.common.ReportMonitor createMonitor(){return null;}','star.base.neo.NamedObject')
     for n in ('SurfaceIntegralReport','VolumeIntegralReport','VolumeAverageReport','AreaAverageReport','MassFlowAverageReport','MaxReport'):
         put('star.base.report',n,'public void setFieldFunction(star.common.FieldFunction f){} public star.common.Parts getParts(){return null;}','Report')
     put('star.base.report','ExpressionReport','public void setDimensions(star.common.Dimensions d){} public void setDefinition(String s){} public String getDefinition(){return "";}','Report')

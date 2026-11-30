@@ -57,6 +57,23 @@ public class TmcKernelTest {
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertIn('checks passed',result.stdout)
 
+    def test_missing_neo_named_object_import_reproduces_compile_failure(self):
+        command,_=compiler()
+        if command is None:self.skipTest('Java compiler unavailable; this is not a STAR SDK compile')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);write_stubs(root)
+            self.assertTrue((root/'star/base/neo/NamedObject.java').is_file())
+            self.assertFalse((root/'star/common/NamedObject.java').exists())
+            package=root/'macro';package.mkdir()
+            # Reproduce the reported STAR failure, rather than letting a class
+            # in the wrong stub package silently satisfy star.common.*.
+            source=SOURCE.read_text().replace('import star.base.neo.NamedObject;','')
+            (package/SOURCE.name).write_text(source)
+            classes=root/'classes';classes.mkdir()
+            result=subprocess.run(command+[str(classes)]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=90)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('NamedObject',result.stderr)
+
     def test_reference_and_non_destructive_controls_are_documented_in_source(self):
         source=SOURCE.read_text()
         self.assertIn('getFullyDevelopedMassFlowRate().setDefinition(ref("MassFlow"))',source)

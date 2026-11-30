@@ -8,6 +8,7 @@ import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.io.*;
 import star.common.*;
+import star.base.neo.NamedObject;
 import star.base.report.*;
 import star.energy.*;
 import star.flow.*;
