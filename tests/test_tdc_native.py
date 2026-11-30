@@ -55,6 +55,7 @@ class NativeTdcTests(unittest.TestCase):
             'TDC_AllTime_A_OtherOutReport':0.,'TDC_AllTime_B_OtherOutReport':0.,
             'TDC_Energy_Start_AReport':0.,'TDC_Energy_End5_AReport':4.,
             'TDC_Energy_Start_BReport':2.,'TDC_Energy_End5_BReport':0.,
+            'TDC_A_SensibleEnergyReport':4.,'TDC_B_SensibleEnergyReport':0.,
             'TDC_AllTime_DeltaT_BulkLengthReport':2.,'TDC_AllTime_MassFluxRefReport':5.}
         def evaluate(name):
             expr=re.sub(r'\$\{([^}]+)\}',lambda m:str(values[m[1]]),expressions[name]).replace('$Time',str(values['Time'])).replace('&&',' and ')
@@ -66,6 +67,9 @@ class NativeTdcTests(unittest.TestCase):
         evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative')
         self.assertTrue(evaluate('AllTime_ResultValid'))
         self.assertAlmostEqual(evaluate('AllTime_TDC_Candidate'),10/(plan['area']*2*5*2))
+        evaluate('Live_Exchange_A_W');evaluate('Live_Exchange_B_W');evaluate('Live_BalanceRelative')
+        self.assertTrue(evaluate('Live_ResultValid'))
+        values['Time']=3.1;self.assertFalse(evaluate('Live_ResultValid'));values['Time']=3.
         values['TDC_AllTime_B_Exchange_NoStorageReport']=0.
         evaluate('AllTime_Exchange_B_W');evaluate('AllTime_BalanceRelative')
         self.assertFalse(evaluate('AllTime_ResultValid'))

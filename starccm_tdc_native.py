@@ -90,7 +90,7 @@ def render_native_controller(plan,options):
     execute.append(f'        expression("Live_BalanceRelative",{json.dumps(expr)},dim(),false);')
     expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
     execute.append(f'        expression("Live_TDC_Candidate",{json.dumps(expr)},dim(),false);')
-    valid=f'(abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && ${{TDC_Live_BalanceRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g} && ${{TDC_AllTime_SidePairRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g}) ? 1 : 0'
+    valid=f'($Time>=${{t_statistic}}+0.5*${{timeStep}} && $Time<=${{t_end}}+0.25*${{timeStep}} && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && ${{TDC_Live_BalanceRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g} && ${{TDC_AllTime_SidePairRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g}) ? 1 : 0'
     execute.append(f'        expression("Live_ResultValid",{json.dumps(valid)},dim(),false);')
     for name in ('Live_Exchange_A_W','Live_BalanceRelative','Live_ResultValid'):
         execute.append(f'        scheduledReportMonitor("{name}",window_AllTime);')
