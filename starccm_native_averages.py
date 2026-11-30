@@ -92,9 +92,24 @@ def emit(options,plan):
         lines.append(f'        createParam(sim,meanParameters,null,"{name}",{value:.17g},{json.dumps("s" if time else "")},'+('Dimensions.Builder().time(1).build()' if time else 'null')+','+(json.dumps(definition) if definition else 'null')+');')
     param('t_prolet',plan['flight'] or 0,'${ExportHeight}/${U_b}')
     param('numBlocks',count if block_enabled else 0,time=False)
-    param('t_statistic',plan['warmup'])
-    param('duration_block',plan['block'])
-    param('t_end',plan['end'])
+    if workflow['time_input_mode']=='passes':
+        param('N_runup',workflow['runup_passes'],time=False)
+        param('N_t_prolet_in_block',workflow['block_passes'],time=False)
+        start_expression='ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}'
+        block_expression='ceil(${N_t_prolet_in_block}*${t_prolet}/${timeStep})*${timeStep}'
+    else:
+        param('warmup_seconds',plan['warmup'])
+        param('block_seconds',plan['block'])
+        start_expression='ceil(${warmup_seconds}/${timeStep})*${timeStep}'
+        block_expression='ceil(${block_seconds}/${timeStep})*${timeStep}'
+    param('t_statistic',plan['warmup'],start_expression)
+    param('duration_block',plan['block'],block_expression)
+    minimum='${t_statistic}+'+str(count)+'*${duration_block}'
+    if workflow.get('end_time',0.):
+        param('end_seconds',plan['end'])
+        end_expression='max(ceil(${end_seconds}/${timeStep})*${timeStep},'+minimum+')'
+    else:end_expression=minimum
+    param('t_end',plan['end'],end_expression)
     for i in range(1,count+1):param(f't_block{i}',0,'${t_end}' if i==count else '${t_statistic}+'+str(i)+'*${duration_block}')
     lines.extend(['        List<NamedObject> meanVolumeParts=new ArrayList<>();',
                   '        for(Region r:subchannelRegions){meanVolumeParts.add(r);for(Object b:objects(r.getBoundaryManager()))if(b instanceof Boundary)meanVolumeParts.add((Boundary)b);}'])

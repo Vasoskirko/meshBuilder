@@ -21,10 +21,6 @@ def render_native_controller(plan,options):
     # The configured report set is reused; setup builds its entire native schedule.
     support=MEANS_SUPPORT.replace('own(sim,','own(')
     source=source[:-1]+support+SUPPORT+'\n}'
-    if not plan['settings']['blocks']:
-        from copy import deepcopy
-        options=deepcopy(options);plan=deepcopy(plan)
-        options['workflow']['blocks_per_run']=1;plan['time']['block']=plan['time']['end']-plan['time']['warmup']
     count=options['workflow']['blocks_per_run'];periods=windows(plan['time'],count,options['time_step'],plan['settings']['blocks'])
     signature=hashlib.sha256(json.dumps(dict(options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
     setup=[]
@@ -42,7 +38,8 @@ def render_native_controller(plan,options):
         '        if(meanWalls.isEmpty())throw new IllegalStateException("Native scalar means require a nonempty rod boundary");',
         '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup
     # Single-sample scalar energy snapshots at each boundary, shared by adjacent blocks.
-    bounds=[('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in range(1,count+1)]
+    indices=range(1,count+1) if plan['settings']['blocks'] else [count]
+    bounds=[('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in indices]
     for label,definition in bounds:
         execute.append(f'        LogicUpdateEvent snapshot{label}=averagingWindow(sim,meanClock,"Energy_{label}",{json.dumps(definition+"-0.25*${timeStep}")},{json.dumps(definition+"+0.25*${timeStep}")});')
         for side in 'AB':execute.append(f'        scalarMean("Energy_{label}_{side}",(Report)required(sim.getReportManager(),P+"{side}_SensibleEnergy",Report.class),carrier,snapshot{label});')

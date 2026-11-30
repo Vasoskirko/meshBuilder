@@ -40,6 +40,13 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('LogicUpdateEvent window_AllTime=',code)
         self.assertIn('scalarMean("AllTime_"+',code)
         self.assertIn('AllTime_TDC_Candidate',code)
+        values=other.read_options();values['workflow']['tdc_settings']['blocks']=False
+        from starccm_tdc_plan import build_plan
+        plan=build_plan(other.mesh_result,other.bundle_model,values,other.read_fluid(),other.yplus_data)
+        code=render_native_controller(plan,values)
+        self.assertNotIn('window_Block_01=',code)
+        self.assertNotIn('LogicUpdateEvent snapshotEnd1=',code)
+        self.assertIn('LogicUpdateEvent snapshotEnd5=',code)
     def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)
         expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}

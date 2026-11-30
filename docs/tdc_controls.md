@@ -10,7 +10,10 @@
 CompletedBlocks, BlocksToRun или MaxStepsPerAction. Ручного управления стадиями нет.
 
 В Parameters/Time находятся t_prolet=L/U_b, t_statistic (начало сбора),
-duration_block, t_block1..N и t_end. numBlocks — число созданных при экспорте блоков;
+duration_block, t_block1..N и t_end. При задании пролётами входы — N_runup и
+N_t_prolet_in_block; при задании секундами — warmup_seconds и block_seconds.
+Расчётные времена округляются вверх через ceil до шага timeStep. При ручном
+окончании end_seconds не может уменьшить t_end ниже полного плана. numBlocks — число созданных при экспорте блоков;
 для другого числа нужен новый экспорт. Maximum Physical Time ссылается на t_end.
 Времена абсолютные, от начала расчёта, и должны совпадать с физическими шагами.
 Менять их или timeStep после начала сбора нельзя.
