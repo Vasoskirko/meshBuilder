@@ -232,6 +232,10 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('    @Override')
     c.append('    public void execute() {')
     c.append('        Simulation sim = getActiveSimulation();')
+    if workflow and is_unsteady and options.get('export_mode') not in ('tdc','tmc_reference'):
+        from starccm_native_averages import schedule_signature,selected_fields
+        c.append('        requireNativeMeanConfig(sim,"'+schedule_signature(options,plan)+'");')
+        if selected_fields(options):c.append('        requireNativeMeanTimeZero(sim);')
     c.append('        issues.clear();')
     c.append('        sim.println("\\n=================================================================");')
     c.append('        sim.println(">>> [TVS Mesh Builder v3.15.0] СТАРТ КОМПЛЕКСНОЙ НАСТРОЙКИ СЦЕНЫ");')
@@ -695,6 +699,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     if workflow and is_unsteady:
         planned_end=planned_simulation_end
         c.append('        if (!reuse) try { configureUnsteadyWorkflow(sim,'+str(workflow['inner_iterations'])+','+str(planned_end)+'); } catch (Exception e) { throw new IllegalStateException("Unsteady settings incomplete; verify STAR 2602 solver options before running: "+e.getMessage(),e); }')
+    if workflow and is_unsteady:c.append('        exportHeight(sim,'+str(lz_m)+');')
     if create_field_functions:
         c.append('        supportFunctions(sim,' + f'{lz_m:.16e}' + ', Arrays.asList(' + ','.join(json.dumps(v) for v in field_choices) + '));')
     if workflow and workflow['velocity_seed']:
@@ -892,7 +897,10 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         else:
             native = dict(enthalpy='TotalEnthalpy',velocity='Velocity',pressure='Pressure',temperature='Temperature',density='Density',viscosity='DynamicViscosity',wall_shear='WallShearStress',wall_heat_flux='BoundaryHeatFlux')[key]
             parts = 'allRods' if key in ('wall_shear','wall_heat_flux') else 'subchannelRegions'
-        if options.get('export_mode')!='tdc':c.append(f'        createTimeMean(sim,{parts},"{native}",{mean_start});')
+        if workflow is None or options.get('export_mode')=='tmc_reference':c.append(f'        createTimeMean(sim,{parts},"{native}",{mean_start});')
+    if workflow and is_unsteady and options.get('export_mode') not in ('tdc','tmc_reference'):
+        from starccm_native_averages import emit as emit_native_means
+        c.extend(emit_native_means(options,plan))
     c.append('        int[] qualityCounts = new int[] {0, 0};')
     c.append('        List<UserFieldFunction> badMasks = new ArrayList<>();')
     if create_scene:
@@ -1174,6 +1182,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.extend(REPORT_SUPPORT.strip('\n').splitlines())
     from starccm_unified_support import UNIFIED_SUPPORT, HEAT_SUPPORT, flat_groups
     c.extend((flat_groups(GROUP_SUPPORT) if workflow else GROUP_SUPPORT).strip('\n').splitlines())
+    from starccm_native_averages import SUPPORT as NATIVE_AVERAGE_SUPPORT
+    c.extend(NATIVE_AVERAGE_SUPPORT.strip('\n').splitlines())
     if workflow:c.extend(UNIFIED_SUPPORT.strip('\n').splitlines())
     if custom_surfaces and workflow['heat_enabled']:c.extend(HEAT_SUPPORT.strip('\n').splitlines())
     c.extend(AUDIT_SUPPORT.strip('\n').splitlines())

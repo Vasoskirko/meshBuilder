@@ -1,0 +1,12 @@
+User recording: Simcenter STAR-CCM+ 2602 build 21.02.007.
+Output function of FieldMeanMonitor named <T>:
+
+PrimitiveFieldFunction primitiveFieldFunction_184 =
+  ((PrimitiveFieldFunction) simulation_0.getFieldFunctionManager().getFunction("<T>Monitor"));
+massFlowAverageReport_0.setFieldFunction(primitiveFieldFunction_184);
+massFlowAverageReport_0.getParts().setQuery(null);
+massFlowAverageReport_0.getParts().setObjects(planeSection_0);
+
+This confirms the output-function naming contract. It does not establish that
+mass-weighting a mean T field by instantaneous velocity equals the time mean
+of instantaneous bulk T; the implementation preserves the latter explicitly.

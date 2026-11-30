@@ -21,6 +21,8 @@ GROUP_SUPPORT = r'''
             return "Flow";
         }
         if (category.equals("Monitors")) {
+            if(name.startsWith("Mean_AllTime_"))return "Mean_AllTime";
+            if(name.matches("Mean_Block_[0-9]+_.*"))return name.substring(0,name.indexOf('_',11));
             if (name.startsWith("TimeMean_") || name.startsWith("MB_TimeMean_")) return "MeanFields";
             try {
                 Object report=object.getClass().getMethod("getReport").invoke(object);

@@ -18,7 +18,7 @@ def install(d):
     d.averaging_tab=d.tabs.widget(4)
     settings,sl=box('Время и итерации');layout.addWidget(settings);form=QFormLayout();sl.addLayout(form)
     form.addRow(label_help('Δt, с','Постоянный шаг времени; параметр ${timeStep}. Выбирайте по разрешению характерных временных масштабов и контролю CFL, затем проверьте независимость результата от Δt.'),d.field_time_step)
-    d.inner_iterations.setMaximumWidth(145);d.blocks_per_run.setMaximumWidth(145)
+    d.inner_iterations.setMaximumWidth(145);d.blocks_per_run.setRange(1,32);d.blocks_per_run.setMaximumWidth(145)
     form.addRow('Число внутренних итераций',d.inner_iterations)
     d.time_input_mode=QComboBox();d.time_input_mode.addItem('Числом пролётов','passes');d.time_input_mode.addItem('Секундами · совместимость профиля','seconds');form.addRow('Задание времени',d.time_input_mode)
     d.runup_passes=QSpinBox();d.block_passes=QSpinBox()
@@ -28,14 +28,15 @@ def install(d):
     d.block_time_row=QWidget();block=QHBoxLayout(d.block_time_row);block.setContentsMargins(0,0,0,0);block.addWidget(d.block_passes);block.addWidget(d.block_duration);block.addWidget(d.block_seconds_hint);block.addStretch()
     form.addRow(label_help('Разгон · пролёты','t_f=L/U_b, T_runup=N_runup·t_f. Для начального планирования можно взять 10–20 пролётов. Продолжайте до отсутствия дрейфа расхода, перепада давления, температур и балансов; число пролётов не доказывает стационарность.'),d.runup_time_row)
     form.addRow(label_help('Блок · пролёты','T_block=N_block·t_f. Предварительный ориентир — 5–10 пролётов. Блок должен быть длиннее времени корреляции; длительность нужно проверять увеличением окна и сравнением статистики.'),d.block_time_row)
-    form.addRow(label_help('Планируемых блоков','В TDC контроллер сохраняет отдельные скалярные результаты блоков и общее среднее за весь сбор. Поля накапливаются общим окном. Без TDC — одно общее окно, без блочных скалярных результатов.'),d.blocks_per_run)
+    form.addRow(label_help('Планируемых блоков','Каждый блок и весь участок имеют отдельные штатные Field Mean. Все объекты создаются заранее; сбор включается и останавливается временными событиями. Память растёт с числом блоков и выбранных полей.'),d.blocks_per_run)
     d.end_time_auto=QCheckBox('По разгону и сбору');d.end_time_auto.setChecked(True)
     d.end_time=NumberField(1.,minimum=1e-15);d.end_time.setMaximumWidth(145)
     end_row=QWidget();el=QHBoxLayout(end_row);el.setContentsMargins(0,0,0,0);el.addWidget(d.end_time);el.addWidget(d.end_time_auto);el.addStretch()
-    form.addRow(label_help('Окончание, с','T_min=T_runup+N_blocks·T_block, округлённое вверх до шага Δt. Время окончания нельзя задать ниже T_min. Поля продолжают накапливаться до остановки, включая дополнительное время при ручном увеличении.'),end_row)
+    form.addRow(label_help('Окончание, с','T_min=T_runup+N_blocks·T_block, округлённое вверх до шага Δt. Время окончания нельзя задать ниже T_min. Общее окно останавливается на t_end. Последний блок заканчивается в тот же момент. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
     d.time_minimum_hint=QLabel();sl.addWidget(d.time_minimum_hint)
     d.flight_time_hint=QLabel();sl.addWidget(d.flight_time_hint)
     d.mean_group.setTitle('Функции для усреднения по времени');layout.addWidget(d.mean_group)
+    d.native_mean_required=QLabel('TDC: T, p, h₀, компоненты скорости и напряжений, тепловой поток создаются обязательно для общего окна и блоков.');d.native_mean_required.setWordWrap(True);sl.addWidget(d.native_mean_required)
     # Reparent fields to remove the old start-step row and all legacy explanations.
     old=d.mean_group.layout()
     stash(old)
@@ -45,7 +46,7 @@ def install(d):
         if key in ('velocity','wall_shear'):cb.hide();continue
         column=1 if key.startswith('wall_') else 0
         fields.addWidget(cb,rows[column],column);rows[column]+=1;cb.show()
-    advanced,al=box('Начало усреднения');layout.addWidget(advanced)
+    advanced,al=box('Начало усреднения');layout.addWidget(advanced);advanced.hide()
     d.mean_start_auto=QCheckBox('После отрезка разгона');d.mean_start_auto.setChecked(True);al.addWidget(d.mean_start_auto)
     al.addWidget(label_help('Начало по времени','Для нового расчёта N_start=ceil(T_runup/Δt)+1: первый отсчёт после разгона. При продолжении существующей симуляции выберите абсолютный шаг вручную. Повторный импорт сохраняет уже накопленные средние.'))
     d.manual_mean_start_row=QWidget();manual=QFormLayout(d.manual_mean_start_row);manual.setContentsMargins(0,0,0,0);manual.addRow('Абсолютный номер шага',d.spin_mean_start);d.spin_mean_start.setMaximumWidth(145);al.addWidget(d.manual_mean_start_row)
@@ -63,9 +64,10 @@ def install(d):
             if key in ('density','viscosity'):cb.setEnabled(iapws);cb.setVisible(iapws)
             if key in ('enthalpy','temperature','wall_heat_flux'):cb.setEnabled(thermal)
         tdc=d.tdc_enabled.isChecked()
-        d.mean_start_auto.setEnabled(not tdc)
-        d.mean_start_auto.setText('TDC: с начала новой серии после разгона (Action=3)' if tdc else 'После отрезка разгона')
-        d.manual_mean_start_row.setVisible(not d.mean_start_auto.isChecked() and not tdc)
+        d.native_mean_required.setVisible(tdc)
+        d.mean_start_auto.setEnabled(False)
+        d.mean_start_auto.setText('Автоматически: по времени t_statistic после разгона')
+        d.manual_mean_start_row.hide()
         passes=d.time_input_mode.currentData()=='passes'
         for w in (d.runup_passes,d.block_passes):w.setVisible(passes)
         for w in (d.warmup_duration,d.block_duration):w.setVisible(not passes)
@@ -86,7 +88,7 @@ def install(d):
     def current_values(parse_end=True):
         return dict(d._workflow,tdc_enabled=d.tdc_enabled.isChecked(),time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),warmup_duration=d.warmup_duration.value(),block_duration=d.block_duration.value(),blocks_per_run=d.blocks_per_run.value(),end_time=0. if d.end_time_auto.isChecked() or not parse_end else d.end_time.value())
     def read():
-        automatic=d.mean_start_auto.isChecked()
+        automatic=True
         active=d.simulation_mode.currentData()=='unsteady'
         result=dict(mean_start_auto=automatic,time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),end_time=0. if d.end_time_auto.isChecked() else d.end_time.model.raw)
         if active:
@@ -102,7 +104,7 @@ def install(d):
         d.time_input_mode.setCurrentIndex(d.time_input_mode.findData(values.get('time_input_mode','seconds')))
         d.runup_passes.setValue(values.get('runup_passes',10));d.block_passes.setValue(values.get('block_passes',5));d.end_time_auto.setChecked(values.get('end_time',0.)==0)
         if values.get('end_time',0.):d.end_time.setValue(values['end_time'])
-        d.mean_start_auto.setChecked(values.get('mean_start_auto',False));refresh()
+        d.mean_start_auto.setChecked(True);refresh()
     d.mean_start_auto.toggled.connect(refresh)
     d.time_input_mode.currentIndexChanged.connect(refresh);d.end_time_auto.toggled.connect(refresh)
     for spin in (d.runup_passes,d.block_passes,d.blocks_per_run):spin.valueChanged.connect(refresh)

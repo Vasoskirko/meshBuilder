@@ -20,10 +20,10 @@ class TimeAverageTests(unittest.TestCase):
             for axis in ('i','j','k'):d.mean_checkboxes[base+'_'+axis].setChecked(True)
         values=d.read_options();self.assertNotIn('velocity',values['time_mean_fields']);self.assertNotIn('wall_shear',values['time_mean_fields'])
         code=self.macro(d)
-        for source,parts in (('Velocity','subchannelRegions'),('WallShearStress','allRods')):
+        for source,parts in (('Velocity','meanVolumeParts'),('WallShearStress','allRods')):
             for index,axis in enumerate(('i','j','k')):
                 self.assertIn(f'"$${{{source}}}[{index}]"',code)
-                self.assertIn(f'createTimeMean(sim,{parts},"{source}_{axis}"',code)
+                self.assertIn(f'sim.getFieldFunctionManager().getFunction("{source}_{axis}"),{parts},window_AllTime)',code)
         self.assertIn('м/с',d.mean_checkboxes['velocity_i'].text());self.assertIn('Па',d.mean_checkboxes['wall_shear_i'].text())
         self.assertIn('Дж/кг',d.mean_checkboxes['enthalpy'].text());self.assertIn('Вт/м²',d.mean_checkboxes['wall_heat_flux'].text())
     def test_energy_and_iapws_gates_preserve_selected_fields(self):
@@ -40,11 +40,11 @@ class TimeAverageTests(unittest.TestCase):
     def test_start_after_runup_and_collection_window(self):
         d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.time_input_mode.setCurrentIndex(d.time_input_mode.findData('seconds'));d.warmup_duration.setValue(.2);d.field_time_step.setValue(.01);d.block_duration.setValue(.3);d.blocks_per_run.setValue(2)
         d.mean_checkboxes['pressure'].setChecked(True);values=d.read_options();self.assertEqual(values['mean_start_step'],21)
-        self.assertTrue(values['workflow']['mean_start_auto']);self.assertIn('createTimeMean(sim,subchannelRegions,"Pressure",21)',self.macro(d))
+        self.assertTrue(values['workflow']['mean_start_auto']);self.assertIn('scheduledMean(sim,"Mean_AllTime_Pressure"',self.macro(d))
         self.assertIn('configureUnsteadyWorkflow(sim,5,0.8)',self.macro(d))
-        d.mean_start_auto.setChecked(False);self.assertFalse(d.manual_mean_start_row.isHidden());d.spin_mean_start.setValue(7);self.assertEqual(d.read_options()['mean_start_step'],7)
+        d.mean_start_auto.setChecked(False);self.assertTrue(d.manual_mean_start_row.isHidden());d.spin_mean_start.setValue(7);self.assertEqual(d.read_options()['mean_start_step'],21)
         other=self.dialog();other.apply_options(d.read_options());self.assertEqual(other.read_options(),d.read_options())
-    def test_legacy_vector_profile_expands_to_components_and_keeps_manual_start(self):
+    def test_legacy_vector_profile_expands_and_migrates_to_timed_events(self):
         d=self.dialog();d.simulation_mode.setCurrentIndex(1);values=d.read_options();values['workflow'].pop('mean_start_auto');values.update(time_mean_fields=['velocity','wall_shear'],mean_start_step=125)
-        d.apply_options(values);self.assertFalse(d.mean_start_auto.isChecked());self.assertEqual(d.read_options()['mean_start_step'],125)
+        d.apply_options(values);self.assertTrue(d.mean_start_auto.isChecked());self.assertNotEqual(d.read_options()['mean_start_step'],125)
         self.assertEqual(set(d.read_options()['time_mean_fields']),{base+'_'+axis for base in ('velocity','wall_shear') for axis in ('i','j','k')})

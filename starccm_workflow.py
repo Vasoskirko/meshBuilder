@@ -66,7 +66,8 @@ def validate_workflow(data):
     for key in ('warmup_duration','block_duration'):
         if result[key]<=0:raise ValueError('Длительность должна быть положительной')
     for key in ('inner_iterations','blocks_per_run'):
-        if not 1<=result[key]<=10000:raise ValueError(f'{key}: целое от 1 до 10000')
+        limit=32 if key=='blocks_per_run' else 10000
+        if not 1<=result[key]<=limit:raise ValueError(f'{key}: целое от 1 до {limit}')
     return result
 
 

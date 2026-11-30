@@ -1,0 +1,174 @@
+"""Setup-only TDC using native FieldMeanMonitor windows; no Action runner.
+
+Scalar report signals are uniform fields averaged on a single existing rod
+boundary. This preserves instantaneous products/ratios while avoiding one copy
+of each scalar signal per cell of the complete CFD volume.
+"""
+import json,re,hashlib
+from starccm_native_averages import SUPPORT as MEANS_SUPPORT,emit,windows,selected_fields
+
+
+def render_native_controller(plan,options):
+    from starccm_tdc_export import render_controller,replace_method
+    source=render_controller(plan,options)
+    source=source[:source.index('    // Pure Java numerical kernel,')]+ '\n}'
+    remove=('execute','setup','defaults','requireSetup','bindReports','manifestReportNames','phase','startSeries','collectBlocks','runUntil','exportSummary','derived','derivedKeys','appendBlock','publish','createFieldMeans','status','fingerprint','writeManifest','writeUnits','seriesDirectory','ensureContinuation','pauseFieldMeans','enableFieldMeans','setEnergyFrozen','setTimeStep','validateConstants','validateSample','loadTotal','writeCumulative','cumulativePlot','parameterOr','setValue','param','value','integer')
+    for name in remove:
+        if re.search(r'    private [^\n]*\b'+name+r'\(',source):source=replace_method(source,name,'')
+    start=source.index('    @Override public void execute()')
+    end=source.index('\n    private ',start)
+    source=source[:start]+source[end:]
+    # The configured report set is reused; setup builds its entire native schedule.
+    support=MEANS_SUPPORT.replace('own(sim,','own(')
+    source=source[:-1]+support+SUPPORT+'\n}'
+    if not plan['settings']['blocks']:
+        from copy import deepcopy
+        options=deepcopy(options);plan=deepcopy(plan)
+        options['workflow']['blocks_per_run']=1;plan['time']['block']=plan['time']['end']-plan['time']['warmup']
+    count=options['workflow']['blocks_per_run'];periods=windows(plan['time'],count,options['time_step'],plan['settings']['blocks'])
+    signature=hashlib.sha256(json.dumps(dict(options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
+    setup=[]
+    for line in emit(options,plan['time']):
+        setup.append(line.replace('subchannelRegions','modelRegions').replace('allRods','meanWalls'))
+        if 'LogicUpdateEvent window_AllTime=' in line:
+            setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
+    execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
+        '        if(time()!=0.)throw new IllegalStateException("Install native means before advancing physical time. Existing statistics are not reset.");',
+        '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
+        '        preflightGeometry();configureReports();auditGeometry();',
+        '        for(Region r:modelRegions)r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);',
+        '        configureSource();',
+        '        List<NamedObject> meanWalls=new ArrayList<>();for(List<Boundary> row:walls)for(Boundary b:row)if(!meanWalls.contains(b))meanWalls.add(b);',
+        '        if(meanWalls.isEmpty())throw new IllegalStateException("Native scalar means require a nonempty rod boundary");',
+        '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup
+    # Single-sample scalar energy snapshots at each boundary, shared by adjacent blocks.
+    bounds=[('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in range(1,count+1)]
+    for label,definition in bounds:
+        execute.append(f'        LogicUpdateEvent snapshot{label}=averagingWindow(sim,meanClock,"Energy_{label}",{json.dumps(definition+"-0.25*${timeStep}")},{json.dumps(definition+"+0.25*${timeStep}")});')
+        for side in 'AB':execute.append(f'        scalarMean("Energy_{label}_{side}",(Report)required(sim.getReportManager(),P+"{side}_SensibleEnergy",Report.class),carrier,snapshot{label});')
+    for period in periods:
+        key=period['name'];index=0 if key=='AllTime' else int(key.split('_')[1]);first='Start' if index in (0,1) else 'End'+str(index-1);last='End'+str(count if index==0 else index)
+        start='${t_statistic}' if index in (0,1) else '${t_block'+str(index-1)+'}'
+        stop='${t_end}' if index==0 else '${t_block'+str(index)+'}'
+        execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+(signal.getPresentationName().startsWith(P)?signal.getPresentationName().substring(P.length()):signal.getPresentationName()),signal,carrier,window_{key});')
+        def rr(name):return '${TDC_'+name+'Report}'
+        duration=f'({stop}-{start})'
+        for side in 'AB':
+            # B candidate is oriented A -> B, as in the original balance.
+            expr=rr(key+'_'+side+'_Exchange_NoStorage')+'-'+rr(key+'_'+side+'_OtherOut')+'-('+rr('Energy_'+last+'_'+side)+'-'+rr('Energy_'+first+'_'+side)+')/'+duration
+            if side=='B':expr='-('+expr+')'
+            execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
+        qa,qb=rr(key+'_Exchange_A_W'),rr(key+'_Exchange_B_W');delta=rr(key+'_DeltaT_BulkLength');g=rr(key+'_MassFluxRef')
+        rel='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
+        execute.append(f'        expression("{key}_BalanceRelative",{json.dumps(rel)},dim(),false);')
+        from starccm_tdc_flux import emit_flux_reports
+        _,pair_expr=emit_flux_reports(plan,options['inter_fuse'])
+        # Reuse its algebra; translate window.mean calls into native mean report references.
+        def mean_ref(match):return rr(key+'_'+match.group(1))
+        pair_expr=re.sub(r'w.mean\("([^\"]+)"\)',mean_ref,pair_expr.replace('Sub1_','A_').replace('Sub2_','B_'))
+        pair_expr=pair_expr.replace('Math.abs','abs').replace('Math.max','max')
+        execute.append(f'        expression("{key}_SidePairRelative",{json.dumps(pair_expr)},dim(),false);')
+        valid=f'($Time>={stop}-0.25*${{timeStep}} && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}) ? 1 : 0'
+        execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
+        ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+        execute.append(f'        expression("{key}_TDC_Candidate",{json.dumps(ratio)},dim(),false);')
+        if plan['settings']['target_components']:
+            for effect in ('Advective','Molecular'):
+                for side,sign in (('A',''),('B','-')):
+                    execute.append(f'        expression("{key}_Target_{effect}_{side}_W",{json.dumps(sign+rr(key+"_Target_"+side+"_"+effect))},dim(1,2,-3,0),false);')
+            execute.append(f'        expression("{key}_Target_NonMolecular_A_W",{json.dumps(qa+"-"+rr(key+"_Target_A_Molecular"))},dim(1,2,-3,0),false);')
+        execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps(stop+"-0.25*${timeStep}")},{json.dumps(stop+"+0.25*${timeStep}")});')
+        for name in ('Exchange_A_W','BalanceRelative','SidePairRelative','ResultValid'):
+            execute.append(f'        scheduledReportMonitor("{key}_{name}",result_{key});')
+        execute.append(f'        acceptedCandidateMonitor("{key}_TDC_Candidate","{key}_ResultValid",result_{key});')
+    # Running total uses current E, so it is available during the collection,
+    # while final window results use the stored end snapshots.
+    start='${t_statistic}';elapsed='($Time-'+start+')'
+    for side in 'AB':
+        expr='${TDC_AllTime_'+side+'_Exchange_NoStorageReport}-${TDC_AllTime_'+side+'_OtherOutReport}-(${TDC_'+side+'_SensibleEnergyReport}-${TDC_Energy_Start_'+side+'Report})/'+elapsed
+        if side=='B':expr='-('+expr+')'
+        execute.append(f'        expression("Live_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
+    qa='${TDC_Live_Exchange_A_WReport}';qb='${TDC_Live_Exchange_B_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
+    expr='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
+    execute.append(f'        expression("Live_BalanceRelative",{json.dumps(expr)},dim(),false);')
+    expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+    execute.append(f'        expression("Live_TDC_Candidate",{json.dumps(expr)},dim(),false);')
+    valid=f'(abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && ${{TDC_Live_BalanceRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g} && ${{TDC_AllTime_SidePairRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g}) ? 1 : 0'
+    execute.append(f'        expression("Live_ResultValid",{json.dumps(valid)},dim(),false);')
+    for name in ('Live_Exchange_A_W','Live_BalanceRelative','Live_ResultValid'):
+        execute.append(f'        scheduledReportMonitor("{name}",window_AllTime);')
+    execute.append('        acceptedCandidateMonitor("Live_TDC_Candidate","Live_ResultValid",window_AllTime);')
+    execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("${t_end}");stop.setIsUsed(true);',
+        '        groupManaged();groupNativeMeans();',
+        '        sim.println("[TDC] Native AllTime/block means and energy snapshots prepared. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. Accept each candidate only with ResultValid=1.");','    }']
+    source=source.replace('\n    private ', '\n'+'\n'.join(execute)+'\n    private ',1)
+    # Cut unused manually controlled scalar fields, not just the user parameters.
+    source=source.replace('    private int actionSteps=0;','').replace('    private WeightedWindow cumulative;','')
+    source=source.replace('if(!name.startsWith(P)){Report original=sampled.get(name);return original.getUnits()==null?dim():original.getUnits().getDimensions();}', 'if(!name.startsWith(P)){Report original=sampled.get(name);if(original!=null && original.getUnits()!=null)return original.getUnits().getDimensions();}')
+    source=source.replace('if(name.contains("CFL")||name.contains("Reynolds"))', 'if(name.contains("CFL")||name.contains("Reynolds")||name.contains("Darcy")||name.contains("Cf")||name.contains("Imbalance"))')
+    source=source.replace('NamedObject n=(NamedObject)o;all.add(n);','if(o instanceof FieldMeanMonitor || parameters && !((NamedObject)o).getPresentationName().startsWith(P))continue;NamedObject n=(NamedObject)o;all.add(n);')
+    source=source.replace('name.contains("Action")||','').replace('name.contains("Series")||','').replace('name.contains("Ready")||','')
+    return source
+
+
+SUPPORT=r'''
+    private <T extends NamedObject>T findOwned(Simulation ignored,Object manager,String name,Class<T> type) {
+        Object found=find(manager,name);if(found==null)return null;
+        if(!type.isInstance(found))throw new IllegalStateException("Object type collision: "+name);
+        requireOwned((NamedObject)found);return type.cast(found);
+    }
+    private void createParam(Simulation ignored,GlobalParameterManager manager,Object group,String name,double value,String units,Dimensions dimensions,String definition) {
+        ScalarGlobalParameter p=findOwned(sim,manager,name,ScalarGlobalParameter.class);
+        if(p==null){p=manager.createGlobalParameter(ScalarGlobalParameter.class,"Scalar");p.setPresentationName(name);own(p);}
+        if(dimensions!=null)p.setDimensions(dimensions);
+        if(definition!=null)p.getQuantity().setDefinition(definition);
+        else if(units.isEmpty())p.getQuantity().setValue(value);
+        else p.getQuantity().setValueAndUnits(value,sim.getUnitsManager().getObject(units));
+    }
+    private UserFieldFunction getOrCreateFF(Simulation ignored,String name,String definition) {
+        Object previous=find(sim.getFieldFunctionManager(),name);
+        if(previous!=null){if(!(previous instanceof UserFieldFunction)||!managed((NamedObject)previous)||!normalized(((UserFieldFunction)previous).getDefinition()).equals(normalized(definition)))throw new IllegalStateException("Field collision: "+name);return (UserFieldFunction)previous;}
+        UserFieldFunction f=sim.getFieldFunctionManager().createFieldFunction();f.setPresentationName(name);f.setFunctionName(name);f.setSyncName(true);f.setDefinition(definition);own(f);return f;
+    }
+    private void scalarMean(String name,Report input,List<NamedObject> carrier,LogicUpdateEvent event) {
+        Dimensions dimensions=sampleDimensions(input.getPresentationName());
+        UserFieldFunction signal=ff("Scalar_"+name,"${"+input.getPresentationName()+"Report}",dimensions);
+        String monitorName="Mean_"+P+name;
+        scheduledMean(sim,monitorName,signal,carrier,event);
+        AreaAverageReport result=report(name,AreaAverageReport.class);result.setFieldFunction(field(monitorName+"Monitor"));
+        result.getParts().setQuery(null);result.getParts().setObjects(carrier);
+    }
+    private ReportMonitor scheduledReportMonitor(String name,Object event) {
+        Report report=(Report)required(sim.getReportManager(),P+name,Report.class);
+        ReportMonitor monitor=null;
+        for(Object o:objects(sim.getMonitorManager()))if(o instanceof ReportMonitor && ((ReportMonitor)o).getReport()==report)monitor=(ReportMonitor)o;
+        if(monitor==null){monitor=report.createMonitor();monitor.setPresentationName(P+name+"_Monitor");own(monitor);}
+        monitor.getStarUpdate().getUpdateModeOption().setSelected(StarUpdateModeOption.Type.EVENT);
+        if(event instanceof LogicUpdateEvent)monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((LogicUpdateEvent)event);
+        else monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((RangeMonitorUpdateEvent)event);
+        return monitor;
+    }
+    private void acceptedCandidateMonitor(String candidate,String status,LogicUpdateEvent window) {
+        ReportMonitor flag=scheduledReportMonitor(status,window);
+        String name="Accept_"+candidate;
+        RangeMonitorUpdateEvent event=findOwned(sim,sim.getUpdateEventManager(),name,RangeMonitorUpdateEvent.class);
+        if(event==null){event=sim.getUpdateEventManager().createUpdateEvent(RangeMonitorUpdateEvent.class);event.setPresentationName(name);own(event);}
+        event.setMonitor(flag);event.getRangeOption().setSelected(UpdateEventRangeOption.Type.GREATER_THAN_OR_EQUALS);event.getRangeQuantity().setDefinition("1");
+        scheduledReportMonitor(candidate,event);
+    }
+    private void groupNativeMeans() {
+        try {
+            Object groups=call(sim.getMonitorManager(),"getGroupsManager");Object root=nativeFolder(groups,"Mean");
+            Map<String,List<NamedObject>> buckets=new TreeMap<>();
+            for(Object o:objects(sim.getMonitorManager()))if(o instanceof FieldMeanMonitor && tagged((NamedObject)o,OWNER)) {
+                String name=((NamedObject)o).getPresentationName();String key=name.contains("Block_")?name.substring(name.indexOf("Block_"),name.indexOf("Block_")+8):name.contains("Energy_")?"EnergySnapshots":"AllTime";
+                buckets.computeIfAbsent(key,k->new ArrayList<>()).add((NamedObject)o);
+            }
+            List<NamedObject> all=new ArrayList<>();for(List<NamedObject> members:buckets.values())all.addAll(members);moveGroup(root,"Mean",all);
+            for(Map.Entry<String,List<NamedObject>> e:buckets.entrySet())moveGroup(nativeFolder(call(root,"getGroupsManager"),e.getKey()),e.getKey(),e.getValue());
+            Object parameterGroups=call(sim.get(GlobalParameterManager.class),"getGroupsManager");List<NamedObject> timeParameters=new ArrayList<>();
+            for(Object o:objects(sim.get(GlobalParameterManager.class)))if(o instanceof NamedObject && tagged((NamedObject)o,OWNER) && !((NamedObject)o).getPresentationName().startsWith(P))timeParameters.add((NamedObject)o);
+            if(!timeParameters.isEmpty())moveGroup(nativeFolder(parameterGroups,"Time"),"Time",timeParameters);
+        }catch(Exception e){sim.println("[TDC OPTIONAL] Native mean folders: "+e.getMessage());}
+    }
+'''

@@ -86,7 +86,7 @@ class UnifiedWindowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**kw:Path(p).write_text('XYZ')):
             paths=write_bundle(tmp,'mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,values,lambda *a:None)
             self.assertEqual(paths[2].name,'TDC_Hybrid.java');control=paths[2].read_text()
-            self.assertIn('public class TDC_Hybrid',control);self.assertIn('case 1: phase(false,',control)
+            self.assertIn('public class TDC_Hybrid',control);self.assertNotIn('param("Action"',control);self.assertIn('scheduledMean(sim,"Mean_AllTime_Temperature"',control)
             self.assertIn('case "TimeStep":return "timeStep"',control);self.assertIn('"Maximum Physical Time"',control)
             self.assertNotIn('TMC_',control);self.assertIn('TDC_START.txt',[p.name for p in paths])
     def test_generated_tdc_compiles_against_explicit_api_contracts(self):

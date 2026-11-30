@@ -88,6 +88,9 @@ SUPPORT = r'''
     }
     private String tdcBucket(String name,boolean parameters) {
         if(!parameters) {
+            if(name.startsWith(P+"AllTime_"))return "AllTime";
+            if(name.startsWith(P+"Block_"))return name.substring(P.length(),P.length()+8);
+            if(name.startsWith(P+"Energy_"))return "EnergySnapshots";
             if(name.startsWith(P+"Path_Side"))return "PeriodicSurfaces";
             for(String side:new String[]{"A","B"})if(name.startsWith(P+side+"_"))
                 return "SubCh_"+side+(name.startsWith(P+side+"_z")?"/Z":"");

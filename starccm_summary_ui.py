@@ -56,10 +56,11 @@ def refresh(d):
     cards['reports'].setText('Общие балансы: '+on(d.chk_reports.isChecked())+f'\nВыбрано подканалов: {report_count}\n'+('; '.join(chosen) or 'Дополнительные отчёты по подканалам не выбраны')+'\nИспользуются мгновенные поля решения.')
     if tdc:cards['reports'].setText(cards['reports'].text()+'\nTDC: обязательные балансы и температуры создаются.')
     mean_count=sum(cb.isChecked() for key,cb in d.mean_checkboxes.items() if key not in ('velocity','wall_shear'))
+    if tdc:mean_count=10
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'
     block=(f'{d.block_passes.value()} пролётов '+d.block_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.block_duration.text()+' с'
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'
-    timing+=(f'Блок: {block} · блоков: {d.blocks_per_run.value()}\n' if tdc else 'Одно общее окно усреднения\n')
+    timing+=('Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n' if not tdc or d.tdc_blocks.isChecked() else 'Одно общее окно AllTime\n')
     timing+=f'Окончание: {d.end_time.text()} с · средних полей: {mean_count}'
     cards['time'].setText(timing if unsteady else 'Стационарный расчёт\nУсреднение по времени не создаётся.')
     cards['quality'].setText('Этап включён\nГистограммы: '+on(d.chk_histograms.isChecked())+'\nСкалярные сцены: '+on(d.chk_scene.isChecked())+'\nНаборы плохих ячеек: '+on(d.chk_bad_cells.isChecked()) if d.quality_enabled.isChecked() else 'Этап выключен\nОбъекты оценки качества не создаются.\nПроверки сетки при экспорте остаются обязательными.')
@@ -67,7 +68,7 @@ def refresh(d):
     files=[d.edit_xyz.text(),'setup_starccm_subchannels.java']
     if tdc:files+=['TDC_Hybrid.java','TDC_export.json','TDC_START.txt']
     d.summary_files.setText('\n'.join(files)+'\n\n'+d.file_size_label.text())
-    d.summary_steps.setText('Порядок: импорт → TDC_Action=0 → проверить условия → Initialize вручную → разгон → сбор статистики.\nСоздание объектов само по себе не запускает расчёт.' if tdc else 'После импорта проверьте свойства и граничные условия. Инициализация выполняется вручную в STAR-CCM+.\nСоздание объектов не запускает расчёт.')
+    d.summary_steps.setText('Порядок: импорт → TDC_Hybrid → проверить условия → Initialize вручную → Run. Средние включаются по времени автоматически; принимать TDC_Candidate только при ResultValid=1.\nСоздание объектов само по себе не запускает расчёт.' if tdc else 'После импорта проверьте свойства и граничные условия. Инициализация выполняется вручную в STAR-CCM+.\nСоздание объектов не запускает расчёт.')
     try:
         if tdc and (d.mesh_result is None or d.bundle_model is None):raise ValueError('Для проверки TDC нужна построенная сетка пучка.')
         d.read_options()

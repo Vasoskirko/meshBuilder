@@ -3,7 +3,9 @@
 Physical time events sample after runup through each window's final step.
 All windows are prepared before the solver is started; no Action controller.
 """
-import math
+import math,json,hashlib
+
+MAX_NATIVE_BLOCKS=32
 
 FIELDS = dict(temperature=('Temperature','T','K'),pressure=('Pressure','p','Pa'),
     enthalpy=('TotalEnthalpy','h0','J/kg'),density=('Density','rho','kg/m3'),
@@ -12,9 +14,12 @@ for prefix,native,symbol,units in [('velocity','Velocity','U','m/s'),('wall_shea
     for axis in 'ijk':FIELDS[prefix+'_'+axis]=(native+'_'+axis,symbol+'_'+axis,units)
 
 
+def schedule_signature(options,plan):
+    return hashlib.sha256(json.dumps(dict(options=options,time=plan),sort_keys=True,default=str).encode()).hexdigest()
+
 def windows(plan,count,dt,blocks=True):
     """Step-aligned absolute boundaries; no shared samples between adjacent blocks."""
-    if type(count) is not int or not 1<=count<=10000:raise ValueError('Неверное число блоков')
+    if type(count) is not int or not 1<=count<=MAX_NATIVE_BLOCKS:raise ValueError('Нативные окна: число блоков от 1 до 32')
     if not math.isfinite(dt) or dt<=0:raise ValueError('Неверный шаг времени')
     start=plan['warmup'];end=plan['end'];duration=plan['block']
     if not all(math.isfinite(t) for t in (start,end,duration)) or start<0 or duration<=0 or end<start+count*duration-dt*1e-8:
@@ -38,6 +43,14 @@ def selected_fields(options):
 
 
 SUPPORT=r'''
+    private void requireNativeMeanConfig(Simulation sim,String signature) {
+        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeGeneralSchedule") && !tagged((NamedObject)e,OWNER+".NativeGeneralHash."+signature))throw new IllegalStateException("Native averaging settings changed; use a new simulation. Existing means were retained.");
+    }
+    private void requireNativeMeanTimeZero(Simulation sim) {
+        try {double t=((Number)sim.getSolution().getClass().getMethod("getPhysicalTime").invoke(sim.getSolution())).doubleValue();
+            if(t!=0.)throw new IllegalStateException("Install native means before advancing physical time; existing statistics are not reset");
+        }catch(ReflectiveOperationException e){throw new IllegalStateException("Physical time API unavailable",e);}
+    }
     private PhysicalTimeMonitor averagingClock(Simulation sim) {
         for(Object o:objects(sim.getMonitorManager()))if(o instanceof PhysicalTimeMonitor)return (PhysicalTimeMonitor)o;
         throw new IllegalStateException("Physical Time monitor required for scheduled means");
@@ -70,7 +83,8 @@ def emit(options,plan):
     fields=selected_fields(options)
     if not fields:return []
     workflow=options['workflow'];dt=options['time_step'];count=workflow['blocks_per_run']
-    periods=windows(plan,count,dt,workflow.get('tdc_settings',{}).get('blocks',True))
+    block_enabled=options.get('export_mode')!='tdc' or workflow.get('tdc_settings',{}).get('blocks',True)
+    periods=windows(plan,count,dt,block_enabled)
     import json
     lines=['        // Native mean windows are installed before Run; no solver steps here.',
            '        PhysicalTimeMonitor meanClock=averagingClock(sim);',
@@ -78,7 +92,7 @@ def emit(options,plan):
     def param(name,value,definition=None,time=True):
         lines.append(f'        createParam(sim,meanParameters,null,"{name}",{value:.17g},{json.dumps("s" if time else "")},'+('Dimensions.Builder().time(1).build()' if time else 'null')+','+(json.dumps(definition) if definition else 'null')+');')
     param('t_prolet',plan['flight'] or 0,'${ExportHeight}/${U_b}')
-    param('numBlocks',count,time=False)
+    param('numBlocks',count if block_enabled else 0,time=False)
     param('t_statistic',plan['warmup'])
     param('duration_block',plan['block'])
     param('t_end',plan['end'])
@@ -94,6 +108,8 @@ def emit(options,plan):
         name=period['name'];start='${t_statistic}' if name in ('AllTime','Block_01') else '${t_block'+str(int(name.split('_')[1])-1)+'}'
         stop='${t_end}' if name=='AllTime' else '${t_block'+str(int(name.split('_')[1]))+'}'
         lines.append(f'        LogicUpdateEvent window_{name}=averagingWindow(sim,meanClock,"Mean_{name}",{json.dumps(start+"+0.5*${timeStep}")},{json.dumps(stop+"+0.25*${timeStep}")});')
+        if name=='AllTime' and options.get('export_mode')!='tdc':
+            lines.append('        mark(sim,window_AllTime,OWNER+".NativeGeneralSchedule");mark(sim,window_AllTime,OWNER+".NativeGeneralHash.'+schedule_signature(options,plan)+'");')
         for native in fields:
             parts='allRods' if native.startswith('WallShearStress') or native=='BoundaryHeatFlux' else 'meanVolumeParts'
             lines.append(f'        scheduledMean(sim,"Mean_{name}_{native}",sim.getFieldFunctionManager().getFunction("{native}"),{parts},window_{name});')

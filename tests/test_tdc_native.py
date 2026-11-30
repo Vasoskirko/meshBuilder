@@ -1,0 +1,103 @@
+"""Setup-only native TDC: generated code, window algebra and recorder contracts."""
+import unittest,tempfile,subprocess,json,re
+from pathlib import Path
+import test_unified_tdc as fixture
+from starccm_tdc_native import render_native_controller
+from starccm_tdc_export import replace_method
+
+class NativeTdcTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixture.UnifiedTdcTests.setUpClass();cls.app=fixture.UnifiedTdcTests.app;cls.mesh=fixture.UnifiedTdcTests.mesh;cls.model=fixture.UnifiedTdcTests.model
+    dialog=fixture.UnifiedTdcTests.dialog
+    plan=fixture.UnifiedTdcTests.plan
+    def code(self):
+        d=fixture.enable_tdc(self.dialog());d.blocks_per_run.setValue(5)
+        return render_native_controller(self.plan(d),d.read_options()),d
+    def test_all_objects_are_prepared_without_action_or_solver_calls(self):
+        code,d=self.code()
+        for old in ('AllowStatistics','CompletedBlocks','SeriesId','CreateFieldMeans','MaxStepsPerAction','param("Action"','step(1)','setEnergyFrozen','runUntil('):self.assertNotIn(old,code)
+        self.assertIn('if(time()!=0.)',code)
+        for name in ('AllTime','Block_01','Block_05'):
+            self.assertIn('Mean_'+name+'_TotalEnthalpy',code)
+            self.assertIn(name+'_TDC_Candidate',code)
+            self.assertIn(name+'_ResultValid',code)
+        self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
+        self.assertIn('field(monitorName+"Monitor")',code)
+        self.assertIn('acceptedCandidateMonitor("Live_TDC_Candidate","Live_ResultValid",window_AllTime)',code)
+        self.assertIn('event.setMonitor(flag)',code)
+        self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
+        self.assertIn('"t_block5",0,"s",Dimensions.Builder().time(1).build(),"${t_end}"',code)
+        self.assertNotIn('"t_block6"',code)
+    def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
+        code,d=self.code();plan=self.plan(d)
+        expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
+        values={'t_statistic':1.,'t_end':3.,'timeStep':.1,'Cp':2.,'Time':3.,
+            'TDC_AllTime_A_Exchange_NoStorageReport':12.,'TDC_AllTime_B_Exchange_NoStorageReport':-11.,
+            'TDC_AllTime_A_OtherOutReport':0.,'TDC_AllTime_B_OtherOutReport':0.,
+            'TDC_Energy_Start_AReport':0.,'TDC_Energy_End5_AReport':4.,
+            'TDC_Energy_Start_BReport':2.,'TDC_Energy_End5_BReport':0.,
+            'TDC_AllTime_DeltaT_BulkLengthReport':2.,'TDC_AllTime_MassFluxRefReport':5.}
+        def evaluate(name):
+            expr=re.sub(r'\$\{([^}]+)\}',lambda m:str(values[m[1]]),expressions[name]).replace('$Time',str(values['Time'])).replace('&&',' and ')
+            if '?' in expr:expr=expr.split('?')[0]
+            result=eval(expr,{'__builtins__':{}},{'abs':abs,'max':max})
+            values['TDC_'+name+'Report']=result;return result
+        self.assertAlmostEqual(evaluate('AllTime_Exchange_A_W'),10.)
+        self.assertAlmostEqual(evaluate('AllTime_Exchange_B_W'),10.)
+        evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative')
+        self.assertTrue(evaluate('AllTime_ResultValid'))
+        self.assertAlmostEqual(evaluate('AllTime_TDC_Candidate'),10/(plan['area']*2*5*2))
+        values['TDC_AllTime_B_Exchange_NoStorageReport']=0.
+        evaluate('AllTime_Exchange_B_W');evaluate('AllTime_BalanceRelative')
+        self.assertFalse(evaluate('AllTime_ResultValid'))
+        values['Time']=0.;self.assertFalse(evaluate('AllTime_ResultValid'))
+    def test_fused_and_separate_five_block_controllers_compile(self):
+        import test_tmc_hybrid as jt
+        command,java=jt.compiler()
+        if command is None:self.skipTest('JDK unavailable; compile contracts are not Siemens SDK')
+        for separate in (False,True):
+            with self.subTest(separate=separate),tempfile.TemporaryDirectory() as tmp:
+                code,d=self.code()
+                if separate:
+                    v=d.read_options();v.update(inter_fuse=False,region_mode='by_subchannel',inlet_outlet_mode='by_subchannel')
+                    v['workflow']['boundary_pairs']=[dict(first=f'Inlet_s{i}',second=f'Outlet_s{i}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for i in (1,2)]
+                    from starccm_tdc_plan import build_plan
+                    plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_native_controller(plan,v)
+                root=Path(tmp);jt.write_stubs(root);(root/'macro').mkdir();(root/'macro/TDC_Hybrid.java').write_text(code)
+                r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=60)
+                self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+
+    def test_scalar_mean_keeps_product_and_is_independent_of_carrier_area(self):
+        import test_tmc_hybrid as jt
+        _,java=jt.compiler()
+        if not java:self.skipTest('JDK unavailable; not Siemens SDK')
+        code,d=self.code();marker='EXTRACTED';changed=replace_method(code,'scalarMean',marker);start=changed.index(marker);suffix=changed[start+len(marker):];method=code[start:len(code)-len(suffix)]
+        source=r'''import java.util.*;import java.util.function.DoubleSupplier;
+class CheckScalarMean {
+ static String P="TDC_";static class Dimensions {}static class NamedObject {String name;String getPresentationName(){return name;}}
+ static class Report extends NamedObject {double value;}
+ static class FieldFunction {DoubleSupplier value;FieldFunction(DoubleSupplier v){value=v;}}
+ static class UserFieldFunction extends FieldFunction {UserFieldFunction(DoubleSupplier v){super(v);}}
+ static class Parts {List<?> parts;Object query;void setQuery(Object q){query=q;}void setObjects(List<?> p){parts=p;}}
+ static class AreaAverageReport extends Report {FieldFunction f;Parts parts=new Parts();void setFieldFunction(FieldFunction x){f=x;}Parts getParts(){return parts;}}
+ static class LogicUpdateEvent {}
+ static class Mean {FieldFunction input;double sum;int n;Mean(FieldFunction f){input=f;}void sample(){sum+=input.value.getAsDouble();n++;}double value(){return sum/n;}}
+ Object sim=new Object();Map<String,Report> reports=new HashMap<>();Map<String,Mean> means=new HashMap<>();String definition;
+ Dimensions sampleDimensions(String name){return new Dimensions();}
+ UserFieldFunction ff(String name,String text,Dimensions d){definition=text;String input=text.substring(2,text.length()-7);return new UserFieldFunction(()->reports.get(input).value);}
+ void scheduledMean(Object s,String name,FieldFunction input,List<NamedObject> carrier,LogicUpdateEvent event){means.put(name,new Mean(input));}
+ FieldFunction field(String name){return new FieldFunction(()->means.get(name.substring(0,name.length()-7)).value());}
+ <T extends Report>T report(String name,Class<T> type){AreaAverageReport r=new AreaAverageReport();r.name=P+name;reports.put(r.name,r);return type.cast(r);}
+ METHOD
+ public static void main(String[] args){for(int size:new int[]{1,1000}){CheckScalarMean c=new CheckScalarMean();Report input=new Report();input.name="TDC_Input";c.reports.put(input.name,input);List<NamedObject> carrier=new ArrayList<>();for(int i=0;i<size;i++)carrier.add(new NamedObject());c.scalarMean("AllTime_Input",input,carrier,new LogicUpdateEvent());
+ input.value=1.*1.;c.means.values().forEach(Mean::sample);input.value=3.*5.;c.means.values().forEach(Mean::sample);
+ AreaAverageReport result=(AreaAverageReport)c.reports.get("TDC_AllTime_Input");
+ if(result.f.value.getAsDouble()!=8.||result.parts.parts!=carrier||!c.definition.equals("${TDC_InputReport}"))throw new AssertionError("not mean of instantaneous product / wrong reference");
+ if(result.f.value.getAsDouble()==((1.+3.)/2)*((1.+5.)/2))throw new AssertionError("product of separate means substituted");
+ }}}
+'''.replace('METHOD',method)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'CheckScalarMean.java';path.write_text(source)
+            r=subprocess.run([java,str(path)],capture_output=True,text=True,timeout=60)
+            self.assertEqual(r.returncode,0,r.stdout+r.stderr)

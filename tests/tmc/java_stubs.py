@@ -45,20 +45,25 @@ def write_stubs(root):
     'Monitor':'public StarUpdate getStarUpdate(){return null;}',
     'PhysicalTimeMonitor':'',
     'ReportMonitor':'public star.base.report.Report getReport(){return null;}',
-    'MonitorManager':'public <T>T createMonitor(Class<T> c){return null;} public void remove(Object o){}',
-    'FieldMeanMonitor':'public void setObjects(java.util.List<NamedObject> l){} public void setFieldFunction(FieldFunction f){}',
+    'MonitorManager':'public Object create(String name){return null;} public <T>T createMonitor(Class<T> c){return null;} public void remove(Object o){}',
+    'FieldMeanMonitor':'public Parts getParts(){return null;} public UpdateStageable getStarUpdateStageable(){return null;} public void setObjects(java.util.List<NamedObject> l){} public void setFieldFunction(FieldFunction f){}',
+    'UpdateStageable':'public StarUpdate getStarUpdate(){return null;}',
+    'LogicUpdateEvent':'public UpdateEventManager getUpdateEventManager(){return null;}',
+    'RangeMonitorUpdateEvent':'public void setMonitor(Monitor m){} public UpdateEventRangeOption getRangeOption(){return null;} public Quantity getRangeQuantity(){return null;}',
+    'UpdateEventRangeOption':'public enum Type {GREATER_THAN_OR_EQUALS,LESS_THAN_OR_EQUALS} public void setSelected(Type t){}',
     'FrequencyMonitorUpdateEvent':'public void setMonitor(PhysicalTimeMonitor m){} public void setSampleFrequency(int n){} public void setStartCount(int n){}',
     'UpdateEventManager':'public <T>T createUpdateEvent(Class<T> c){return null;}',
     'StarUpdate':'public UpdateOption getUpdateModeOption(){return null;} public EventFrequency getEventUpdateFrequency(){return null;}',
     'UpdateOption':'public void setSelected(StarUpdateModeOption.Type t){}',
     'StarUpdateModeOption':'public enum Type{EVENT}',
-    'EventFrequency':'public void setUpdateEvent(FrequencyMonitorUpdateEvent e){}',
+    'EventFrequency':'public void setUpdateEvent(FrequencyMonitorUpdateEvent e){} public void setUpdateEvent(LogicUpdateEvent e){} public void setUpdateEvent(RangeMonitorUpdateEvent e){}',
     'SolverManager':'public <T>T getSolver(Class<T> c){return null;}',
     'ImplicitUnsteadySolver':'public Quantity getTimeStep(){return null;}',
     'IteratorApi':'public void step(int n){}',
     'ConstantScalarProfileMethod':'public Quantity getQuantity(){return null;}',
     'Tag':'','TagManager':'public Tag createNewUserTag(String n){return null;} public void setTags(NamedObject o,java.util.List<Tag> l){}',
     }
+    field_mean_body=common.pop('FieldMeanMonitor')
     named_body=common.pop('NamedObject')
     extends={n:'star.base.neo.NamedObject' for n in common if n not in ('NamedObject','StarMacro','Dimensions')}
     for n in ('PhysicalTimeMonitor','ReportMonitor','FieldMeanMonitor'):extends[n]='Monitor'
@@ -66,10 +71,11 @@ def write_stubs(root):
     extends['InterfaceBoundary']='Boundary'
     def put(pkg,name,body,base=None):
         path=Path(root)/pkg.replace('.','/');path.mkdir(parents=True,exist_ok=True)
-        (path/(name+'.java')).write_text('package '+pkg+';\nimport star.base.neo.NamedObject;\npublic class '+name+(' extends '+base if base else '')+' {\n'+body+'\n}\n')
+        (path/(name+'.java')).write_text('package '+pkg+';\nimport star.common.*;\nimport star.base.neo.NamedObject;\npublic class '+name+(' extends '+base if base else '')+' {\n'+body+'\n}\n')
     put('star.base.neo','NamedObject',named_body)
     put('star.base.neo','DoubleVector','public DoubleVector(double[] values){}')
     for n,body in common.items():put('star.common',n,body,extends.get(n))
+    put('star.base.report','FieldMeanMonitor',field_mean_body,'star.common.Monitor')
     put('star.base.report','Report','public star.common.Units getUnits(){return null;} public double getReportMonitorValue(){return 0;} public star.common.ReportMonitor createMonitor(){return null;}','star.base.neo.NamedObject')
     for n in ('SurfaceIntegralReport','VolumeIntegralReport','VolumeAverageReport','AreaAverageReport','MassFlowAverageReport','MaxReport'):
         put('star.base.report',n,'public void setFieldFunction(star.common.FieldFunction f){} public star.common.Parts getParts(){return null;}','Report')

@@ -14,6 +14,7 @@ class NativeAverageScheduleTests(unittest.TestCase):
         self.assertEqual(total,seen);self.assertEqual(len(total),30)
         self.assertEqual(rows[-1]['stop'],1.)
         with self.assertRaises(ValueError):windows(plan,7,dt)
+        with self.assertRaisesRegex(ValueError,'32'):windows(plan,33,dt)
         with self.assertRaises(ValueError):windows(dict(plan,end=.999),5,dt)
     def test_storage_snapshots_capture_exactly_each_window_boundary(self):
         dt=.025;plan=dict(warmup=.25,block=.125,end=1.)
@@ -41,9 +42,10 @@ class NativeAverageScheduleTests(unittest.TestCase):
         if not java:self.skipTest('JDK unavailable, contract is not Siemens SDK')
         source=r'''import java.util.*;
 class CheckNativeMeans {
+ static String OWNER="owner";boolean tagged(NamedObject x,String tag){return false;}
  static class NamedObject {String name;void setPresentationName(String n){name=n;}}
  static class Manager {List<NamedObject> items=new ArrayList<>();<T extends NamedObject>T createUpdateEvent(Class<T> type){try{T x=type.getDeclaredConstructor().newInstance();items.add(x);return x;}catch(Exception e){throw new RuntimeException(e);}}Object create(String type){FieldMeanMonitor x=new FieldMeanMonitor();items.add(x);return x;}}
- static class Simulation {Manager events=new Manager(),monitors=new Manager();Manager getUpdateEventManager(){return events;}Manager getMonitorManager(){return monitors;}}
+ static class Simulation {Object getSolution(){return null;} Manager events=new Manager(),monitors=new Manager();Manager getUpdateEventManager(){return events;}Manager getMonitorManager(){return monitors;}}
  static class PhysicalTimeMonitor extends NamedObject {}
  static class LogicUpdateEvent extends NamedObject {Manager events=new Manager();Manager getUpdateEventManager(){return events;}}
  static class UpdateEventRangeOption {enum Type {GREATER_THAN_OR_EQUALS,LESS_THAN_OR_EQUALS}Type selected;void setSelected(Type t){selected=t;}}
