@@ -46,7 +46,7 @@ def render_controller(plan,options):
     for name in regnames:pre.append(f'        modelRegions.add((Region)required(sim.getRegionManager(),"{name}",Region.class));')
     pre.append('        region=modelRegions.get(0);')
     for n in (plan['a'],plan['b']):
-        pre.append(f'        domains.add((NamedObject)required(sim.getPartManager(),"Subchannel_{n}_Domain",NamedObject.class));')
+        pre.append(f'        domains.add((NamedObject)required(sim.getPartManager(),"Subchannel_{n}_Domain",NamedObject.class));' if options['inter_fuse'] else f'        domains.add(modelRegions.get({n-1}));')
         pre.append('        { List<NamedObject> list=new ArrayList<>();')
         # Reuse shared interior sections; endpoint data come from actual periodic interface sides.
         for k in range(v['sections']):
@@ -58,7 +58,7 @@ def render_controller(plan,options):
             if n in row['sources']:pre.append(f'          rod.add((Boundary)required(modelRegions.get({ridx}).getBoundaryManager(),"{row["id"]}",Boundary.class));')
         pre.append('          walls.add(rod); }')
     pre.append('    }');source=replace_method(source,'preflightGeometry','\n'.join(pre))
-    defaults=dict(Action=(0,'dim()',''),Schema=(4,'dim()',''),Ready=(0,'dim()',''),Length=(height,'dim(0,1,0,0)','m'),
+    defaults=dict(Action=(0,'dim()',''),Schema=(5,'dim()',''),Ready=(0,'dim()',''),Length=(height,'dim(0,1,0,0)','m'),
       HydroDuration=(math.ceil(plan['time']['warmup']/dt-1e-12)*dt,'dim(0,0,1,0)','s'),
       BlockDuration=(math.ceil(plan['time']['block']/dt-1e-12)*dt if v['blocks'] else plan['time']['end']-math.ceil(plan['time']['warmup']/dt-1e-12)*dt,'dim(0,0,1,0)','s'),
       PlannedBlocks=(w['blocks_per_run'] if v['blocks'] else 1,'dim()',''),EndTime=(plan['time']['end'],'dim(0,0,1,0)','s'),BlocksToRun=(w['blocks_per_run'] if v['blocks'] else 1,'dim()',''),SeriesId=(0,'dim()',''),CompletedBlocks=(0,'dim()',''),AllowStatistics=(0,'dim()',''),
@@ -76,7 +76,7 @@ def render_controller(plan,options):
         for(String key:new String[]{"Rho","Mu","Cp","Lambda","Length","TimeStep","BlockDuration","MinDeltaT","BalanceTolerance"})positive(value(key),key);
     }''')
     source=source.replace('            requireSetup(); bindReports();', '            requireSetup(); bindReports();if((action==1||action==2||action==3||action==4) && !((Boolean)call(sim.getSolution(),"isInitialized")))throw new IllegalStateException("Initialize after TDC Action=0 before advancing time or starting statistics");')
-    source=source.replace('parameterOr("Schema",0)!=1','parameterOr("Schema",0)!=4')
+    source=source.replace('parameterOr("Schema",0)!=1','parameterOr("Schema",0)!=5')
     source=source.replace('region.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);','for(Region r:modelRegions) r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);')
     source=replace_method(source,'configureSource','''    private void configureSource() {
         for(Region r:modelRegions) r.getValues().get(VolumetricHeatSourceProfile.class).getMethod(ConstantScalarProfileMethod.class).getQuantity().setDefinition(rr("qvSource"));
@@ -108,6 +108,8 @@ def render_controller(plan,options):
       '        UserFieldFunction fluxZ=ff("SensibleFluxZ","${"+energy.getFunctionName()+"} * $${Velocity}[2]",dim(1,0,-3,0));',
       '        UserFieldFunction tempFlux=ff("TemperatureMassFluxZ","${Temperature} * ${"+massZ.getFunctionName()+"}",dim(1,-2,-1,1));',
       '        volume("Volume_All",modelRegions,one,false);']
+    from starccm_tdc_frames import emit_frames
+    lines.extend(emit_frames(plan))
     # Heat input is analytical boundary q times measured area; safe before initialization.
     heat_terms=[]
     for row in cat['rods']:
@@ -124,7 +126,11 @@ def render_controller(plan,options):
         for row in cat['rods']:
             if n in row['sources'] and row['kind']=='fuel':
                 qi=[r['id'] for r in cat['rods'] if r['kind']=='fuel'].index(row['id'])+1
-                lines.append(f'        surface("HeatArea_Sub{logical}_{row["id"]}",Collections.singletonList((NamedObject)required(sim.getPartManager(),"TDC_Sub{n}_Heat_{row["id"]}",NamedObject.class)),one,false);')
+                if len(row['sources'])==1:
+                    ridx=0 if options['inter_fuse'] else n-1
+                    part=f'(Boundary)required(modelRegions.get({ridx}).getBoundaryManager(),"{row["id"]}",Boundary.class)'
+                else:part=f'(NamedObject)required(sim.getPartManager(),"TDC_Sub{n}_Heat_{row["id"]}",NamedObject.class)'
+                lines.append(f'        surface("HeatArea_Sub{logical}_{row["id"]}",Collections.singletonList({part}),one,false);')
                 terms.append(f'"${{q{qi}}} * "+rr("HeatArea_Sub{logical}_{row["id"]}")')
         lines.append(f'        expression("{s}WallHeating",'+ ('+" + "+'.join(terms) or '"0"') +',dim(1,2,-3,0),true);')
         tterms=[]
@@ -261,14 +267,17 @@ def render_controller(plan,options):
         }
     }
     private void writeManifest()''')
-    source=source.replace('Object groups=call(manager,"getGroupsManager");moveGroup(groups,"TDC",all);', 'Object groups=call(manager,"getGroupsManager");Object root=find(groups,"TDC");if(root==null){call(groups,"createGroup","TDC");root=find(groups,"TDC");}if(root==null)throw new IllegalStateException("TDC folder unavailable");moveGroup(groups,"TDC",all);')
+    source=source.replace('writeManifest();setValue("Ready",1);','writeManifest();setValue("Schema",5);setValue("Ready",1);')
     source=source.replace('TDC reference setup v1'  ,'Unified effective TDC v2')
     source=source.replace('            Path path=directory.resolve(String.format(Locale.ROOT,"block_%05d.csv",number));', '            if(number>integer("PlannedBlocks",1,10000))throw new IllegalStateException("Planned blocks completed; extend plan in a new series");\n            Path path=directory.resolve(String.format(Locale.ROOT,"block_%05d.csv",number));')
     source=source.replace('runUntil(start+value("BlockDuration"),window,out);', 'double target=number==integer("PlannedBlocks",1,10000)?value("EndTime"):start+value("BlockDuration");\n                if(target<=start)throw new IllegalStateException("End time reached");runUntil(target,window,out);')
     source=source.replace('        int max=integer("MaxStepsPerAction",1,100000000);', '        sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");\n        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");\n        stop.getMaximumTime().setValueAndUnits(target,sim.getUnitsManager().getObject("s"));stop.setIsUsed(true);\n        int max=integer("MaxStepsPerAction",1,100000000);')
     source=source.replace("    // Pure Java numerical kernel,",BOUNDARY_SUPPORT+"\n    // Pure Java numerical kernel,")
     source=source.replace('"Sub1_', '"A_').replace('"Sub2_', '"B_')
-    return source
+    from starccm_tdc_objects import install as install_shared_objects
+    from starccm_tdc_frames import SUPPORT as FRAME_SUPPORT
+    source=source.replace('    // Pure Java numerical kernel,',FRAME_SUPPORT+'\n    // Pure Java numerical kernel,')
+    return install_shared_objects(source,replace_method)
 
 
 def prepare_options(options):
@@ -340,19 +349,19 @@ def emit_dependencies(plan,fuse):
     lines=[];count=plan['settings']['sections']
     for n in (plan['a'],plan['b']):
         if not fuse:
-            lines.append(f'            UserFieldFunction tdcMask{n}=getOrCreateFF(sim,"TDC_SourceMask_{n}","1");')
-            lines.append(f'            threshold(sim,sourceParts.get({n-1}),tdcMask{n},"Subchannel_{n}_Domain");')
+            lines.append(f'            UserFieldFunction tdcMask{n}=getOrCreateFF(sim,"MB_One","1.0");')
+
         mask=f'mask{n}' if fuse else f'tdcMask{n}'
         for row in plan['catalog']['rods']:
-            if n not in row['sources'] or row['kind']!='fuel':continue
+            if n not in row['sources'] or row['kind']!='fuel' or len(row['sources'])==1:continue
             ridx=0 if fuse else n-1
             parts=f'Collections.singletonList(subchannelRegions.get({ridx}).getBoundaryManager().getBoundary("{row["id"]}"))'
-            lines.append(f'            threshold(sim,{parts},{mask},"TDC_Sub{n}_Heat_{row["id"]}");')
+            lines.append(f'            mark(sim,threshold(sim,{parts},{mask},"TDC_Sub{n}_Heat_{row["id"]}"),"meshBuilder.TDC.Dependency");')
         for k in range(1,count-1):
             name=plane_label(f'Subchannel_{n}_Section',k/(count-1),plan['height'])
             lines.append(f'            createPlaneSection(sim,labCoord,uLen,sourceParts.get({n-1}),"{name}",lz*{k/(count-1):.17g});planesCreated++;')
         for role,report in (('Inlet','reportInlets'),('Outlet','reportOutlets')):
             parts=report if fuse else f'Collections.singletonList({report}.get({n-1}))'
             mask=f'mask{n}' if fuse else f'tdcMask{n}'
-            lines.append(f'            threshold(sim,{parts},{mask},"TDC_Sub{n}_{role}");')
+            lines.append(f'            mark(sim,threshold(sim,{parts},{mask},"TDC_Sub{n}_{role}"),"meshBuilder.TDC.Dependency");')
     return lines

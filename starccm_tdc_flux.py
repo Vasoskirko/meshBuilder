@@ -1,5 +1,6 @@
 """Generate signed lateral sensible-energy measurements without wall flux on cuts."""
 import json
+from starccm_tdc_frames import names
 
 BOUNDARY_SUPPORT=r'''
     private NamedObject sidePart(Region owner,String base,String iface) {
@@ -33,13 +34,13 @@ def emit_flux_reports(plan,fuse):
             expected='SymmetryBoundary' if path['kind']=='symmetry' else 'WallBoundary'
             lines.append(f'        if(!call(sidePart(modelRegions.get({ridx}),{json.dumps(path["base"])},""),"getBoundaryType").getClass().getSimpleName().equals("{expected}"))throw new IllegalStateException("Zero-flux BC changed: {path["id"]}");')
             lines.append(f'        expression("{out}","0",dim(1,2,-3,0),false);');continue
-        nx,ny=path['normal'];normal=f'({nx:.17g} * $${{Velocity}}[0] + {ny:.17g} * $${{Velocity}}[1])'
+        normal,gradient=names(path)
         if path['kind']=='fuse':
             part=f'(NamedObject)required(sim.getPartManager(),{json.dumps(path["connection"])},NamedObject.class)'
         else:
             ridx=0 if fuse else path['source']-1
             part=f'sidePart(modelRegions.get({ridx}),{json.dumps(path["base"])},{json.dumps(path["interface"])})'
-        lines.append(f'        surface("{stem}_MassFlowOut",Collections.singletonList({part}),ff("{stem}_MassFlux",ref("Rho")+" * {normal}",dim(1,-2,-1,0)),true);')
+        lines.append(f'        surface("{stem}_MassFlowOut",Collections.singletonList({part}),ff("{stem}_MassFlux",ref("Rho")+" * ("+{normal}+")",dim(1,-2,-1,0)),true);')
         if path['method']=='target':continue
         if path['method']=='report':
             lines.append(f'        externalPower("{out}",{json.dumps(plan["settings"]["path_reports"][path["id"]])});');continue
@@ -50,12 +51,11 @@ def emit_flux_reports(plan,fuse):
             by_connection.setdefault(path['connection'],[]).append(out)
         else:
             part=f'(NamedObject)required(sim.getPartManager(),{json.dumps(path["connection"])},NamedObject.class)'
-            gradient=f'({nx:.17g} * grad(${{Temperature}})[0] + {ny:.17g} * grad(${{Temperature}})[1])'
             # Primitive effective conductivity must match the scalar diffusion closure.
-            definition=f'"-${{"+field("EffectiveConductivity").getFunctionName()+"}} * {gradient}"'
+            definition=f'"-${{"+field("EffectiveConductivity").getFunctionName()+"}} * ("+{gradient}+")"'
             diff=f'ff("{stem}_DiffusiveFlux",{definition},dim(1,0,-3,0))'
         lines.append(f'        {{ List<NamedObject> side=Collections.singletonList({part});')
-        lines.append(f'          UserFieldFunction adv=ff("{stem}_AdvectiveFlux","${{"+energy.getFunctionName()+"}} * {normal}",dim(1,0,-3,0));')
+        lines.append(f'          UserFieldFunction adv=ff("{stem}_AdvectiveFlux","${{"+energy.getFunctionName()+"}} * ("+{normal}+")",dim(1,0,-3,0));')
         lines.append(f'          surface("{stem}_Advective",side,adv,true);')
         lines.append(f'          surface("{stem}_Diffusive",side,{diff},true);')
         lines.append(f'          expression("{out}",rr("{stem}_Advective")+" + "+rr("{stem}_Diffusive"),dim(1,2,-3,0),true); }}')

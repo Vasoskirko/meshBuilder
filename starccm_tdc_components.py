@@ -1,5 +1,6 @@
 """Target-cut diagnostics: advection includes resolved fluctuations, never mean flow alone."""
 import json
+from starccm_tdc_frames import names
 
 KEYS=('Target_Advective_A_W','Target_Advective_B_W','Target_Molecular_A_W','Target_Molecular_B_W',
       'Target_NonMolecular_A_W','Target_NonMolecular_B_W','Target_MolecularPairMismatch_W',
@@ -15,13 +16,11 @@ def emit_target_components(plan,fuse):
         else:
             index=0 if fuse else number-1
             part=f'sidePart(modelRegions.get({index}),{json.dumps(p["base"])},{json.dumps(p["interface"])})'
-        nx,ny=p['normal']
-        normal=f'({nx:.17g} * $${{Velocity}}[0] + {ny:.17g} * $${{Velocity}}[1])'
-        grad=f'({nx:.17g} * grad(${{Temperature}})[0] + {ny:.17g} * grad(${{Temperature}})[1])'
+        normal,grad=names(p)
         lines.extend([
             f'        {{ List<NamedObject> target=Collections.singletonList({part});',
-            f'          surface("Target_{side}_Advective",target,ff("Target_{side}_AdvectiveFlux","${{"+energy.getFunctionName()+"}} * {normal}",dim(1,0,-3,0)),true);',
-            f'          surface("Target_{side}_Molecular",target,ff("Target_{side}_MolecularFlux","-"+ref("Lambda")+" * {grad}",dim(1,0,-3,0)),true); }}',
+            f'          surface("Target_{side}_Advective",target,ff("Target_{side}_AdvectiveFlux","${{"+energy.getFunctionName()+"}} * ("+{normal}+")",dim(1,0,-3,0)),true);',
+            f'          surface("Target_{side}_Molecular",target,ff("Target_{side}_MolecularFlux","-"+ref("Lambda")+" * ("+{grad}+")",dim(1,0,-3,0)),true); }}',
         ])
     return lines
 

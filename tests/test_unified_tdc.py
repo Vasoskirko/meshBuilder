@@ -148,7 +148,9 @@ class Check {
         from starccm_macro_generator import generate_starccm_java_macro
         code=generate_starccm_java_macro('mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options())
         self.assertIn('threshold(sim,Collections.singletonList(reportInlets.get(0)),tdcMask1,"TDC_Sub1_Inlet")',code)
-        self.assertIn('"Subchannel_1_Domain"',code)
+        self.assertNotIn('"Subchannel_1_Domain"',code)
+        control=render_controller(p,d.read_options())
+        self.assertIn('domains.add(modelRegions.get(0))',control)
 
     def test_other_length_and_pitch_do_not_use_reference_geometry(self):
         from bundle_geometry import BundleModel

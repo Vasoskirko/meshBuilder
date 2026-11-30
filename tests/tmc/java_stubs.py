@@ -11,7 +11,13 @@ def write_stubs(root):
     public MonitorManager getMonitorManager(){return null;} public SolverManager getSolverManager(){return null;} public StoppingManager getSolverStoppingCriterionManager(){return null;} public Object getPlotManager(){return null;}
     public InterfaceManager getInterfaceManager(){return null;} public UpdateEventManager getUpdateEventManager(){return null;}
     public UnitsManager getUnitsManager(){return null;} public IteratorApi getSimulationIterator(){return null;}
-    public Object getSolution(){return null;} public String getSessionDir(){return ".";}''',
+    public CoordinateSystemManager getCoordinateSystemManager(){return null;} public Object getSolution(){return null;} public String getSessionDir(){return ".";}''',
+    'CoordinateSystemManager':'public LabCoordinateSystem getLabCoordinateSystem(){return null;}',
+    'LabCoordinateSystem':'public LocalCoordinateSystemManager getLocalCoordinateSystemManager(){return null;}',
+    'LocalCoordinateSystemManager':'public <T>T createLocalCoordinateSystem(Class<T> c,String n){return null;}',
+    'CartesianCoordinateSystem':'public CoordinateOrigin getOrigin(){return null;} public CoordinateAxis getXVector(){return null;} public CoordinateAxis getXyPlane(){return null;}',
+    'CoordinateOrigin':'public void setCoordinate(Units a,Units b,Units c,star.base.neo.DoubleVector p){}',
+    'CoordinateAxis':'public void setComponents(double x,double y,double z){}',
     'RegionManager':'', 'PartManager':'',
     'Dimensions':'public static Builder Builder(){return new Builder();} public static class Builder {public Builder mass(int n){return this;} public Builder length(int n){return this;} public Builder time(int n){return this;} public Builder temperature(int n){return this;} public Dimensions build(){return null;}}',
     'Quantity':'public void setDefinition(String s){} public void setValue(double d){} public void setValueAndUnits(double d,Units u){}',
@@ -30,9 +36,9 @@ def write_stubs(root):
     'InterfaceConfigurationOption':'public enum Type {PERIODIC}',
     'InterfaceManager':'public BoundaryInterface createBoundaryInterface(Boundary a,Boundary b,String s){return null;}',
     'ConditionTypeManager':'public <T>T get(Class<T> c){return null;}',
-    'FieldFunction':'public String getFunctionName(){return "";}',
+    'FieldFunction':'public String getFunctionName(){return "";} public Dimensions getDimensions(){return null;}',
     'UserFieldFunction':'public void setSyncName(boolean b){} public FieldFunctionTypeOption getTypeOption(){return null;} public void setFunctionName(String s){} public void setDimensions(Dimensions d){} public void setDefinition(String s){} public String getDefinition(){return "";}',
-    'FieldFunctionTypeOption':'public enum Type{SCALAR} public void setSelected(Type t){}',
+    'FieldFunctionTypeOption':'public enum Type{SCALAR,VECTOR} public void setSelected(Type t){} public Type getSelectedElement(){return Type.SCALAR;}',
     'FieldFunctionManager':'public FieldFunction getFunction(String s){return null;} public UserFieldFunction createFieldFunction(){return null;}',
     'ReportManager':'public <T extends star.base.report.Report>T createReport(Class<T> c){return null;}',
     'Parts':'public void setQuery(Object q){} public void setObjects(Object... o){}',
@@ -62,6 +68,7 @@ def write_stubs(root):
         path=Path(root)/pkg.replace('.','/');path.mkdir(parents=True,exist_ok=True)
         (path/(name+'.java')).write_text('package '+pkg+';\nimport star.base.neo.NamedObject;\npublic class '+name+(' extends '+base if base else '')+' {\n'+body+'\n}\n')
     put('star.base.neo','NamedObject',named_body)
+    put('star.base.neo','DoubleVector','public DoubleVector(double[] values){}')
     for n,body in common.items():put('star.common',n,body,extends.get(n))
     put('star.base.report','Report','public star.common.Units getUnits(){return null;} public double getReportMonitorValue(){return 0;} public star.common.ReportMonitor createMonitor(){return null;}','star.base.neo.NamedObject')
     for n in ('SurfaceIntegralReport','VolumeIntegralReport','VolumeAverageReport','AreaAverageReport','MassFlowAverageReport','MaxReport'):
