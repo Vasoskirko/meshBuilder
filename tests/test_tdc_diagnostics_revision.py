@@ -31,6 +31,7 @@ class DiagnosticsRevisionTests(unittest.TestCase):
         self.assertIn('source was changed',controller)
     def test_visible_ratio_uses_same_window_and_curves_exclude_intermediates(self):
         d=enable_tdc(self.dialog());code=render_controller(self.plan(d),d.read_options())
+        self.assertIn('w.names.get(i).startsWith(P)?w.names.get(i).substring(P.length()):w.names.get(i)',code)
         self.assertIn('rr(prefix+"Exchange_A_W")',code)
         self.assertIn('rr(prefix+"DeltaTMean_K")',code)
         # Native curves are filtered; required sample signals remain available to CSV integration.

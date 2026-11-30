@@ -219,6 +219,8 @@ def render_controller(plan,options):
     }
     private void exportSummary()''')
     if component_keys:source=source.replace('"ResultValid","TDC_Effective");}', '"ResultValid","TDC_Effective",'+component_keys+');}')
+    # Shared reports do not have a TDC_ prefix; retain their full names in mean snapshots.
+    source=source.replace('w.names.get(i).substring(P.length())','(w.names.get(i).startsWith(P)?w.names.get(i).substring(P.length()):w.names.get(i))')
     # Publish mean values with dimensions; unavailable TDC is deliberately not a stale report value.
     source=source.replace('for(Map.Entry<String,Double> entry:derived(w).entrySet()) {','''Map<String,Double> result=derived(w);
         Object previous=find(sim.getReportManager(),P+prefix+"TDC_Effective");
