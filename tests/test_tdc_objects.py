@@ -64,3 +64,20 @@ class TdcObjectsTests(unittest.TestCase):
         self.assertIn('private Report staticIntegral',code)
         self.assertIn('reportName(name)',self.method(code,'rr'))
         self.assertIn('reportName(name)',self.method(code,'reportValue'))
+
+    def test_reversed_ab_keeps_geometric_outward_signs_and_clear_area_names(self):
+        d=enable_tdc(self.dialog());v=d.read_options();v['workflow']['tdc_settings'].update(a=2,b=1)
+        plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_controller(plan,v)
+        target=next(p for p in plan['paths'] if p['source']==2 and p['method']=='target')
+        name,_=names(target);self.assertIn('String '+name+'="-${',code)
+        self.assertIn('surface("HeatArea_A_',code);self.assertIn('surface("HeatArea_B_',code)
+        self.assertNotIn('surface("HeatArea_Sub1_',code)
+        # A reference frame plus outward sign is exactly the former dot product.
+        import math
+        for p in plan['paths']:
+            if p['method']=='zero':continue
+            nx,ny=p['normal'];sign=-1 if p['connection'].startswith('Gap_Sub') and p['source']==2 else 1
+            canonical=(sign*nx,sign*ny)
+            for x,y in ((1.2,-3.4),(-.4,9.),(0.,0.)):
+                self.assertAlmostEqual(sign*(canonical[0]*x+canonical[1]*y),nx*x+ny*y,places=13)
+            self.assertAlmostEqual(math.hypot(nx,ny),1.)

@@ -130,8 +130,8 @@ def render_controller(plan,options):
                     ridx=0 if options['inter_fuse'] else n-1
                     part=f'(Boundary)required(modelRegions.get({ridx}).getBoundaryManager(),"{row["id"]}",Boundary.class)'
                 else:part=f'(NamedObject)required(sim.getPartManager(),"TDC_Sub{n}_Heat_{row["id"]}",NamedObject.class)'
-                lines.append(f'        surface("HeatArea_Sub{logical}_{row["id"]}",Collections.singletonList({part}),one,false);')
-                terms.append(f'"${{q{qi}}} * "+rr("HeatArea_Sub{logical}_{row["id"]}")')
+                lines.append(f'        surface("HeatArea_{"A" if logical==1 else "B"}_{row["id"]}",Collections.singletonList({part}),one,false);')
+                terms.append(f'"${{q{qi}}} * "+rr("HeatArea_{"A" if logical==1 else "B"}_{row["id"]}")')
         lines.append(f'        expression("{s}WallHeating",'+ ('+" + "+'.join(terms) or '"0"') +',dim(1,2,-3,0),true);')
         tterms=[]
         for k in range(v['sections']):
