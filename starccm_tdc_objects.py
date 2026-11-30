@@ -42,6 +42,21 @@ SUPPORT = r'''
         }
         if(alias!=null){geometryAliases.put(name,alias);return alias.getPresentationName();}return P+name;
     }
+    private String geometrySignature() {
+        TreeMap<String,String> definitions=new TreeMap<>();
+        for(Object o:objects(sim.getReportManager()))if(o instanceof Report && managed((NamedObject)o)) {
+            Report r=(Report)o;List<String> aliases=new ArrayList<>();
+            for(Object t:objects(call(r,"getTagGroup"))) {
+                String tag=((NamedObject)t).getPresentationName();if(tag.startsWith(OWNER+".GeometryAlias."))aliases.add(tag);
+            }
+            if(aliases.isEmpty())continue;
+            TreeSet<String> selected=new TreeSet<>();Object parts=call(r,"getParts");
+            for(Object part:objects(parts))selected.add(part.getClass().getSimpleName()+":"+((NamedObject)part).getPresentationName());
+            String definition=r.getPresentationName()+":"+r.getClass().getSimpleName()+":"+((FieldFunction)call(r,"getFieldFunction")).getFunctionName()+":"+call(parts,"getQuery")+":"+selected;
+            for(String alias:aliases)definitions.put(alias,definition);
+        }
+        return definitions.toString();
+    }
     private Report matchingIntegral(Class<? extends Report> type,List<? extends NamedObject> parts,FieldFunction field) {
         Set<Object> expected=new HashSet<>(parts);
         for(boolean shared:new boolean[]{true,false})for(Object o:objects(sim.getReportManager()))if(type.isInstance(o)) {
@@ -105,6 +120,7 @@ def install(source,replace_method):
                 sim.getPartManager(),sim.getPlotManager(),sim.getUpdateEventManager(),sim.getCoordinateSystemManager().getLabCoordinateSystem().getLocalCoordinateSystemManager()})
             groupManager(manager,manager==parameters);
     }''')
+    source=source.replace('text.append(manifestReportNames());return text.toString();','text.append(geometrySignature()).append(manifestReportNames());return text.toString();')
     source=source.replace('name.contains("Mean_")||name.contains("LastBlock_")','name.contains("Mean_")||name.contains("LastBlock_")||name.contains("Cumulative_")')
     source=source.replace('if(name.contains("Gap")||','if(name.contains("Path_")||name.contains("Target_")||name.contains("Normal")||name.contains("Gap")||')
     return source.replace('    // Pure Java numerical kernel,',SUPPORT+'\n    // Pure Java numerical kernel,')

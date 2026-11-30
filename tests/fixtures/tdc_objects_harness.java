@@ -63,7 +63,7 @@ public class CheckTdcObjects {
    Folder root=(Folder)m.groups.getObject("TDC");check(root.members.size()==2&&!root.members.contains(v),"shared object moved / root empty");
    Folder geo=(Folder)root.groups.getObject("Geometry");check(geo.members.size()==2,"leaf empty");
   }
-  v.parts.query="dynamic";Report distinct=c.staticIntegral("AnotherVolume",List.of(domain),one,true);check(distinct!=v,"dynamic query reused");
+  String beforeSelectionChange=c.geometrySignature();v.parts.query="dynamic";check(!beforeSelectionChange.equals(c.geometrySignature()),"shared selection changes invisible to series fingerprint");Report distinct=c.staticIntegral("AnotherVolume",List.of(domain),one,true);check(distinct!=v,"dynamic query reused");
   c.clearGeometryAliases();check(c.geometryAliases.isEmpty(),"aliases not cleared");check(!c.tagged(v,OWNER+".GeometryAlias.A_Volume"),"stale alias tag retained");
   CartesianCoordinateSystem frame=c.normalFrame("TDC_Normal_A",0,0,0,.6,.8,false);
   check(Arrays.equals(frame.x.value,new double[]{.6,.8,0}),"outward X normal wrong");
