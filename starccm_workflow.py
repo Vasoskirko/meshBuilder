@@ -7,7 +7,7 @@ WORKFLOW_DEFAULTS = dict(tdc_settings=deepcopy(TDC_DEFAULTS),time_input_mode='se
     viscosity_method='constant', conductivity_method='constant', initial_velocity='theory',
     initial_temperature=573.15, initial_pressure=0., initial_ux=0., initial_uy=0.,
     inner_iterations=5, warmup_duration=.45, block_duration=.45, blocks_per_run=1,
-    velocity_seed=True)
+    velocity_seed=True,gap_points=True,custom_points=[])
 
 
 def validate_workflow(data):
@@ -20,6 +20,10 @@ def validate_workflow(data):
             if type(value) not in (int,float) or not math.isfinite(value):raise ValueError(f'{key}: требуется конечное число')
             result[key]=float(value)
         elif type(value) is not type(default):raise ValueError(f'{key}: неверный тип')
+    if len(result['custom_points'])>1000:raise ValueError('Слишком много точек: максимум 1000')
+    for point in result['custom_points']:
+        if not isinstance(point,list) or len(point)!=3 or any(type(x) not in (int,float) or not math.isfinite(x) for x in point):
+            raise ValueError('Точка: нужны три конечные координаты XYZ, м')
     result['tdc_settings']=validate_tdc(result['tdc_settings'])
     thresholds=result['quality_thresholds']
     if set(thresholds)!={'CellQuality','FaceValidity','VolumeChange','SkewnessAngle'}:raise ValueError('Неизвестные пороги качества')

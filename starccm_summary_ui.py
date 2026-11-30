@@ -49,6 +49,7 @@ def refresh(d):
         cards['physics'].setText(cards['physics'].text()+f'\nρ = {f["density"].text()} кг/м³ · μ = {f["dyn_vis"].text()} Па·с\nCp = {f["cp"].text()} Дж/(кг·К) · λ = {f["lambda"].text()} Вт/(м·К)')
     selected=[d.parts_targets.item(i).text() for i in range(d.parts_targets.count()) if d.parts_targets.item(i).checkState()==Qt.Checked]
     cards['parts'].setText('Области: '+(', '.join(selected) or 'не выбраны')+'\nПлоскости: '+d.plane_scheme.currentText()+(f' · N = {d.plane_count.value()}' if d.plane_scheme.currentData()=='uniform' else '')+'\nПлоскости зазоров: '+on(d.chk_gap_sections.isChecked() and d.chk_gap_sections.isEnabled())+'\nОсевые зонды: '+on(d.chk_axis_probes.isChecked()))
+    cards['parts'].setText(cards['parts'].text()+'\nТочки в зазорах: '+on(d.gap_points.isChecked())+f' · пользовательских: {d.point_table.rowCount()}')
     if tdc:cards['parts'].setText(cards['parts'].text()+'\nTDC: сечения A/B создаются обязательно.')
     chosen=[cb.text() for cb in d.report_checkboxes.values() if cb.isChecked()]
     report_count=sum(d.report_targets.item(i).checkState()==Qt.Checked for i in range(d.report_targets.count()))

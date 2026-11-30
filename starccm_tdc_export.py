@@ -50,7 +50,7 @@ def render_controller(plan,options):
         pre.append('        { List<NamedObject> list=new ArrayList<>();')
         # Reuse shared interior sections; endpoint data come from actual periodic interface sides.
         for k in range(v['sections']):
-            name=f'TDC_Sub{n}_Inlet' if k==0 else f'TDC_Sub{n}_Outlet' if k==v['sections']-1 else plane_label(f'Subchannel_{n}_Section',k/(v['sections']-1),height)
+            name=f'Subchannel_{n}_InletSide' if k==0 else f'Subchannel_{n}_OutletSide' if k==v['sections']-1 else plane_label(f'Subchannel_{n}_Section',k/(v['sections']-1),height)
             pre.append(f'          list.add((NamedObject)required(sim.getPartManager(),"{name}",NamedObject.class));')
         pre.append('          planes.add(list); List<Boundary> rod=new ArrayList<>();')
         ridx=0 if options['inter_fuse'] else n-1
@@ -58,7 +58,7 @@ def render_controller(plan,options):
             if n in row['sources']:pre.append(f'          rod.add((Boundary)required(modelRegions.get({ridx}).getBoundaryManager(),"{row["id"]}",Boundary.class));')
         pre.append('          walls.add(rod); }')
     pre.append('    }');source=replace_method(source,'preflightGeometry','\n'.join(pre))
-    defaults=dict(Action=(0,'dim()',''),Schema=(5,'dim()',''),Ready=(0,'dim()',''),Length=(height,'dim(0,1,0,0)','m'),
+    defaults=dict(Action=(0,'dim()',''),Schema=(6,'dim()',''),Ready=(0,'dim()',''),Length=(height,'dim(0,1,0,0)','m'),
       HydroDuration=(math.ceil(plan['time']['warmup']/dt-1e-12)*dt,'dim(0,0,1,0)','s'),
       BlockDuration=(math.ceil(plan['time']['block']/dt-1e-12)*dt if v['blocks'] else plan['time']['end']-math.ceil(plan['time']['warmup']/dt-1e-12)*dt,'dim(0,0,1,0)','s'),
       PlannedBlocks=(w['blocks_per_run'] if v['blocks'] else 1,'dim()',''),EndTime=(plan['time']['end'],'dim(0,0,1,0)','s'),BlocksToRun=(w['blocks_per_run'] if v['blocks'] else 1,'dim()',''),SeriesId=(0,'dim()',''),CompletedBlocks=(0,'dim()',''),AllowStatistics=(0,'dim()',''),
@@ -76,11 +76,18 @@ def render_controller(plan,options):
         for(String key:new String[]{"Rho","Mu","Cp","Lambda","Length","TimeStep","BlockDuration","MinDeltaT","BalanceTolerance"})positive(value(key),key);
     }''')
     source=source.replace('            requireSetup(); bindReports();', '            requireSetup(); bindReports();if((action==1||action==2||action==3||action==4) && !((Boolean)call(sim.getSolution(),"isInitialized")))throw new IllegalStateException("Initialize after TDC Action=0 before advancing time or starting statistics");')
-    source=source.replace('parameterOr("Schema",0)!=1','parameterOr("Schema",0)!=5')
+    source=source.replace('parameterOr("Schema",0)!=1','parameterOr("Schema",0)!=6')
     source=source.replace('region.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);','for(Region r:modelRegions) r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);')
-    source=replace_method(source,'configureSource','''    private void configureSource() {
+    source=replace_method(source,'configureSource','''    private void verifyUniformSource() {
+        for(Region r:modelRegions) {
+            Object q=r.getValues().get(VolumetricHeatSourceProfile.class).getMethod(ConstantScalarProfileMethod.class).getQuantity();
+            if(!rr("qvSource").equals(call(q,"getDefinition")))throw new IllegalStateException("TDC requires its uniform qvSource in every region; source was changed");
+        }
+    }
+    private void configureSource() {
         for(Region r:modelRegions) r.getValues().get(VolumetricHeatSourceProfile.class).getMethod(ConstantScalarProfileMethod.class).getQuantity().setDefinition(rr("qvSource"));
     }''')
+    source=source.replace('requireSetup(); bindReports();','requireSetup(); bindReports();verifyUniformSource();')
     # No duplicate physical parameters; use the shared export parameters.
     source=source.replace('private String ref(String name){return "${"+P+name+"}";}','''private String parameterName(String name) {
         switch(name) {case "Rho":return "rho";case "Mu":return "dynvis";case "Cp":return "Cp";case "Lambda":return "lambda";case "TemperatureRef":return "T_init";case "TimeStep":return "timeStep";case "Ub":return "U_b";case "Re":return "Re_in";default:return P+name;}
@@ -121,7 +128,7 @@ def render_controller(plan,options):
     lines.append('        expression("Heating_All",'+ ('+" + "+'.join(heat_terms)) +',dim(1,2,-3,0),false);')
     lines.append('        expression("qvSource","-"+rr("Heating_All")+" / "+rr("Volume_All"),dim(1,-1,-3,0),false);')
     for logical,n in enumerate((plan['a'],plan['b']),1):
-        s=f'Sub{logical}_';lines.extend([f'        volume("{s}Volume",Collections.singletonList(domains.get({logical-1})),one,false);',f'        volume("{s}SensibleEnergy",Collections.singletonList(domains.get({logical-1})),energy,true);',f'        volume("{s}VolumeSource",Collections.singletonList(domains.get({logical-1})),field("UserSpecifiedEnergySource"),true);'])
+        s=f'Sub{logical}_';lines.extend([f'        volume("{s}Volume",Collections.singletonList(domains.get({logical-1})),one,false);',f'        volume("{s}SensibleEnergy",Collections.singletonList(domains.get({logical-1})),energy,true);',f'        expression("{s}VolumeSource",rr("qvSource")+" * "+rr("{s}Volume"),dim(1,2,-3,0),true);'])
         terms=[]
         for row in cat['rods']:
             if n in row['sources'] and row['kind']=='fuel':
@@ -145,7 +152,7 @@ def render_controller(plan,options):
         lines[-1]=f'        expression("{s}TemperatureBulkLength","("+'+'+" + "+'.join(tterms)+f'+") / {v["sections"]-1}",dim(0,0,0,1),true);'
         # End sides prepared by the import macro, masked to the source subchannel for Fuse.
         for role in ('Inlet','Outlet'):
-            lines.append(f'        surface("{s}{role}SensibleFlow",Collections.singletonList((NamedObject)required(sim.getPartManager(),"TDC_Sub{n}_{role}",NamedObject.class)),fluxZ,true);')
+            lines.append(f'        surface("{s}{role}SensibleFlow",Collections.singletonList((NamedObject)required(sim.getPartManager(),"Subchannel_{n}_{role}Side",NamedObject.class)),fluxZ,true);')
         lines.append(f'        expression("{s}Exchange_NoStorage",rr("{s}WallHeating")+" + "+rr("{s}VolumeSource")+" - "+rr("{s}OutletSensibleFlow")+" + "+rr("{s}InletSensibleFlow"),dim(1,2,-3,0),true);')
     lines.append('        expression("DeltaT_BulkLength",rr("Sub1_TemperatureBulkLength")+" - "+rr("Sub2_TemperatureBulkLength"),dim(0,0,0,1),true);')
     # Fixed analytical reference, not mean of a changing mass-flux signal.
@@ -156,6 +163,14 @@ def render_controller(plan,options):
     lines.append('        for(Object o:objects(sim.getReportManager())) if(o instanceof Report) { Report r=(Report)o;String name=r.getPresentationName();if(tagged(r,"meshBuilder.Managed") && !name.startsWith("Quality_") && name.matches(".*(MassFlow|Imbalance|PressureDrop|Reynolds|Darcy|BulkTemperature|WallTemperature|HeatPower|Heat_Flux|Energy_Flow|TotalEnthalpy|NormalVelocity|MassFluxMean|EnthalpyFlux).*"))sample(r); }')
     lines.append('        createMonitors();\n    }')
     source=replace_method(source,'configureReports','\n'.join(lines))
+    source=source.replace('        for(Report r:sampled.values()) {','        for(Report r:sampled.values()) {\n            if(!importantCurve(r.getPresentationName()))continue;')
+    source=source.replace('    private void createMonitors() {', '''    private boolean importantCurve(String name) {
+        return name.startsWith(P+"Target_") || name.startsWith(P+"Path_") && name.endsWith("MassFlowOut")
+            || name.equals(P+"DeltaT_BulkLength") || name.contains("Imbalance") || name.contains("Darcy") || name.contains("CFL");
+    }
+    private void createMonitors() {''')
+    source=source.replace('sim.println("[TDC] Setup complete. No initialization, time advancement or statistics reset.");',
+        'sim.println("[TDC] Setup complete. No initialization, time advancement or statistics reset.");\n        sim.println("[TDC] Field means are created at Action=3 and sampled only at Action=4. AllowStatistics=1 requires your stationarity check. Final result: TDC_Cumulative_TDC_Effective (only when ResultValid=1), cumulative.csv; Action=5 writes summary.csv.");')
     source=replace_method(source,'derived',f'''    private Map<String,Double> derived(WeightedWindow w) {{
         Map<String,Double> r=new LinkedHashMap<>();
         double otherA=w.mean("Sub1_OtherOut"),otherB=w.mean("Sub2_OtherOut");
@@ -213,7 +228,7 @@ def render_controller(plan,options):
         }
         for(Map.Entry<String,Double> entry:result.entrySet()) {''')
     source=source.replace('entry.getKey().contains("TDC")||entry.getKey().startsWith("CfSigned")','entry.getKey().contains("TDC")||entry.getKey().equals("ResultValid")||entry.getKey().equals("BalanceRelative")||entry.getKey().equals("SidePairRelative")')
-    source=source.replace('r.setDimensions(units);r.setDefinition(Double.toString(entry.getValue()));','r.setDimensions(units);r.setDefinition(Double.toString(entry.getValue()));if(prefix.equals("Cumulative_") && Arrays.asList("DeltaTMean_K","Exchange_A_W","BalanceRelative","ResultValid","TDC_Effective").contains(entry.getKey()))cumulativePlot(r);')
+    source=source.replace('r.setDimensions(units);r.setDefinition(Double.toString(entry.getValue()));','r.setDimensions(units);r.setDefinition(Double.toString(entry.getValue()));if(prefix.equals("Cumulative_") && Arrays.asList("DeltaTMean_K","Exchange_A_W","BalanceRelative","ResultValid","TDC_Effective","Target_Advective_A_W","Target_Molecular_A_W","Target_NonMolecular_A_W","Target_BalanceRemainder_A_W").contains(entry.getKey()))cumulativePlot(r);')
     source=source.replace('    private void createMonitors() {', r'''
     private void cumulativePlot(Report r) {
         String name=r.getPresentationName()+"_Monitor";
@@ -231,6 +246,12 @@ def render_controller(plan,options):
     }
     private void createMonitors() {
 ''')
+    if not v['target_components']:
+        source=source.replace(',"Target_Advective_A_W","Target_Molecular_A_W","Target_NonMolecular_A_W","Target_BalanceRemainder_A_W"','')
+    # Keep the accepted ratio visible as an actual STAR expression, using means
+    # from the SAME window rather than an instantaneous ratio.
+    source=source.replace('r.setDefinition(Double.toString(entry.getValue()));if(prefix.equals',
+        'r.setDefinition(entry.getKey().equals("TDC_Effective") ? rr(prefix+"Exchange_A_W")+" / ('+format(plan['area'],'.17g')+' * "+ref("Cp")+" * "+rr(prefix+"MassFluxMean_kg_m2_s")+" * "+rr(prefix+"DeltaTMean_K")+")" : Double.toString(entry.getValue()));if(prefix.equals')
     # Avoid updating every scalar snapshot on every solver step. Cumulative plots
     # need only the nine derived diagnostics; all scalar means publish per block.
     source=source.replace('        for(int i=0;i<w.names.size();i++) {','        if(!prefix.equals("Cumulative_")) for(int i=0;i<w.names.size();i++) {')
@@ -249,13 +270,13 @@ def render_controller(plan,options):
     # Shared selected field components. No separate all-or-nothing list in the TDC tab.
     fields=options['time_mean_fields'];native=[]
     for key in fields:
-        native.append({'enthalpy':'TotalEnthalpy','pressure':'Pressure','temperature':'Temperature','wall_heat_flux':'BoundaryHeatFlux'}.get(key,'Velocity_'+key[-1] if key.startswith('velocity_') else 'WallShearStress_'+key[-1] if key.startswith('wall_shear_') else 'Density' if key=='density' else 'DynamicViscosity'))
+        native.append({'enthalpy':'TotalEnthalpy','pressure':'Pressure','temperature':'Temperature','wall_heat_flux':'BoundaryHeatFlux','velocity':'Velocity','wall_shear':'WallShearStress'}.get(key,'Velocity_'+key[-1] if key.startswith('velocity_') else 'WallShearStress_'+key[-1] if key.startswith('wall_shear_') else 'Density' if key=='density' else 'DynamicViscosity'))
     source=source.replace('new String[]{"Velocity","Pressure","Temperature","WallShearStress","TotalEnthalpy"}', 'new String[]{'+','.join(json.dumps(x) for x in native)+'}')
     source=source.replace('if(key.equals("WallShearStress"))','if(key.startsWith("WallShearStress")||key.equals("BoundaryHeatFlux"))')
     source=source.replace('else parts.add(region);','else parts.addAll(modelRegions);')
     source=source.replace('if(count!=5)',f'if(count!={len(native)})')
     source=replace_method(source,'fingerprint',f'''    private String fingerprint() {{
-        StringBuilder text=new StringBuilder({json.dumps(hashlib.sha256(json.dumps(options,sort_keys=True).encode()).hexdigest())});
+        StringBuilder text=new StringBuilder({json.dumps(hashlib.sha256(('schema6|'+json.dumps(options,sort_keys=True)).encode()).hexdigest())});
         for(String key:new String[]{{"Rho","Mu","Cp","Lambda","TemperatureRef","TimeStep","BlockDuration","Ub","Re","CreateFieldMeans"}})text.append(key).append(value(key));
         for(Object o:objects(sim.getFieldFunctionManager()))if(o instanceof UserFieldFunction)text.append(((UserFieldFunction)o).getFunctionName()).append(((UserFieldFunction)o).getDefinition());
         text.append(manifestReportNames());return text.toString();
@@ -267,7 +288,7 @@ def render_controller(plan,options):
         }
     }
     private void writeManifest()''')
-    source=source.replace('writeManifest();setValue("Ready",1);','writeManifest();setValue("Schema",5);setValue("Ready",1);')
+    source=source.replace('writeManifest();setValue("Ready",1);','writeManifest();setValue("Schema",6);setValue("Ready",1);')
     source=source.replace('TDC reference setup v1'  ,'Unified effective TDC v2')
     source=source.replace('            Path path=directory.resolve(String.format(Locale.ROOT,"block_%05d.csv",number));', '            if(number>integer("PlannedBlocks",1,10000))throw new IllegalStateException("Planned blocks completed; extend plan in a new series");\n            Path path=directory.resolve(String.format(Locale.ROOT,"block_%05d.csv",number));')
     source=source.replace('runUntil(start+value("BlockDuration"),window,out);', 'double target=number==integer("PlannedBlocks",1,10000)?value("EndTime"):start+value("BlockDuration");\n                if(target<=start)throw new IllegalStateException("End time reached");runUntil(target,window,out);')
@@ -363,5 +384,5 @@ def emit_dependencies(plan,fuse):
         for role,report in (('Inlet','reportInlets'),('Outlet','reportOutlets')):
             parts=report if fuse else f'Collections.singletonList({report}.get({n-1}))'
             mask=f'mask{n}' if fuse else f'tdcMask{n}'
-            lines.append(f'            mark(sim,threshold(sim,{parts},{mask},"TDC_Sub{n}_{role}"),"meshBuilder.TDC.Dependency");')
+            lines.append(f'            threshold(sim,{parts},{mask},"Subchannel_{n}_{role}Side");')
     return lines

@@ -60,7 +60,7 @@ class UnifiedTdcTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**k:Path(p).write_text('XYZ')):
             root=Path(tmp);paths=write_bundle(root,'mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options(),lambda *x:None)
             self.assertEqual(len(paths),5);source=paths[1].read_text();control=paths[2].read_text()
-            self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"TDC_Sub1_Inlet")',source)
+            self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"Subchannel_1_InletSide")',source)
             self.assertNotIn('createTimeMean(sim,subchannelRegions,"Temperature"',source)
             self.assertIn('setDefinition(rr("qvSource"))',control);self.assertIn('cumulative.add(now,values)',control)
             self.assertIn('if(valid)r.put("TDC_Effective"',control);self.assertIn('Unavailable_TDC_',control)
@@ -147,7 +147,7 @@ class Check {
         p=self.plan(d);self.assertFalse(p['catalog']['fused'])
         from starccm_macro_generator import generate_starccm_java_macro
         code=generate_starccm_java_macro('mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options())
-        self.assertIn('threshold(sim,Collections.singletonList(reportInlets.get(0)),tdcMask1,"TDC_Sub1_Inlet")',code)
+        self.assertIn('threshold(sim,Collections.singletonList(reportInlets.get(0)),tdcMask1,"Subchannel_1_InletSide")',code)
         self.assertNotIn('"Subchannel_1_Domain"',code)
         control=render_controller(p,d.read_options())
         self.assertIn('domains.add(modelRegions.get(0))',control)

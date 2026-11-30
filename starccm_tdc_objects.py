@@ -86,18 +86,30 @@ SUPPORT = r'''
         if(result==null)throw new IllegalStateException("Native folder not found after createGroup: "+name);
         return result;
     }
+    private String tdcBucket(String name,boolean parameters) {
+        if(!parameters) {
+            if(name.startsWith(P+"Path_Side"))return "PeriodicSurfaces";
+            for(String side:new String[]{"A","B"})if(name.startsWith(P+side+"_"))
+                return "SubCh_"+side+(name.startsWith(P+side+"_z")?"/Z":"");
+            if(name.startsWith(P+"Cumulative_")||name.startsWith(P+"LastBlock_"))return "Statistics";
+        }
+        return bucket(name,parameters);
+    }
     private void groupManager(Object manager,boolean parameters) {
         Map<String,List<NamedObject>> categories=new TreeMap<>();List<NamedObject> all=new ArrayList<>();
         for(Object o:objects(manager))if(o instanceof NamedObject && (tagged((NamedObject)o,OWNER)||tagged((NamedObject)o,"meshBuilder.TDC.Dependency"))) {
-            NamedObject n=(NamedObject)o;all.add(n);categories.computeIfAbsent(bucket(n.getPresentationName(),parameters),k->new ArrayList<>()).add(n);
+            NamedObject n=(NamedObject)o;all.add(n);categories.computeIfAbsent(tdcBucket(n.getPresentationName(),parameters),k->new ArrayList<>()).add(n);
         }
         if(all.isEmpty())return;
         try {
             Object roots=call(manager,"getGroupsManager");Object parent=nativeFolder(roots,"TDC");moveGroup(parent,"TDC",all);
             Object folders=call(parent,"getGroupsManager");
             for(Map.Entry<String,List<NamedObject>> e:categories.entrySet()) {
-                Object leaf=nativeFolder(folders,e.getKey());moveGroup(leaf,e.getKey(),e.getValue());
-                Object actual=call(nativeFolder(folders,e.getKey()),"getObjects");
+                Object nested=folders,leaf=null;
+                for(String segment:e.getKey().split("/")) {
+                    leaf=nativeFolder(nested,segment);moveGroup(leaf,segment,e.getValue());nested=call(leaf,"getGroupsManager");
+                }
+                Object actual=call(leaf,"getObjects");
                 if(actual instanceof Collection && !((Collection<?>)actual).containsAll(e.getValue()))throw new IllegalStateException("Missing members in TDC/"+e.getKey());
             }
         }catch(Exception e){sim.println("[TDC OPTIONAL] Grouping "+manager.getClass().getSimpleName()+": "+e.getMessage());}

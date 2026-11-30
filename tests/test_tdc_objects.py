@@ -40,8 +40,8 @@ class TdcObjectsTests(unittest.TestCase):
         self.assertIn('localComponent("Velocity"',code)
         self.assertNotIn('getLocalCoordinateSystemManager()',self.method(code,'groupManaged'))
         self.assertIn('root.getLocalCoordinateSystemManager()',self.method(code,'normalFrame'))
-        self.assertIn('parameterOr("Schema",0)!=5',code)
-        self.assertIn('setValue("Schema",5)',code)
+        self.assertIn('parameterOr("Schema",0)!=6',code)
+        self.assertIn('setValue("Schema",6)',code)
         self.assertNotRegex(code,r'[0-9] \* \$\$\{Velocity\}\[0\]')
         self.assertIn('localComponent(temperatureGradient.getFunctionName()',code)
         for path in plan['paths']:

@@ -1,8 +1,9 @@
 """Separate derived geometry from instantaneous report configuration."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QGroupBox,
-    QListWidget,QListWidgetItem,QComboBox,QSpinBox,QScrollArea,QLabel,QAbstractItemView)
+    QListWidget,QListWidgetItem,QComboBox,QSpinBox,QScrollArea,QLabel,QAbstractItemView,QCheckBox,QPushButton,QTableWidget,QHeaderView)
 from starccm_compact_ui import label_help,box
+from number_field import NumberField
 
 
 def fit_list(widget,maximum):
@@ -46,6 +47,18 @@ def install(d):
     fit_list(d.gap_list,120)
     d.chk_axis_probes.setText('Осевые зонды выбранных подканалов');ol.addWidget(d.chk_axis_probes)
     ol.addWidget(label_help('Осевой зонд','Линия вдоль Z в центре живого сечения каждого выбранного подканала. Вся модель отдельно не создаёт дополнительный осевой зонд.'))
+    points,pt=box('Точечные зонды');layout.addWidget(points)
+    d.gap_points=QCheckBox('Три точки в центре каждого зазора · Z/L = ¼, ½, ¾');pt.addWidget(d.gap_points)
+    pt.addWidget(label_help('Дополнительные точки XYZ, мм','Автоматические точки расположены в центре живого зазора, без входа и выхода. Кнопка + добавляет отдельную точку с абсолютными координатами. После импорта проверьте, что точка лежит в жидкости.'))
+    d.point_table=QTableWidget(0,3);d.point_table.setHorizontalHeaderLabels(['X, мм','Y, мм','Z, мм']);d.point_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.point_table.setMaximumHeight(150);pt.addWidget(d.point_table)
+    buttons=QHBoxLayout();pt.addLayout(buttons);add_point=QPushButton('+');add_point.setToolTip('Добавить точку XYZ');buttons.addWidget(add_point)
+    remove_point=QPushButton('Удалить выбранную точку');buttons.addWidget(remove_point);buttons.addStretch()
+    def append_point(xyz):
+        row=d.point_table.rowCount();d.point_table.insertRow(row)
+        for axis,value in enumerate(xyz):d.point_table.setCellWidget(row,axis,NumberField(value*1000,minimum=-1e9))
+    add_point.clicked.connect(lambda:append_point([0.,0.,d.lz_m/2]))
+    remove_point.clicked.connect(lambda:d.point_table.removeRow(d.point_table.currentRow()))
+    d._add_custom_point=append_point
     reports.addWidget(label_help('Отчёты по мгновенным значениям · не средним по времени','Все отчёты этой вкладки используют текущие поля решения. В Hybrid это мгновенные значения; в стационарном расчёте — значения текущей итерации. Средние поля по времени включаются во вкладке «Статистика» и не подставляются в мгновенные балансы.'))
     general,gl=box('Вся модель');reports.addWidget(general);d.chk_reports.setText('Расходы входа/выхода и балансы');gl.addWidget(d.chk_reports)
     gl.addWidget(label_help('Состав общих отчётов','Массовые расходы на входе и выходе и их невязка. При включённой энергии — также тепловые мощности и баланс энергии. Входной расход ориентирован наружной нормалью и обычно отрицательный. Это потоковые балансы; в нестационарном расчёте они не включают накопление массы/энергии.'))
@@ -73,6 +86,8 @@ def install(d):
     def apply(values):
         busy[0]=True
         try:
+            d.gap_points.setChecked(values.get('gap_points',True));d.point_table.setRowCount(0)
+            for xyz in values.get('custom_points',[]):append_point(xyz)
             scheme=values.get('plane_scheme','legacy');d._parts_saved_scheme=scheme
             if scheme=='legacy':
                 scheme='uniform' if d.chk_sub_planes.isChecked() or d.chk_g_n_planes.isChecked() or d.chk_g_key_planes.isChecked() else 'none'
@@ -87,6 +102,6 @@ def install(d):
             d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('')
         finally:busy[0]=False
     d.parts_targets.itemChanged.connect(lambda *_:update());d.plane_scheme.currentIndexChanged.connect(lambda *_:update());d.plane_count.valueChanged.connect(lambda *_:update())
-    d._parts_workflow=lambda:dict(report_subchannels=checked(d.report_targets),plane_scheme=d._parts_saved_scheme)
+    d._parts_workflow=lambda:dict(report_subchannels=checked(d.report_targets),plane_scheme=d._parts_saved_scheme,gap_points=d.gap_points.isChecked(),custom_points=[[d.point_table.cellWidget(row,axis).value()/1000 for axis in range(3)] for row in range(d.point_table.rowCount())])
     d._apply_parts_workflow=apply
     apply(d._workflow)

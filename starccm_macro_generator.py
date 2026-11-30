@@ -768,6 +768,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         periodic_source=bool(axial_pairs and (inter_fuse or f'Inlet_s{number}' in axial_pairs))
         if (create_reports or analysis_choices) and (not workflow or number in report_selected) and not periodic_source:
             positions = sorted(set(positions + [0., 1.]))
+        if options.get("export_mode")=="tdc" and periodic_source:
+            positions=[pos for pos in positions if 0<pos<1]
         for pos in positions:
             # A single source has the same domain as the global plane: reuse it.
             reuse = subchannels_count == 1 and pos in plane_positions(n_planes, key_planes)
@@ -846,6 +848,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         for idx, (xc, yc) in enumerate(sub_centers):
             if idx + 1 in selected_subchannels:
                 c.append(f'            createAxisLine(sim, labCoord, uLen, sourceParts.get({idx}), "Probe_Axis_Subchannel_{idx+1}", {xc:.16e}, {yc:.16e}, lz); probesCreated++;')
+    if workflow:
+        from starccm_point_probes import emit as emit_points
+        c.extend(emit_points(catalog,lz_m,workflow))
     c.append('            int[] actualParts=managedDerivedCounts(sim);planesCreated=actualParts[0];probesCreated=actualParts[1];')
     c.append('            sim.println(String.format("  • Доступны управляемые плоскости (%d шт) и зонды (%d шт), включая переиспользованные.", planesCreated, probesCreated));')
     c.append('        } catch (Exception e) { sim.println("  [!] Ошибка при создании Derived Parts: " + e.getMessage()); }')
@@ -968,7 +973,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         int planes=0,probes=0;
         for(Object o:objects(sim.getPartManager()))if(o instanceof NamedObject && tagged((NamedObject)o,OWNER)) {
             if(o instanceof PlaneSection)planes++;
-            else if(o instanceof LineSection)probes++;
+            else if(o instanceof LineSection || o instanceof PointPart)probes++;
         }
         return new int[]{planes,probes};
     }
@@ -990,6 +995,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         } catch (Exception e) { throw new IllegalStateException(name + ": " + e.getMessage(), e); }
     }
 """.strip('\n').splitlines())
+    from starccm_point_probes import SUPPORT as POINT_SUPPORT
+    c.extend(POINT_SUPPORT.strip('\n').splitlines())
     c.append('    private void createAxisLine(Simulation sim, LabCoordinateSystem labCoord, Units uLen, List<? extends NamedObject> parts, String name, double x, double y, double lz) {')
     c.append('        try {')
     c.append('            LineSection ls = findOwned(sim,sim.getPartManager(),name,LineSection.class);')

@@ -47,12 +47,13 @@ class Count {
  static class NamedObject {boolean managed=true;}
  static class PlaneSection extends NamedObject {}
  static class LineSection extends NamedObject {}
+ static class PointPart extends NamedObject {}
  static class ThresholdPart extends NamedObject {}
  static class Simulation {List<NamedObject> parts=new ArrayList<>();Object getPartManager(){return parts;}}
  Collection<?> objects(Object o){return (Collection<?>)o;}
  boolean tagged(NamedObject o,String tag){return o.managed;}
  HELPERS
- public static void main(String[] x){Simulation s=new Simulation();s.parts.add(new PlaneSection());s.parts.add(new PlaneSection());s.parts.add(new LineSection());s.parts.add(new ThresholdPart());PlaneSection foreign=new PlaneSection();foreign.managed=false;s.parts.add(foreign);int[] counts=new Count().managedDerivedCounts(s);if(counts[0]!=2||counts[1]!=1)throw new AssertionError(Arrays.toString(counts));}
+ public static void main(String[] x){Simulation s=new Simulation();s.parts.add(new PlaneSection());s.parts.add(new PlaneSection());s.parts.add(new LineSection());s.parts.add(new PointPart());s.parts.add(new ThresholdPart());PlaneSection foreign=new PlaneSection();foreign.managed=false;s.parts.add(foreign);int[] counts=new Count().managedDerivedCounts(s);if(counts[0]!=2||counts[1]!=2)throw new AssertionError(Arrays.toString(counts));}
 }'''.replace('HELPERS',code[start:end])
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'Count.java';p.write_text(source);r=subprocess.run([java,str(p)],capture_output=True,text=True,timeout=60)
