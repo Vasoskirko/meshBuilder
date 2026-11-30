@@ -1,7 +1,7 @@
 """Native mean windows: disjoint step samples and recorded STAR event wiring."""
 import unittest,tempfile,subprocess
 from pathlib import Path
-from starccm_native_averages import windows,selected_fields,emit,SUPPORT,energy_snapshots
+from starccm_native_averages import windows,selected_fields,emit,SUPPORT,energy_snapshots,FIELDS
 
 class NativeAverageScheduleTests(unittest.TestCase):
     def test_windows_have_no_shared_samples_and_alltime_matches_union(self):
@@ -26,7 +26,7 @@ class NativeAverageScheduleTests(unittest.TestCase):
             self.assertAlmostEqual(captured[0],snap['time'])
         self.assertEqual(snaps[0]['time'],plan['warmup']);self.assertEqual(snaps[-1]['time'],plan['end'])
     def test_recorded_template_mistakes_not_carried_into_generation(self):
-        opts=dict(export_mode='tdc',enable_thermal=True,use_iapws=False,time_mean_fields=[],time_step=.025,workflow=dict(blocks_per_run=5,tdc_settings=dict(blocks=True)))
+        opts=dict(export_mode='tdc',enable_thermal=True,use_iapws=False,time_mean_fields=list(FIELDS),time_step=.025,workflow=dict(blocks_per_run=5,tdc_settings=dict(blocks=True)))
         fields=selected_fields(opts)
         self.assertIn('TotalEnthalpy',fields)
         for axis in 'ijk':self.assertIn('WallShearStress_'+axis,fields)

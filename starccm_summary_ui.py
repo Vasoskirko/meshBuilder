@@ -56,7 +56,6 @@ def refresh(d):
     cards['reports'].setText('Общие балансы: '+on(d.chk_reports.isChecked())+f'\nВыбрано подканалов: {report_count}\n'+('; '.join(chosen) or 'Дополнительные отчёты по подканалам не выбраны')+'\nИспользуются мгновенные поля решения.')
     if tdc:cards['reports'].setText(cards['reports'].text()+'\nTDC: обязательные балансы и температуры создаются.')
     mean_count=sum(cb.isChecked() for key,cb in d.mean_checkboxes.items() if key not in ('velocity','wall_shear'))
-    if tdc:mean_count=10
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'
     block=(f'{d.block_passes.value()} пролётов '+d.block_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.block_duration.text()+' с'
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'

@@ -600,6 +600,10 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.export_mode.setCurrentIndex(self.export_mode.findData(values["export_mode"]))
         from starccm_unified_ui import apply_workflow
         apply_workflow(self,values["workflow"])
+        # Applying a profile preserves its explicit field selection, including none;
+        # enabling TDC interactively may otherwise select the recommended defaults.
+        for name,checkbox in self.mean_checkboxes.items():
+            checkbox.setChecked(name in values['time_mean_fields'] or any(name==base+'_'+axis and base in values['time_mean_fields'] for base in ('velocity','wall_shear') for axis in ('i','j','k')))
         self.restrict_prepared_controls()
         self.update_dz_hint()
         self.update_dependencies()

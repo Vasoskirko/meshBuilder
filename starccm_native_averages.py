@@ -34,7 +34,6 @@ def windows(plan,count,dt,blocks=True):
 
 def selected_fields(options):
     chosen=set(options.get('time_mean_fields',[]))
-    if options.get('export_mode')=='tdc':chosen.update(k for k in FIELDS if k not in ('density','viscosity'))
     if not options.get('enable_thermal',True) and not options.get('use_iapws'):chosen.difference_update(('temperature','enthalpy','wall_heat_flux'))
     if not options.get('use_iapws'):chosen.difference_update(('density','viscosity'))
     if 'velocity' in chosen:chosen.update('velocity_'+x for x in 'ijk')
@@ -81,7 +80,7 @@ SUPPORT=r'''
 
 def emit(options,plan):
     fields=selected_fields(options)
-    if not fields:return []
+    if not fields and options.get('export_mode')!='tdc':return []
     workflow=options['workflow'];dt=options['time_step'];count=workflow['blocks_per_run']
     block_enabled=options.get('export_mode')!='tdc' or workflow.get('tdc_settings',{}).get('blocks',True)
     periods=windows(plan,count,dt,block_enabled)

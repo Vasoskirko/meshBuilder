@@ -1,6 +1,7 @@
 """Compact transient averaging controls, with physical-time based default start."""
 import math
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QCheckBox,QLabel,QGridLayout,QSpinBox,QComboBox,QHBoxLayout
+from PySide6.QtCore import QSignalBlocker
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QCheckBox,QLabel,QGridLayout,QSpinBox,QComboBox,QHBoxLayout,QPushButton
 from starccm_compact_ui import box,label_help
 from starccm_time_schedule import schedule
 from number_field import NumberField
@@ -36,7 +37,7 @@ def install(d):
     d.time_minimum_hint=QLabel();sl.addWidget(d.time_minimum_hint)
     d.flight_time_hint=QLabel();sl.addWidget(d.flight_time_hint)
     d.mean_group.setTitle('Функции для усреднения по времени');layout.addWidget(d.mean_group)
-    d.native_mean_required=QLabel('TDC: T, p, h₀, компоненты скорости и напряжений, тепловой поток создаются обязательно для общего окна и блоков.');d.native_mean_required.setWordWrap(True);sl.addWidget(d.native_mean_required)
+    d.native_mean_required=QLabel('TDC: рекомендуемый набор полей выбран по умолчанию. Выбор можно изменить; скалярные средние баланса создаются независимо.');d.native_mean_required.setWordWrap(True);sl.addWidget(d.native_mean_required)
     # Reparent fields to remove the old start-step row and all legacy explanations.
     old=d.mean_group.layout()
     stash(old)
@@ -55,6 +56,13 @@ def install(d):
     initial_mode='passes' if d._surface_catalog.get('endcaps') else 'seconds'
     d._workflow['time_input_mode']=initial_mode;d.time_input_mode.setCurrentIndex(d.time_input_mode.findData(initial_mode))
     layout.addStretch()
+    recommended=QPushButton('Рекомендуемый набор полей');old.addWidget(recommended)
+    def recommend():
+        from starccm_native_averages import FIELDS
+        for key,cb in d.mean_checkboxes.items():
+            if key in FIELDS and cb.isEnabled():cb.setChecked(True)
+    recommended.clicked.connect(recommend)
+    forced=[False];drafts={};tdc_drafts={}
     def refresh():
         unsteady=d.simulation_mode.currentData()=='unsteady';iapws=d.rb_eos_iapws.isChecked();thermal=d.chk_thermal.isChecked()
         d.tabs.setTabEnabled(d.tabs.indexOf(d.averaging_tab),unsteady)
@@ -64,6 +72,17 @@ def install(d):
             if key in ('density','viscosity'):cb.setEnabled(iapws);cb.setVisible(iapws)
             if key in ('enthalpy','temperature','wall_heat_flux'):cb.setEnabled(thermal)
         tdc=d.tdc_enabled.isChecked()
+        if tdc and not forced[0]:
+            drafts.update({key:cb.isChecked() for key,cb in d.mean_checkboxes.items()})
+            if not tdc_drafts:recommend()
+            else:
+                for key,value in tdc_drafts.items():
+                    blocker=QSignalBlocker(d.mean_checkboxes[key]);d.mean_checkboxes[key].setChecked(value);del blocker
+        if not tdc and forced[0]:
+            tdc_drafts.update({key:cb.isChecked() for key,cb in d.mean_checkboxes.items()})
+            for key,value in drafts.items():
+                blocker=QSignalBlocker(d.mean_checkboxes[key]);d.mean_checkboxes[key].setChecked(value);del blocker
+        forced[0]=tdc
         d.native_mean_required.setVisible(tdc)
         d.mean_start_auto.setEnabled(False)
         d.mean_start_auto.setText('Автоматически: по времени t_statistic после разгона')

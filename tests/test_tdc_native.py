@@ -29,6 +29,17 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
         self.assertIn('"t_block5",0,"s",Dimensions.Builder().time(1).build(),"${t_end}"',code)
         self.assertNotIn('"t_block6"',code)
+    def test_explicit_no_field_profile_keeps_required_scalar_windows(self):
+        code,d=self.code();self.assertTrue(d.mean_checkboxes['temperature'].isChecked())
+        self.assertTrue(d.mean_checkboxes['temperature'].isEnabled())
+        values=d.read_options();values['time_mean_fields']=[]
+        other=self.dialog();other.apply_options(values)
+        self.assertEqual(other.read_options()['time_mean_fields'],[])
+        code=render_native_controller(self.plan(other),other.read_options())
+        self.assertNotIn('scheduledMean(sim,"Mean_AllTime_Temperature"',code)
+        self.assertIn('LogicUpdateEvent window_AllTime=',code)
+        self.assertIn('scalarMean("AllTime_"+',code)
+        self.assertIn('AllTime_TDC_Candidate',code)
     def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)
         expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
@@ -56,14 +67,17 @@ class NativeTdcTests(unittest.TestCase):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()
         if command is None:self.skipTest('JDK unavailable; compile contracts are not Siemens SDK')
-        for separate in (False,True):
-            with self.subTest(separate=separate),tempfile.TemporaryDirectory() as tmp:
+        for scenario in ("fuse","separate","scalars_only"):
+            separate=scenario=="separate"
+            with self.subTest(scenario=scenario),tempfile.TemporaryDirectory() as tmp:
                 code,d=self.code()
                 if separate:
                     v=d.read_options();v.update(inter_fuse=False,region_mode='by_subchannel',inlet_outlet_mode='by_subchannel')
                     v['workflow']['boundary_pairs']=[dict(first=f'Inlet_s{i}',second=f'Outlet_s{i}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for i in (1,2)]
                     from starccm_tdc_plan import build_plan
                     plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_native_controller(plan,v)
+                if scenario=="scalars_only":
+                    v=d.read_options();v['time_mean_fields']=[];code=render_native_controller(self.plan(d),v)
                 root=Path(tmp);jt.write_stubs(root);(root/'macro').mkdir();(root/'macro/TDC_Hybrid.java').write_text(code)
                 r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=60)
                 self.assertEqual(r.returncode,0,r.stdout+r.stderr)
