@@ -2,14 +2,34 @@
 import json,re
 
 SUPPORT=r'''
+    private final Map<CartesianCoordinateSystem,String> normalFramePaths=new HashMap<>();
+    private CartesianCoordinateSystem coordinateRoot(LabCoordinateSystem lab) {
+        Object previous=find(lab.getLocalCoordinateSystemManager(),"TDC");
+        if(previous!=null && (!(previous instanceof CartesianCoordinateSystem)||!tagged((NamedObject)previous,OWNER)))
+            throw new IllegalStateException("Coordinate root TDC belongs to another object");
+        CartesianCoordinateSystem root=(CartesianCoordinateSystem)previous;
+        if(root==null){root=lab.getLocalCoordinateSystemManager().createLocalCoordinateSystem(CartesianCoordinateSystem.class,"Cartesian");root.setPresentationName("TDC");own(root);}
+        Units metres=sim.getUnitsManager().getObject("m");
+        root.getOrigin().setCoordinate(metres,metres,metres,new star.base.neo.DoubleVector(new double[]{0,0,0}));
+        root.getXVector().setComponents(1,0,0);root.getXyPlane().setComponents(0,1,0);
+        return root;
+    }
     private CartesianCoordinateSystem normalFrame(String name,double x,double y,double z,double nx,double ny,boolean shared) {
         if(!Double.isFinite(nx)||!Double.isFinite(ny)||Math.abs(Math.hypot(nx,ny)-1)>1e-8)throw new IllegalStateException("Invalid unit normal for "+name);
         LabCoordinateSystem lab=sim.getCoordinateSystemManager().getLabCoordinateSystem();
-        Object found=find(lab.getLocalCoordinateSystemManager(),name);
+        LocalCoordinateSystemManager manager=lab.getLocalCoordinateSystemManager();
+        String path=lab.getPresentationName()+"."+name;
+        // Existing flat frames keep their identities and references. A coordinate
+        // manager has no GroupsManager: new side frames use a Cartesian parent.
+        Object found=find(manager,name);
+        if(!shared && found==null) {
+            CartesianCoordinateSystem root=coordinateRoot(lab);manager=root.getLocalCoordinateSystemManager();
+            path=lab.getPresentationName()+"."+root.getPresentationName()+"."+name;found=find(manager,name);
+        }
         if(found!=null && (!(found instanceof CartesianCoordinateSystem)||!managed((NamedObject)found)))throw new IllegalStateException("Coordinate system collision: "+name);
         CartesianCoordinateSystem frame=(CartesianCoordinateSystem)found;
         boolean created=frame==null;
-        if(created){frame=lab.getLocalCoordinateSystemManager().createLocalCoordinateSystem(CartesianCoordinateSystem.class,"Cartesian");frame.setPresentationName(name);own(frame);}
+        if(created){frame=manager.createLocalCoordinateSystem(CartesianCoordinateSystem.class,"Cartesian");frame.setPresentationName(name);own(frame);}
         if(created||tagged(frame,OWNER)) {
             Units m=sim.getUnitsManager().getObject("m");
             frame.getOrigin().setCoordinate(m,m,m,new star.base.neo.DoubleVector(new double[]{x,y,z}));
@@ -17,11 +37,12 @@ SUPPORT=r'''
             if(shared){frame.getXVector().setComponents(ny,-nx,0.);frame.getXyPlane().setComponents(nx,ny,0.);}
             else {frame.getXVector().setComponents(nx,ny,0.);frame.getXyPlane().setComponents(-ny,nx,0.);}
         }
-        return frame;
+        normalFramePaths.put(frame,path);return frame;
     }
     private String localComponent(String function,CartesianCoordinateSystem frame,int component) {
-        String lab=sim.getCoordinateSystemManager().getLabCoordinateSystem().getPresentationName();
-        return "$${"+function+"}(@CoordinateSystem(\""+lab+"."+frame.getPresentationName()+"\"))["+component+"]";
+        String path=normalFramePaths.get(frame);
+        if(path==null)throw new IllegalStateException("Normal coordinate frame is not bound");
+        return "$${"+function+"}(@CoordinateSystem(\""+path+"\"))["+component+"]";
     }
 '''
 

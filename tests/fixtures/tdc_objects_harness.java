@@ -13,16 +13,34 @@ public class CheckTdcObjects {
  public static class SurfaceIntegralReport extends Report {}
  // Folder deliberately is NOT a NamedObject; getObjects() on Groups does not
  // enumerate its folders. This reproduces the real lookup failure.
- public static class Folder {List<NamedObject> members=new ArrayList<>();Groups groups=new Groups(this);public Groups getGroupsManager(){return groups;}public Collection<?> getObjects(){return members;}}
- public static class Groups {Folder parent;Map<String,Folder> folders=new HashMap<>();Groups(Folder p){parent=p;}public Object getObject(String n){if(!folders.containsKey(n))throw new IllegalStateException("missing");return folders.get(n);}public Object createGroup(String n){Folder f=new Folder();folders.put(n,f);return f;}public Collection<?> getObjects(){return Collections.emptyList();}public void groupObjects(String n,Vector<NamedObject> members,boolean move){Folder f=folders.get(n);f.members.clear();for(NamedObject o:members)if(parent==null||parent.members.contains(o))f.members.add(o);}}
+ public static class Folder {String name;Groups owner;List<NamedObject> members=new ArrayList<>();Groups groups=new Groups(this);public Groups getGroupsManager(){return groups;}public Collection<?> getObjects(){return members;}}
+ public static class Groups {
+  Folder parent;Map<String,Folder> folders=new LinkedHashMap<>();int threeArgumentCalls;
+  Groups(Folder p){parent=p;}
+  Groups root(){return parent==null?this:parent.owner.root();}
+  public Object getObject(String n){if(!folders.containsKey(n))throw new IllegalStateException("missing");return folders.get(n);}
+  public Object createGroup(String n){String unique=n;int i=2;while(folders.containsKey(unique))unique=n+" "+i++;Folder f=new Folder();f.name=unique;f.owner=this;folders.put(unique,f);return f;}
+  public Collection<?> getObjects(){return Collections.emptyList();}
+  void detach(Groups g,NamedObject object){for(Folder f:g.folders.values()){f.members.remove(object);detach(f.groups,object);}}
+  // Recorder 21.02.007: destinationFolder.getGroupsManager().groupObjects(name, list).
+  public void groupObjects(String n,ArrayList<NamedObject> members){
+   if(parent==null||!parent.name.equals(n))throw new IllegalStateException("wrong destination context");
+   for(NamedObject object:members){detach(root(),object);parent.members.add(object);}
+  }
+  // Observed failure: the 3-argument overload always creates a NEW sibling.
+  public void groupObjects(String n,Vector<NamedObject> members,boolean move){
+   root().threeArgumentCalls++;Folder f=(Folder)createGroup(n);
+   for(NamedObject object:members)if(parent==null||parent.members.contains(object)){detach(root(),object);f.members.add(object);}
+  }
+ }
  public static class Manager {List<NamedObject> members=new ArrayList<>();Groups groups=new Groups(null);public Collection<?> getObjects(){return members;}public Groups getGroupsManager(){return groups;}public UserFieldFunction createFieldFunction(){UserFieldFunction f=new UserFieldFunction();members.add(f);return f;}}
  public static class Simulation {Manager fields=new Manager(),reports=new Manager();List<String> warnings=new ArrayList<>();public Manager getFieldFunctionManager(){return fields;}public Manager getReportManager(){return reports;}CoordinateSystemManager coordinates=new CoordinateSystemManager();public CoordinateSystemManager getCoordinateSystemManager(){return coordinates;}public UnitsManager getUnitsManager(){return new UnitsManager();}public void println(String s){warnings.add(s);}}
  public static class Units {}
  public static class UnitsManager {public Units getObject(String n){return new Units();}}
  public static class CoordinateAxis {double[] value;public void setComponents(double x,double y,double z){value=new double[]{x,y,z};}}
  public static class CoordinateOrigin {public void setCoordinate(Units a,Units b,Units c,Object p){}}
- public static class CartesianCoordinateSystem extends NamedObject {CoordinateOrigin origin=new CoordinateOrigin();CoordinateAxis x=new CoordinateAxis(),y=new CoordinateAxis();public CoordinateOrigin getOrigin(){return origin;}public CoordinateAxis getXVector(){return x;}public CoordinateAxis getXyPlane(){return y;}}
- public static class LocalCoordinateSystemManager extends Manager {public <T>T createLocalCoordinateSystem(Class<T> type,String n){CartesianCoordinateSystem f=new CartesianCoordinateSystem();members.add(f);return type.cast(f);}}
+ public static class CartesianCoordinateSystem extends NamedObject {LocalCoordinateSystemManager locals=new LocalCoordinateSystemManager();public LocalCoordinateSystemManager getLocalCoordinateSystemManager(){return locals;}CoordinateOrigin origin=new CoordinateOrigin();CoordinateAxis x=new CoordinateAxis(),y=new CoordinateAxis();public CoordinateOrigin getOrigin(){return origin;}public CoordinateAxis getXVector(){return x;}public CoordinateAxis getXyPlane(){return y;}}
+ public static class LocalCoordinateSystemManager {List<NamedObject> members=new ArrayList<>();public Collection<?> getObjects(){return members;}public <T>T createLocalCoordinateSystem(Class<T> type,String n){CartesianCoordinateSystem f=new CartesianCoordinateSystem();members.add(f);return type.cast(f);}}
  public static class LabCoordinateSystem extends NamedObject {LocalCoordinateSystemManager locals=new LocalCoordinateSystemManager();LabCoordinateSystem(){name="Laboratory";}public LocalCoordinateSystemManager getLocalCoordinateSystemManager(){return locals;}}
  public static class CoordinateSystemManager {LabCoordinateSystem lab=new LabCoordinateSystem();public LabCoordinateSystem getLabCoordinateSystem(){return lab;}}
  Simulation sim=new Simulation();
@@ -58,18 +76,41 @@ public class CheckTdcObjects {
   UserFieldFunction user=c.sim.fields.createFieldFunction();user.name="TDC_User";user.definition="x";
   try{c.sharedFF("User","different",dim(),FieldFunctionTypeOption.Type.SCALAR);throw new AssertionError("user field overwritten");}catch(IllegalStateException good){}
   Manager m=c.sim.reports;
+  // Reproduce a previous broken run with empty TDC, populated TDC 2 and
+  // duplicate empty Geometry subfolders. Existing user folders are preserved.
+  Folder old=(Folder)m.groups.createGroup("TDC");
+  m.groups.groupObjects("TDC",new Vector<>(List.of(m.members.get(1),m.members.get(2))),true);
+  old.groups.createGroup("Geometry");old.groups.groupObjects("Geometry",new Vector<>(List.of(m.members.get(1))),true);
+  check(m.groups.folders.size()==2&&old.groups.folders.size()==2,"duplicate behavior not reproduced");
+  m.groups.threeArgumentCalls=0;
   for(int i=0;i<2;i++){
    c.groupManager(m,false);check(c.sim.warnings.isEmpty(),"group warnings: "+c.sim.warnings);
-   Folder root=(Folder)m.groups.getObject("TDC");check(root.members.size()==2&&!root.members.contains(v),"shared object moved / root empty");
+   Folder root=(Folder)m.groups.getObject("TDC");check(!root.members.contains(v),"shared object moved");check(m.groups.threeArgumentCalls==0,"creation overload used");check(m.groups.folders.size()==2&&root.groups.folders.size()==2,"more duplicate folders created");
    Folder geo=(Folder)root.groups.getObject("Geometry");check(geo.members.size()==2,"leaf empty");
   }
+  Report added=c.report("ExtraArea",SurfaceIntegralReport.class);c.groupManager(m,false);
+  Folder live=(Folder)m.groups.getObject("TDC");Folder leaf=(Folder)live.groups.getObject("Geometry");
+  check(leaf.members.size()==3&&leaf.members.contains(added),"new report not moved into existing leaf");
+  check(((Folder)m.groups.getObject("TDC 2")).members.isEmpty(),"old populated root not drained");
+  check(live.groups.folders.size()==2,"new report created a duplicate leaf");
+  Manager fresh=new Manager();Report first=new SurfaceIntegralReport();first.name="TDC_Area_First";c.own(first);fresh.members.add(first);
+  for(int repeat=0;repeat<2;repeat++){c.groupManager(fresh,false);Folder f=(Folder)fresh.groups.getObject("TDC");check(fresh.groups.folders.size()==1&&f.groups.folders.size()==1,"fresh/repeat duplicate folders");check(((Folder)f.groups.getObject("Geometry")).members.equals(List.of(first)),"fresh grouping empty");}
+  check(fresh.groups.threeArgumentCalls==0,"fresh grouping used creating overload");
   String beforeSelectionChange=c.geometrySignature();v.parts.query="dynamic";check(!beforeSelectionChange.equals(c.geometrySignature()),"shared selection changes invisible to series fingerprint");Report distinct=c.staticIntegral("AnotherVolume",List.of(domain),one,true);check(distinct!=v,"dynamic query reused");
   c.clearGeometryAliases();check(c.geometryAliases.isEmpty(),"aliases not cleared");check(!c.tagged(v,OWNER+".GeometryAlias.A_Volume"),"stale alias tag retained");
   CartesianCoordinateSystem frame=c.normalFrame("TDC_Normal_A",0,0,0,.6,.8,false);
   check(Arrays.equals(frame.x.value,new double[]{.6,.8,0}),"outward X normal wrong");
   check(Arrays.equals(frame.y.value,new double[]{-.8,.6,0}),"frame not right-handed");
+  check(c.sim.coordinates.lab.locals.members.size()==1,"coordinate parent duplicated");
   check(c.normalFrame("TDC_Normal_A",0,0,0,.6,.8,false)==frame,"frame duplicated");
-  check(c.localComponent("Velocity",frame,0).equals("$${Velocity}(@CoordinateSystem(\"Laboratory.TDC_Normal_A\"))[0]"),"local syntax wrong");
+  check(c.localComponent("Velocity",frame,0).equals("$${Velocity}(@CoordinateSystem(\"Laboratory.TDC.TDC_Normal_A\"))[0]"),"local syntax wrong");
+  CartesianCoordinateSystem second=c.normalFrame("TDC_Normal_B",0,0,0,.8,-.6,false);
+  CartesianCoordinateSystem coordinateParent=(CartesianCoordinateSystem)c.sim.coordinates.lab.locals.members.get(0);
+  check(coordinateParent.locals.members.size()==2&&c.sim.coordinates.lab.locals.members.size()==1,"second frame duplicated parent");
+  check(second.x.value[0]==.8&&second.x.value[1]==-.6,"periodic frame normal incorrectly mirrored");
+  CartesianCoordinateSystem legacy=new CartesianCoordinateSystem();legacy.name="TDC_Normal_Legacy";c.own(legacy);c.sim.coordinates.lab.locals.members.add(legacy);
+  check(c.normalFrame(legacy.name,0,0,0,1,0,false)==legacy,"legacy coordinate identity changed");
+  check(c.localComponent("Velocity",legacy,0).equals("$${Velocity}(@CoordinateSystem(\"Laboratory.TDC_Normal_Legacy\"))[0]"),"legacy coordinate path changed");
   CartesianCoordinateSystem gap=c.normalFrame("Normal_Gap_Sub1_to_Sub2",0,0,0,0,1,true);
   check(gap.x.value[0]==1&&gap.x.value[1]==0&&gap.y.value[0]==0&&gap.y.value[1]==1,"shared Y convention wrong");
   gap.tags.remove(OWNER);c.mark(gap,"meshBuilder.Managed");

@@ -38,6 +38,8 @@ class TdcObjectsTests(unittest.TestCase):
     def test_frames_use_shared_gap_y_and_each_periodic_outward_x(self):
         d=enable_tdc(self.dialog());lateral(d);code,plan=self.code(d)
         self.assertIn('localComponent("Velocity"',code)
+        self.assertNotIn('getLocalCoordinateSystemManager()',self.method(code,'groupManaged'))
+        self.assertIn('root.getLocalCoordinateSystemManager()',self.method(code,'normalFrame'))
         self.assertIn('parameterOr("Schema",0)!=5',code)
         self.assertIn('setValue("Schema",5)',code)
         self.assertNotRegex(code,r'[0-9] \* \$\$\{Velocity\}\[0\]')

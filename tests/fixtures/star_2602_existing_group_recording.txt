@@ -1,0 +1,8 @@
+Source: user recording, Simcenter STAR-CCM+ 2602, build 21.02.007.
+Relevant lines retained verbatim; the full recording also creates unrelated groups.
+
+simulation_0.getReportManager().getGroupsManager().createGroup("New Group");
+((ClientServerObjectGroup) simulation_0.getReportManager().getGroupsManager().getObject("New Group")).setPresentationName("TDC");
+((ClientServerObjectGroup) simulation_0.getReportManager().getGroupsManager().getObject("TDC")).getGroupsManager().createGroup("New Group");
+((ClientServerObjectGroup) ((ClientServerObjectGroup) simulation_0.getReportManager().getGroupsManager().getObject("TDC")).getGroupsManager().getObject("New Group")).setPresentationName("Balances");
+((ClientServerObjectGroup) ((ClientServerObjectGroup) simulation_0.getReportManager().getGroupsManager().getObject("TDC")).getGroupsManager().getObject("Balances")).getGroupsManager().groupObjects("Balances", new ArrayList<>(Arrays.<ClientServerObject>asList(maxReport_0)));

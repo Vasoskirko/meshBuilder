@@ -93,10 +93,10 @@ SUPPORT = r'''
         }
         if(all.isEmpty())return;
         try {
-            Object roots=call(manager,"getGroupsManager");nativeFolder(roots,"TDC");moveGroup(roots,"TDC",all);
-            Object parent=nativeFolder(roots,"TDC");Object folders=call(parent,"getGroupsManager");
+            Object roots=call(manager,"getGroupsManager");Object parent=nativeFolder(roots,"TDC");moveGroup(parent,"TDC",all);
+            Object folders=call(parent,"getGroupsManager");
             for(Map.Entry<String,List<NamedObject>> e:categories.entrySet()) {
-                nativeFolder(folders,e.getKey());moveGroup(folders,e.getKey(),e.getValue());
+                Object leaf=nativeFolder(folders,e.getKey());moveGroup(leaf,e.getKey(),e.getValue());
                 Object actual=call(nativeFolder(folders,e.getKey()),"getObjects");
                 if(actual instanceof Collection && !((Collection<?>)actual).containsAll(e.getValue()))throw new IllegalStateException("Missing members in TDC/"+e.getKey());
             }
@@ -106,18 +106,35 @@ SUPPORT = r'''
 
 
 def install(source,replace_method):
+    # The reference template now has this helper too; unified support supplies it once.
+    if '    private Object nativeFolder(' in source:source=replace_method(source,'nativeFolder','')
     source=replace_method(source,'rr','    private String rr(String name){return "${"+reportName(name)+"Report}";}')
     source=replace_method(source,'reportValue','    private double reportValue(String name){return ((Report)required(sim.getReportManager(),reportName(name),Report.class)).getReportMonitorValue();}')
     source=replace_method(source,'ff','''    private UserFieldFunction ff(String name,String definition,Dimensions units){return sharedFF(name,definition,units,FieldFunctionTypeOption.Type.SCALAR);}''')
     source=source.replace('        sampled.clear();\n        UserFieldFunction one=', '        sampled.clear();clearGeometryAliases();\n        UserFieldFunction one=')
     source=source.replace('        VolumeIntegralReport r=report(name,VolumeIntegralReport.class);','        if(!monitor){staticIntegral(name,parts,f,true);return;}\n        VolumeIntegralReport r=report(name,VolumeIntegralReport.class);')
     source=source.replace('        SurfaceIntegralReport r=report(name,SurfaceIntegralReport.class);','        if(!monitor){staticIntegral(name,parts,f,false);return;}\n        SurfaceIntegralReport r=report(name,SurfaceIntegralReport.class);')
+    source=replace_method(source,'moveGroup',r'''    private void moveGroup(Object folder,String name,List<NamedObject> members) throws Exception {
+        // STAR 2602 recorder: existingFolder.getGroupsManager().groupObjects(name,list).
+        // The THREE-argument overload creates a new sibling and must never be used here.
+        Object manager=call(folder,"getGroupsManager");
+        for(Method method:manager.getClass().getMethods()) {
+            if(!method.getName().equals("groupObjects")||method.getParameterCount()!=2||method.getParameterTypes()[0]!=String.class)continue;
+            Class<?> expected=method.getParameterTypes()[1];Object selected;
+            if(expected.isAssignableFrom(ArrayList.class))selected=new ArrayList<>(members);
+            else if(expected.isAssignableFrom(Vector.class))selected=new Vector<>(members);
+            else if(expected.getName().equals("star.base.neo.NeoObjectVector"))selected=expected.getConstructor(Object[].class).newInstance((Object)members.toArray());
+            else continue;
+            try{method.invoke(manager,name,selected);return;}catch(IllegalArgumentException incompatible){/* Try another recorded two-argument collection type. */}
+        }
+        throw new IllegalStateException("Existing-folder groupObjects(String,List) API unavailable");
+    }''')
     source=replace_method(source,'groupManaged','''    private void groupManaged() {
         Object parameters=sim.get(GlobalParameterManager.class);
         for(Object o:objects(sim.getPartManager()))if(o instanceof NamedObject && tagged((NamedObject)o,"meshBuilder.Managed")
                 && ((NamedObject)o).getPresentationName().matches("TDC_Sub[0-9]+_(Inlet|Outlet|Heat_.*)"))mark((NamedObject)o,"meshBuilder.TDC.Dependency");
         for(Object manager:new Object[]{sim.getReportManager(),sim.getMonitorManager(),sim.getFieldFunctionManager(),parameters,
-                sim.getPartManager(),sim.getPlotManager(),sim.getUpdateEventManager(),sim.getCoordinateSystemManager().getLabCoordinateSystem().getLocalCoordinateSystemManager()})
+                sim.getPartManager(),sim.getPlotManager(),sim.getUpdateEventManager()})
             groupManager(manager,manager==parameters);
     }''')
     source=source.replace('text.append(manifestReportNames());return text.toString();','text.append(geometrySignature()).append(manifestReportNames());return text.toString();')

@@ -15,7 +15,7 @@ def write_stubs(root):
     'CoordinateSystemManager':'public LabCoordinateSystem getLabCoordinateSystem(){return null;}',
     'LabCoordinateSystem':'public LocalCoordinateSystemManager getLocalCoordinateSystemManager(){return null;}',
     'LocalCoordinateSystemManager':'public <T>T createLocalCoordinateSystem(Class<T> c,String n){return null;}',
-    'CartesianCoordinateSystem':'public CoordinateOrigin getOrigin(){return null;} public CoordinateAxis getXVector(){return null;} public CoordinateAxis getXyPlane(){return null;}',
+    'CartesianCoordinateSystem':'public LocalCoordinateSystemManager getLocalCoordinateSystemManager(){return null;} public CoordinateOrigin getOrigin(){return null;} public CoordinateAxis getXVector(){return null;} public CoordinateAxis getXyPlane(){return null;}',
     'CoordinateOrigin':'public void setCoordinate(Units a,Units b,Units c,star.base.neo.DoubleVector p){}',
     'CoordinateAxis':'public void setComponents(double x,double y,double z){}',
     'RegionManager':'', 'PartManager':'',

@@ -74,13 +74,16 @@ public static class TagManager {
 }
 public static class Report extends NamedObject {}
 public static class NativeGroup extends NamedObject {
-    NativeGroups groups=new NativeGroups();public NativeGroups getGroupsManager() { return groups; }
+    NativeGroups owner;List<Object> members=new ArrayList<>();NativeGroups groups=new NativeGroups(this);public NativeGroups getGroupsManager() { return groups; }
+    public Collection<?> getObjects(){return members;}
 }
 public static class NativeGroups {
+    NativeGroup parent;NativeGroups(){this(null);}NativeGroups(NativeGroup p){parent=p;}
     Map<String,List<?>> grouped=new HashMap<>(); Map<String,NativeGroup> folders=new HashMap<>();
     public NativeGroup getObject(String name) { return folders.get(name); }
-    public NativeGroup createGroup(String name) { NativeGroup g=new NativeGroup();g.name=name;folders.put(name,g);return g; }
-    public void groupObjects(String name,Collection<?> values,boolean flag) { grouped.put(name,new ArrayList<>(values));if(!folders.containsKey(name))createGroup(name); }
+    public NativeGroup createGroup(String name) {String n=name;int i=2;while(folders.containsKey(n))n=name+" "+i++;NativeGroup g=new NativeGroup();g.name=n;g.owner=this;folders.put(n,g);return g; }
+    public void groupObjects(String name,Collection<?> values){if(parent==null||!parent.name.equals(name))throw new IllegalStateException("wrong folder context");for(Object o:values)if(!parent.members.contains(o))parent.members.add(o);parent.owner.grouped.put(name,parent.members);}
+    public void groupObjects(String name,Collection<?> values,boolean flag) {createGroup(name);throw new IllegalStateException("creation overload used");}
 }
 public static class NeoObjectVector { public NeoObjectVector(Object[] o) {} }
 public static class ReportManager {

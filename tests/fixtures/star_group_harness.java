@@ -9,20 +9,25 @@ class CheckGroups {
     }
     public static class NeoObjectVector { NeoObjectVector(Object[] objects){} }
     public static class Group {
-        List<NamedObject> members=new ArrayList<>();Groups groups=new Groups(this);
+        String name;Groups owner;List<NamedObject> members=new ArrayList<>();Groups groups=new Groups(this);
         public Groups getGroupsManager(){return groups;}
         public Collection<NamedObject> getObjects(){return members;}
     }
     public static class Groups {
         Group parent;Map<String,Group> groups=new HashMap<>();
         Groups(Group p){parent=p;}
+        Groups root(){return parent==null?this:parent.owner.root();}
         public Group getObject(String name){return groups.get(name);}
-        public void createGroup(String name){groups.put(name,new Group());}
-        // A Vector overload and parent-scoped regrouping model the two bugs.
-        public void groupObjects(String name,Vector<NamedObject> objects,boolean move){
-            Group group=groups.computeIfAbsent(name,k->new Group());group.members.clear();
-            for(NamedObject object:objects)
-                if(parent==null||parent.members.contains(object))group.members.add(object);
+        public void createGroup(String name){String n=name;int i=2;while(groups.containsKey(n))n=name+" "+i++;Group g=new Group();g.name=n;g.owner=this;groups.put(n,g);}
+        void detach(Groups root,NamedObject o){for(Group g:root.groups.values()){g.members.remove(o);detach(g.groups,o);}}
+        // Two-argument Vector overload exercises collection conversion; it moves
+        // objects into the owning existing folder, as recorded in STAR 2602.
+        public void groupObjects(String name,Vector<NamedObject> objects){
+            if(parent==null||!parent.name.equals(name))throw new IllegalStateException("wrong existing-folder context");
+            for(NamedObject o:objects){detach(root(),o);parent.members.add(o);}
+        }
+        public void groupObjects(String name,Vector<NamedObject> objects,boolean create){
+            createGroup(name);throw new IllegalStateException("creation overload must not be used");
         }
     }
     public static class Manager {

@@ -39,15 +39,19 @@ GROUP_SUPPORT = r'''
         return "Flow";
     }
     private void nativeGroupObjects(Object manager, String name, List<NamedObject> members) throws Exception {
-        for (java.lang.reflect.Method method : manager.getClass().getMethods()) {
-            if (!method.getName().equals("groupObjects") || method.getParameterCount()!=3) continue;
-            Class<?> expected=method.getParameterTypes()[1];
-            Object collection=expected.isAssignableFrom(ArrayList.class) ? new ArrayList<>(members)
-                : expected.isAssignableFrom(Vector.class) ? new Vector<>(members) : new NeoObjectVector(members.toArray());
-            try { method.invoke(manager,name,collection,true); return; }
-            catch (IllegalArgumentException mismatch) { /* Try compatible overload. */ }
+        Object folder=managedRootGroup(manager,name);
+        Object destination=folder.getClass().getMethod("getGroupsManager").invoke(folder);
+        for(java.lang.reflect.Method method:destination.getClass().getMethods()) {
+            if(!method.getName().equals("groupObjects")||method.getParameterCount()!=2||method.getParameterTypes()[0]!=String.class)continue;
+            Class<?> expected=method.getParameterTypes()[1];Object collection;
+            if(expected.isAssignableFrom(ArrayList.class))collection=new ArrayList<>(members);
+            else if(expected.isAssignableFrom(Vector.class))collection=new Vector<>(members);
+            else if(expected.getName().equals("star.base.neo.NeoObjectVector"))collection=new NeoObjectVector(members.toArray());
+            else continue;
+            try{method.invoke(destination,name,collection);return;}
+            catch(IllegalArgumentException mismatch){/* Try another two-argument overload. */}
         }
-        throw new IllegalStateException("groupObjects API unavailable");
+        throw new IllegalStateException("Existing-folder groupObjects(String,List) API unavailable");
     }
     private Object managedRootGroup(Object manager, String name) throws Exception {
         Object group=null;

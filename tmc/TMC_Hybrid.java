@@ -481,14 +481,27 @@ public class TMC_Hybrid extends StarMacro {
         if(name.contains("CFL"))return "Numerics";
         return "Flow";
     }
-    private void moveGroup(Object manager,String name,List<NamedObject> members) throws Exception {
-        for(Method m:manager.getClass().getMethods())if(m.getName().equals("groupObjects")&&m.getParameterCount()==3) {
-            Class<?> expected=m.getParameterTypes()[1];
-            Object list=expected.isAssignableFrom(ArrayList.class)?new ArrayList<>(members):expected.isAssignableFrom(Vector.class)?new Vector<>(members):
-                Class.forName("star.base.neo.NeoObjectVector").getConstructor(Object[].class).newInstance((Object)members.toArray());
-            try {m.invoke(manager,name,list,true);return;}catch(IllegalArgumentException ignored){}
+    private void moveGroup(Object folder,String name,List<NamedObject> members) throws Exception {
+        // STAR 2602 recorder: existingFolder.getGroupsManager().groupObjects(name,list).
+        // The THREE-argument overload creates a new sibling and must never be used here.
+        Object manager=call(folder,"getGroupsManager");
+        for(Method method:manager.getClass().getMethods()) {
+            if(!method.getName().equals("groupObjects")||method.getParameterCount()!=2||method.getParameterTypes()[0]!=String.class)continue;
+            Class<?> expected=method.getParameterTypes()[1];Object selected;
+            if(expected.isAssignableFrom(ArrayList.class))selected=new ArrayList<>(members);
+            else if(expected.isAssignableFrom(Vector.class))selected=new Vector<>(members);
+            else if(expected.getName().equals("star.base.neo.NeoObjectVector"))selected=expected.getConstructor(Object[].class).newInstance((Object)members.toArray());
+            else continue;
+            try{method.invoke(manager,name,selected);return;}catch(IllegalArgumentException incompatible){/* Try another recorded two-argument collection type. */}
         }
-        throw new IllegalStateException("Native grouping API unavailable");
+        throw new IllegalStateException("Existing-folder groupObjects(String,List) API unavailable");
+    }
+    private Object nativeFolder(Object groups,String name) {
+        Object result=null;
+        try{result=call(groups,"getObject",name);}catch(IllegalStateException missing){/* Native lookup throws for a missing folder. */}
+        if(result==null){Object created=call(groups,"createGroup",name);try{result=call(groups,"getObject",name);}catch(IllegalStateException missing){result=created;}}
+        if(result==null)throw new IllegalStateException("Native folder not found after createGroup: "+name);
+        return result;
     }
     private void groupManaged() {
         Object parameters=sim.get(GlobalParameterManager.class);
@@ -500,9 +513,9 @@ public class TMC_Hybrid extends StarMacro {
                     buckets.computeIfAbsent(bucket(item.getPresentationName(),manager==parameters),k->new ArrayList<>()).add(item);
                 }
                 if(all.isEmpty())continue;
-                Object groups=call(manager,"getGroupsManager");moveGroup(groups,"TMC",all);
-                Object folders=call(call(groups,"getObject","TMC"),"getGroupsManager");
-                for(Map.Entry<String,List<NamedObject>> entry:buckets.entrySet())moveGroup(folders,entry.getKey(),entry.getValue());
+                Object groups=call(manager,"getGroupsManager");Object root=nativeFolder(groups,"TMC");moveGroup(root,"TMC",all);
+                Object folders=call(root,"getGroupsManager");
+                for(Map.Entry<String,List<NamedObject>> entry:buckets.entrySet())moveGroup(nativeFolder(folders,entry.getKey()),entry.getKey(),entry.getValue());
             } catch(Exception ex) { sim.println("[TMC OPTIONAL] Grouping: "+ex.getMessage()); }
         }
     }
