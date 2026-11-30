@@ -5,7 +5,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
 from starccm_tdc_plan import build_plan
-from starccm_tdc_export import render_controller,replace_method
+from starccm_tdc_export import render_legacy_template,replace_method
 from starccm_tdc_components import KEYS
 
 
@@ -15,7 +15,7 @@ class ComponentTests(unittest.TestCase):
         fixture.CompactExportTests.setUpClass();cls.app=fixture.CompactExportTests.app;cls.mesh=fixture.CompactExportTests.mesh;cls.model=fixture.CompactExportTests.model
     dialog=fixture.CompactExportTests.dialog
     def code(self,d):
-        v=d.read_options();return render_controller(build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data),v)
+        v=d.read_options();return render_legacy_template(build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data),v)
     def test_components_use_target_gradient_and_constant_lambda_not_effective_conductivity(self):
         d=enable_tdc(self.dialog());code=self.code(d)
         self.assertIn('surface("Target_A_Molecular"',code);self.assertIn('surface("Target_B_Molecular"',code)

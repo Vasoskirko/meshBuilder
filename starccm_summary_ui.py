@@ -59,7 +59,7 @@ def refresh(d):
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'
     block=(f'{d.block_passes.value()} пролётов '+d.block_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.block_duration.text()+' с'
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'
-    timing+=('Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n' if not tdc or d.tdc_blocks.isChecked() else 'Одно общее окно AllTime\n')
+    timing+='Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n'
     timing+=f'Окончание: {d.end_time.text()} с · средних полей: {mean_count}'
     cards['time'].setText(timing if unsteady else 'Стационарный расчёт\nУсреднение по времени не создаётся.')
     cards['quality'].setText('Этап включён\nГистограммы: '+on(d.chk_histograms.isChecked())+'\nСкалярные сцены: '+on(d.chk_scene.isChecked())+'\nНаборы плохих ячеек: '+on(d.chk_bad_cells.isChecked()) if d.quality_enabled.isChecked() else 'Этап выключен\nОбъекты оценки качества не создаются.\nПроверки сетки при экспорте остаются обязательными.')

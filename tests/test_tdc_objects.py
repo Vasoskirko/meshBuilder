@@ -6,7 +6,7 @@ import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
 from test_tdc_paths import lateral
 from starccm_tdc_plan import build_plan
-from starccm_tdc_export import render_controller,replace_method,emit_dependencies
+from starccm_tdc_export import render_legacy_template,replace_method,emit_dependencies
 from starccm_tdc_objects import SUPPORT
 from starccm_tdc_frames import emit_frames,names,SUPPORT as FRAME_SUPPORT
 
@@ -17,7 +17,7 @@ class TdcObjectsTests(unittest.TestCase):
     dialog=fixture.CompactExportTests.dialog
     def code(self,d):
         options=d.read_options();plan=build_plan(d.mesh_result,d.bundle_model,options,d.read_fluid(),d.yplus_data)
-        return render_controller(plan,options),plan
+        return render_legacy_template(plan,options),plan
     def method(self,code,name):
         changed=replace_method(code,name,'MARKER');start=changed.index('MARKER');suffix=changed[start+6:]
         return code[start:len(code)-len(suffix)]
@@ -69,7 +69,7 @@ class TdcObjectsTests(unittest.TestCase):
 
     def test_reversed_ab_keeps_geometric_outward_signs_and_clear_area_names(self):
         d=enable_tdc(self.dialog());v=d.read_options();v['workflow']['tdc_settings'].update(a=2,b=1)
-        plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_controller(plan,v)
+        plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_legacy_template(plan,v)
         target=next(p for p in plan['paths'] if p['source']==2 and p['method']=='target')
         name,_=names(target);self.assertIn('String '+name+'="-${',code)
         self.assertIn('surface("HeatArea_A_',code);self.assertIn('surface("HeatArea_B_',code)

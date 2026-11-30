@@ -35,7 +35,8 @@ def install(dialog,layout,header):
     for name in ('1. Сетка','2. Физика','3. Геометрии и отчёты','4. Статистика','5. Качество','6. TDC','7. Итог'):
         page=QWidget();content=QVBoxLayout(page);scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(page)
         d.tabs.addTab(scroll,name);pages.append(content)
-    header.setText('<b>Подготовка расчёта · STAR-CCM+ 2602</b><br>Сетка → физика → отчёты → статистика → качество → TDC → итог.')
+    from starccm_export_contract import GENERATOR_ID
+    header.setText('<b>Подготовка расчёта · STAR-CCM+ 2602 · '+GENERATOR_ID+'</b><br>Сетка → физика → отчёты → статистика → качество → TDC → итог.')
     # Legacy mode is a backend compatibility switch, never a second visible form.
     d.export_mode=QComboBox(d);d.export_mode.addItem('Общий экспорт','general');d.export_mode.addItem('TDC','tdc');d.export_mode.hide()
     d._tmc_last_valid=deepcopy(TMC_DEFAULTS)
@@ -185,7 +186,7 @@ def install(dialog,layout,header):
     install_tdc(d)
     from starccm_summary_ui import install as install_summary
     install_summary(d)
-    header.setText('<b>Подготовка расчёта · STAR-CCM+ 2602</b><br>Сетка → физика → производные части → отчёты → среднее по времени → качество → TDC → итог.')
+    header.setText('<b>Подготовка расчёта · STAR-CCM+ 2602 · '+GENERATOR_ID+'</b><br>Сетка → физика → производные части → отчёты → среднее по времени → качество → TDC → итог.')
 
 
 def refresh(d):
@@ -209,6 +210,8 @@ def refresh(d):
         d.mean_group.setEnabled(unsteady)
         d.solver_hint.setText('Implicit Unsteady · Second Order · SIMPLEC; постоянный Δt через ${timeStep}. Maximum Steps выключен; остановка по физическому времени.' if unsteady else 'Стационарный RST. Временные этапы и средние поля недоступны.')
         tdc=d.tdc_enabled.isChecked();d.export_mode.setCurrentIndex(1 if tdc else 0)
+        if getattr(d,'_export_job',None) is None:
+            d.generate_button.setText('Сохранить комплект…' if d.tabs.currentWidget()==d.summary_tab else 'Перейти к итогу экспорта…')
         compat='Общие настройки; проверка пары и баланса при экспорте.'
         if hasattr(d,'_tdc_refresh'):d._tdc_refresh()
         # Current generic export deliberately keeps wall conditions manual.
@@ -221,7 +224,7 @@ def refresh(d):
         d.summary_text.setPlainText('\n'.join((d.boundary_hint.text(),d.file_size_label.text(),d.solver_hint.text(),
             'Качество: '+('включено' if d.quality_enabled.isChecked() else 'выключено; объекты качества не создаются'),
             'TDC: '+('включён; '+compat if tdc else 'выключен'),
-            'Обычный экспорт: setup_starccm_subchannels.java + XYZ. TDC: дополнительно TDC_Hybrid.java, JSON и инструкция; результаты в CSV, без BMBC.',
+            'Обычный экспорт: setup_starccm_subchannels.java + XYZ. TDC: дополнительно TDC_Hybrid.java, JSON и инструкция; нативные средние по времени и блокам, без Action.',
             'Проверьте свойства, условия и сообщения [!] перед инициализацией. Неподдержанные настройки показаны неактивными.')))
         if hasattr(d,'_compact_refresh'):d._compact_refresh()
         if hasattr(d,'_time_mean_refresh'):d._time_mean_refresh()

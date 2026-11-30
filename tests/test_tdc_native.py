@@ -16,7 +16,9 @@ class NativeTdcTests(unittest.TestCase):
         return render_native_controller(self.plan(d),d.read_options()),d
     def test_all_objects_are_prepared_without_action_or_solver_calls(self):
         code,d=self.code()
-        for old in ('AllowStatistics','CompletedBlocks','SeriesId','CreateFieldMeans','MaxStepsPerAction','param("Action"','step(1)','setEnergyFrozen','runUntil('):self.assertNotIn(old,code)
+        from starccm_export_contract import verify_native_export
+        verify_native_export(code,d.read_options())
+        for old in ('param("Action"','step(1)','setEnergyFrozen','runUntil('):self.assertNotIn(old,code)
         self.assertIn('if(time()!=0.)',code)
         for name in ('AllTime','Block_01','Block_05'):
             self.assertIn('Mean_'+name+'_TotalEnthalpy',code)
@@ -46,8 +48,8 @@ class NativeTdcTests(unittest.TestCase):
         from starccm_tdc_plan import build_plan
         plan=build_plan(other.mesh_result,other.bundle_model,values,other.read_fluid(),other.yplus_data)
         code=render_native_controller(plan,values)
-        self.assertNotIn('window_Block_01=',code)
-        self.assertNotIn('LogicUpdateEvent snapshotEnd1=',code)
+        self.assertIn('window_Block_01=',code)
+        self.assertIn('LogicUpdateEvent snapshotEnd1=',code)
         self.assertIn('LogicUpdateEvent snapshotEnd5=',code)
     def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)

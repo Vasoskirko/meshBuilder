@@ -6,7 +6,7 @@ from unittest.mock import patch
 os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from starccm_tdc_plan import build_plan,result_from_means,validate_tdc
-from starccm_tdc_export import render_controller,write_bundle
+from starccm_tdc_export import render_legacy_template,write_bundle
 from starccm_export_profile import validate_options
 
 
@@ -27,7 +27,7 @@ class UnifiedTdcTests(unittest.TestCase):
         values=d.read_options();self.assertEqual(values['export_mode'],'tdc');validate_options(values,2)
         self.assertTrue(d.mean_group.isEnabled());self.assertEqual(d.tabs.count(),8)
         other=self.dialog();other.apply_options(values);self.assertEqual(other.read_options(),values)
-        code=render_controller(self.plan(d),values)
+        code=render_legacy_template(self.plan(d),values)
         self.assertNotIn('WALLS1',code);self.assertNotIn('Reference geometry is fixed',code);self.assertNotIn('TMC_',code)
         self.assertIn('"Velocity_i"',code)
         self.assertIn('case "Cp":return "Cp"',code);self.assertNotIn('param("Cp",',code)
@@ -90,7 +90,7 @@ class UnifiedTdcTests(unittest.TestCase):
         from starccm_tdc_export import replace_method
         cmd,java=jt.compiler()
         if cmd is None:self.skipTest('JDK unavailable')
-        d=enable_tdc(self.dialog());d.tdc_components.setChecked(False);code=render_controller(self.plan(d),d.read_options())
+        d=enable_tdc(self.dialog());d.tdc_components.setChecked(False);code=render_legacy_template(self.plan(d),d.read_options())
         def method(name):
             marker='UNIQUE_MARKER';changed=replace_method(code,name,marker)
             start=changed.index(marker);suffix=changed[start+len(marker):]
@@ -134,7 +134,7 @@ class Check {
 
     def test_merged_physical_rod_heat_is_partitioned_by_source_masks(self):
         d=enable_tdc(self.dialog());d.rb_wall_by_rod.setChecked(True)
-        values=d.read_options();p=self.plan(d);code=render_controller(p,values)
+        values=d.read_options();p=self.plan(d);code=render_legacy_template(p,values)
         shared=next(row for row in p['catalog']['rods'] if len(row['sources'])==2)
         self.assertIn(f'"TDC_Sub1_Heat_{shared["id"]}"',code)
         self.assertIn(f'"TDC_Sub2_Heat_{shared["id"]}"',code)
@@ -149,7 +149,7 @@ class Check {
         code=generate_starccm_java_macro('mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options())
         self.assertIn('threshold(sim,Collections.singletonList(reportInlets.get(0)),tdcMask1,"Subchannel_1_InletSide")',code)
         self.assertNotIn('"Subchannel_1_Domain"',code)
-        control=render_controller(p,d.read_options())
+        control=render_legacy_template(p,d.read_options())
         self.assertIn('domains.add(modelRegions.get(0))',control)
 
     def test_other_length_and_pitch_do_not_use_reference_geometry(self):
@@ -161,8 +161,8 @@ class Check {
         mesh=build_mesh_from_bundle_model(model,MeshParams(ni=15,nj=12,nz=2,z_len=.12))
         d=enable_tdc(StarCcmExportDialog(mesh_result=mesh,bundle_model=model));self.addCleanup(d.deleteLater)
         plan=self.plan(d);self.assertEqual(plan['height'],.12)
-        code=render_controller(plan,d.read_options());self.assertIn('param("Length",0.12,',code)
-        d.tdc_blocks.setChecked(False);code=render_controller(self.plan(d),d.read_options())
+        code=render_legacy_template(plan,d.read_options());self.assertIn('param("Length",0.12,',code)
+        values=d.read_options();values['workflow']['tdc_settings']['blocks']=False;plan=build_plan(d.mesh_result,d.bundle_model,values,d.read_fluid(),d.yplus_data);code=render_legacy_template(plan,values)
         self.assertIn('param("PlannedBlocks",1,',code)
 
     def test_third_neighbor_is_not_misattributed_to_selected_pair(self):

@@ -61,7 +61,7 @@ def install(d):
     mf.addRow(label_help('Минимальная |ΔT|, K','Ниже порога коэффициент не публикуется; средние и исходные данные сохраняются.'),d.tmc_fields['min_delta_t']);d.tmc_fields['min_delta_t'].show()
     d.tdc_balance_tol=NumberField(.05,minimum=1e-12,maximum=1.);d.tdc_balance_tol.setMaximumWidth(120)
     mf.addRow(label_help('Допуск баланса, доля','Проверяются два остатка для целевого соединения и согласованность измеренных парных интерфейсов. Это не статистическая погрешность.'),d.tdc_balance_tol)
-    d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(True);ml.addWidget(d.tdc_blocks)
+    d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(True);d.tdc_blocks.hide()
     d.tdc_time_hint=QLabel('Время — из вкладки 5. Все средние и отчёты создаются заранее. После инициализации запускайте обычный Run; Action не используется. Общий TDC — отношение средних, не среднее блочных коэффициентов. Принимать кандидат только при ResultValid=1.');d.tdc_time_hint.setWordWrap(True);ml.addWidget(d.tdc_time_hint)
     timing=QPushButton('Настроить средние поля и время');timing.clicked.connect(lambda:d.tabs.setCurrentIndex(4));ml.addWidget(timing)
     explanation=QLabel('Q_целевой = Q_нагрев + Q_сток − Q_осевой − ΔH/Δt − ΣQ_прочих\nTDC = Q̄_целевой / (A_целевой · Cp · G · ΔT̄)\nНагрев и компенсационный сток — общие настройки. Результат безразмерный, эффективный; BMBC и выделения чисто турбулентной составляющей нет.');explanation.setWordWrap(True);ml.addWidget(explanation)
@@ -152,13 +152,13 @@ def install(d):
     d.tdc_connections.itemSelectionChanged.connect(selected_details);show_side.clicked.connect(show_selected)
     def read():
         stash_paths()
-        return validate_tdc(dict(TDC_DEFAULTS,target_components=d.tdc_components.isChecked(),a=d.tdc_a.currentData(),b=d.tdc_b.currentData(),target=d._tdc_target_id,path_methods=deepcopy(d._tdc_methods),path_reports=deepcopy(d._tdc_reports),scalar_diffusion_confirmed=d.tdc_reconstruction.isChecked(),sections=d.spin_sub_n_planes.value(),blocks=d.tdc_blocks.isChecked(),min_delta_t=d.tmc_fields['min_delta_t'].value(),balance_tolerance=d.tdc_balance_tol.value()))
+        return validate_tdc(dict(TDC_DEFAULTS,target_components=d.tdc_components.isChecked(),a=d.tdc_a.currentData(),b=d.tdc_b.currentData(),target=d._tdc_target_id,path_methods=deepcopy(d._tdc_methods),path_reports=deepcopy(d._tdc_reports),scalar_diffusion_confirmed=d.tdc_reconstruction.isChecked(),sections=d.spin_sub_n_planes.value(),blocks=True,min_delta_t=d.tmc_fields['min_delta_t'].value(),balance_tolerance=d.tdc_balance_tol.value()))
     def apply(v):
         v=validate_tdc(v);d._tdc_busy=True
         try:
             d._tdc_rows=[];d._tdc_methods=deepcopy(v['path_methods']);d._tdc_reports=deepcopy(v['path_reports']);d._tdc_target_id=v['target'] or (v['gaps'][0] if v['gaps'] else '')
             for key,c in (('a',d.tdc_a),('b',d.tdc_b)):c.setCurrentIndex(c.findData(v[key]))
-            d.tdc_components.setChecked(v['target_components']);d.tdc_reconstruction.setChecked(v['scalar_diffusion_confirmed']);d.tdc_blocks.setChecked(v['blocks']);d.tdc_balance_tol.setValue(v['balance_tolerance']);d.tmc_fields['min_delta_t'].setValue(v['min_delta_t'])
+            d.tdc_components.setChecked(v['target_components']);d.tdc_reconstruction.setChecked(v['scalar_diffusion_confirmed']);d.tdc_blocks.setChecked(True);d.tdc_balance_tol.setValue(v['balance_tolerance']);d.tmc_fields['min_delta_t'].setValue(v['min_delta_t'])
             if d.tdc_enabled.isChecked():d.spin_sub_n_planes.setValue(v['sections'])
         finally:d._tdc_busy=False
         refresh()

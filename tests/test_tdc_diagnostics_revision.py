@@ -4,7 +4,7 @@ from pathlib import Path
 from copy import deepcopy
 import test_unified_tdc as fixture
 from test_unified_tdc import enable_tdc
-from starccm_tdc_export import render_controller
+from starccm_tdc_export import render_legacy_template
 from starccm_macro_generator import generate_starccm_java_macro
 from starccm_point_probes import locations
 from starccm_export_profile import validate_options
@@ -18,7 +18,7 @@ class DiagnosticsRevisionTests(unittest.TestCase):
     def test_single_endpoint_set_and_uniform_source_for_fuse(self):
         d=enable_tdc(self.dialog());options=d.read_options();plan=self.plan(d)
         setup=generate_starccm_java_macro('mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,options)
-        controller=render_controller(plan,options)
+        controller=render_legacy_template(plan,options)
         for n in (1,2):
             for role in ('Inlet','Outlet'):
                 self.assertNotIn(f'TDC_Sub{n}_{role}',setup+controller)
@@ -30,7 +30,7 @@ class DiagnosticsRevisionTests(unittest.TestCase):
         self.assertIn('verifyUniformSource();',controller)
         self.assertIn('source was changed',controller)
     def test_visible_ratio_uses_same_window_and_curves_exclude_intermediates(self):
-        d=enable_tdc(self.dialog());code=render_controller(self.plan(d),d.read_options())
+        d=enable_tdc(self.dialog());code=render_legacy_template(self.plan(d),d.read_options())
         self.assertIn('w.names.get(i).startsWith(P)?w.names.get(i).substring(P.length()):w.names.get(i)',code)
         self.assertIn('rr(prefix+"Exchange_A_W")',code)
         self.assertIn('rr(prefix+"DeltaTMean_K")',code)

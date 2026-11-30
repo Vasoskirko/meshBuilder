@@ -31,7 +31,7 @@ def replace_method(source,name,body):
         elif ch=='}':depth-=1
     return source[:start]+body+source[i:]
 
-def render_controller(plan,options):
+def render_legacy_template(plan,options):
     """Reuse the tested time-weighted CSV/continuation kernel, replace all case setup."""
     cat=plan['catalog'];v=plan['settings'];height=plan['height'];dt=options['time_step'];w=options['workflow']
     source=(ROOT/'tmc'/'TMC_Hybrid.java').read_text().replace('TMC','TDC')
@@ -303,9 +303,19 @@ def render_controller(plan,options):
     return install_shared_objects(source,replace_method)
 
 
+def render_controller(plan,options):
+    """Public TDC API: always the native event-based generator."""
+    from starccm_tdc_native import render_native_controller
+    source=render_native_controller(plan,options)
+    from starccm_export_contract import verify_native_export
+    verify_native_export(source,options)
+    return source
+
+
 def prepare_options(options):
     o=deepcopy(options)
     o.update(gap_sections=True,create_parameters=True)
+    o['workflow']['tdc_settings']['blocks']=True
     # Native field means belong to the series controller; setup only defines selected components.
     return o
 
@@ -321,9 +331,11 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
     names=(xyz,'setup_starccm_subchannels.java','TDC_Hybrid.java','TDC_export.json','TDC_START.txt')
     progress(2,'Генерация баланса и усреднения TDC')
     setup=generate_starccm_java_macro(xyz,result,model,fluid,yplus,options)
-    from starccm_tdc_native import render_native_controller
-    control=render_native_controller(plan,options)
-    guide=f'''STAR-CCM+ 2602 — нативные средние и эффективный TDC, без Action.
+    control=render_controller(plan,options)
+    from starccm_export_contract import verify_native_export
+    verify_native_export(control,options)
+    guide=f'''Генератор: native-events-v2. Проверяйте такую же метку в первой строке TDC_Hybrid.java.
+STAR-CCM+ 2602 — нативные средние и эффективный TDC, без Action.
 Пара: A=Sub{plan['a']}, B=Sub{plan['b']}; целевой путь: {plan['target']['connection']}; Q>0 из A в B.
 1. Новая пустая .sim: setup_starccm_subchannels.java.
 2. До продвижения времени: TDC_Hybrid.java. Все средние, снимки энергии и отчёты создаются заранее.
@@ -357,7 +369,7 @@ TDC_eff=Q_A/(A_gap*Cp*(rho*U_b)*mean(Tbulk_A−Tbulk_B)). Балансы A/B п�
 '''
     with tempfile.TemporaryDirectory(prefix='.tdc_',dir=target) as tmp:
         staging=Path(tmp)
-        for name,text in zip(names[1:],(setup,control,json.dumps(dict(options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
+        for name,text in zip(names[1:],(setup,control,json.dumps(dict(generator='native-events-v2',blocks=list(range(1,options['workflow']['blocks_per_run']+1)),options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
             (staging/name).write_text(text,encoding='utf-8')
         export_subchannel_plot3d(result,staging/xyz,progress_callback=progress)
         progress(95,'Публикация комплекта TDC')

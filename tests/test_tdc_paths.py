@@ -8,7 +8,7 @@ import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
 from starccm_tdc_plan import build_plan,result_from_means
 from starccm_tdc_paths import side_paths,account_paths,channel_labels
-from starccm_tdc_export import render_controller,replace_method
+from starccm_tdc_export import render_legacy_template,replace_method
 from starccm_tdc_flux import BOUNDARY_SUPPORT
 
 
@@ -34,7 +34,7 @@ class PathTests(unittest.TestCase):
         self.assertEqual([x['method'] for x in p['paths']].count('target'),2)
         self.assertEqual([x['method'] for x in p['paths']].count('boundary'),2)
         self.assertEqual([x['method'] for x in p['paths']].count('zero'),2)
-        code=render_controller(p,d.read_options())
+        code=render_legacy_template(p,d.read_options())
         self.assertIn('field("BoundaryConductionHeatFlux")',code)
         self.assertIn('sidePart(modelRegions.get(0),"'+a[0]['id']+'","SelectedInterface_2")',code)
         self.assertIn('w.mean("A_OtherOut")',code)
@@ -47,7 +47,7 @@ class PathTests(unittest.TestCase):
         # Heat entering A through the other side is negative, so increases target outflow.
         r=result_from_means(12,-11,0,4,2,0,2,2,.5,2,5,.01,.05,other_a=-4,other_b=4)
         self.assertTrue(r['valid']);self.assertAlmostEqual(r['q_a'],14)
-        d=enable_tdc(self.dialog());lateral(d);code=render_controller(self.plan(d),d.read_options())
+        d=enable_tdc(self.dialog());lateral(d);code=render_legacy_template(self.plan(d),d.read_options())
         self.assertIn('energy.getFunctionName()',code);self.assertNotIn('BoundaryAdvectionHeatFlux',code)
     def test_open_path_cannot_be_declared_zero(self):
         d=enable_tdc(self.dialog());a,b=lateral(d);v=d.read_options();v['workflow']['tdc_settings']['path_methods'][a[0]['id']]='zero'
@@ -63,7 +63,7 @@ class PathTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'скалярное'):d.read_options()
         d.tdc_reconstruction.setChecked(True);v=d.read_options()
         other=self.dialog();other.apply_options(v);self.assertEqual(other.read_options(),v)
-        code=render_controller(self.plan(d),v)
+        code=render_legacy_template(self.plan(d),v)
         self.assertIn('field("EffectiveConductivity")',code);self.assertIn('grad(${Temperature})',code)
         self.assertNotIn('BoundaryConductionHeatFlux',code)
         d.tdc_target.setCurrentIndex(0);self.assertNotIn('target',d._tdc_read()['path_methods'].values())
@@ -72,7 +72,7 @@ class PathTests(unittest.TestCase):
         for i,p in enumerate(d._tdc_rows):
             if p['kind']=='periodic':
                 c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('report'));d.tdc_paths_table.cellWidget(i,4).setText('SidePower_'+str(p['source']))
-        v=d.read_options();code=render_controller(self.plan(d),v)
+        v=d.read_options();code=render_legacy_template(self.plan(d),v)
         self.assertIn('externalPower("Path_'+a[0]['id']+'_Out","SidePower_1")',code)
         self.assertIn('input.getUnits().equals(sim.getUnitsManager().getObject("W"))',code)
         self.assertNotIn('createReport(type)',code[code.index('private void externalPower'):])
@@ -129,7 +129,7 @@ class Check {
         for plan,options in variants:
             with tempfile.TemporaryDirectory() as t:
                 root=Path(t);jt.write_stubs(root);(root/'macro').mkdir()
-                (root/'macro'/'TDC_Hybrid.java').write_text(render_controller(plan,options))
+                (root/'macro'/'TDC_Hybrid.java').write_text(render_legacy_template(plan,options))
                 run=subprocess.run(cmd+[str(root/'classes')]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=60)
                 self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 

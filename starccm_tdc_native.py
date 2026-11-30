@@ -9,8 +9,12 @@ from starccm_native_averages import SUPPORT as MEANS_SUPPORT,emit,windows,select
 
 
 def render_native_controller(plan,options):
-    from starccm_tdc_export import render_controller,replace_method
-    source=render_controller(plan,options)
+    from starccm_tdc_export import render_legacy_template,replace_method
+    from copy import deepcopy
+    from starccm_export_contract import GENERATOR_ID,LEGACY_CONTROLS
+    plan=deepcopy(plan);options=deepcopy(options)
+    plan['settings']['blocks']=True;options['workflow']['tdc_settings']['blocks']=True
+    source=render_legacy_template(plan,options)
     source=source[:source.index('    // Pure Java numerical kernel,')]+ '\n}'
     remove=('execute','setup','defaults','requireSetup','bindReports','manifestReportNames','phase','startSeries','collectBlocks','runUntil','exportSummary','derived','derivedKeys','appendBlock','publish','createFieldMeans','status','fingerprint','writeManifest','writeUnits','seriesDirectory','ensureContinuation','pauseFieldMeans','enableFieldMeans','setEnergyFrozen','setTimeStep','validateConstants','validateSample','loadTotal','writeCumulative','cumulativePlot','parameterOr','setValue','param','value','integer')
     for name in remove:
@@ -36,6 +40,8 @@ def render_native_controller(plan,options):
         if 'LogicUpdateEvent window_AllTime=' in line:
             setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
     execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
+        '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; blocks='+str(count)+'. No Action controller.");',
+        '        for(Object p:objects(sim.get(GlobalParameterManager.class)))if(p instanceof NamedObject && Arrays.asList(new String[]{'+','.join(json.dumps('TDC_'+name) for name in sorted(LEGACY_CONTROLS))+'}).contains(((NamedObject)p).getPresentationName()))throw new IllegalStateException("Existing legacy controls found. This native macro did not create them. Use a new test simulation; existing data were retained.");',
         '        if(time()!=0.)throw new IllegalStateException("Install native means before advancing physical time. Existing statistics are not reset.");',
         '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
         '        preflightGeometry();configureReports();auditGeometry();',
@@ -112,7 +118,7 @@ def render_native_controller(plan,options):
     source=source.replace('if(name.contains("CFL")||name.contains("Reynolds"))', 'if(name.contains("CFL")||name.contains("Reynolds")||name.contains("Darcy")||name.contains("Cf")||name.contains("Imbalance"))')
     source=source.replace('NamedObject n=(NamedObject)o;all.add(n);','if(o instanceof FieldMeanMonitor || parameters && !((NamedObject)o).getPresentationName().startsWith(P))continue;NamedObject n=(NamedObject)o;all.add(n);')
     source=source.replace('name.contains("Action")||','').replace('name.contains("Series")||','').replace('name.contains("Ready")||','')
-    return source
+    return '// meshBuilder generator: '+GENERATOR_ID+'\n'+source
 
 
 SUPPORT=r'''
