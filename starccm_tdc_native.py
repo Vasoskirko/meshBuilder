@@ -18,6 +18,13 @@ def render_native_controller(plan,options):
     start=source.index('    @Override public void execute()')
     end=source.index('\n    private ',start)
     source=source[:start]+source[end:]
+    # Courant diagnostics are part of transient monitoring, not mesh-quality reports.
+    source=source.replace('        createMonitors();','''        try {
+            FieldFunction cfl=field("ConvectiveCourantNumber");
+            MaxReport maximum=report("CFL_Max",MaxReport.class);maximum.setFieldFunction(cfl);maximum.getParts().setQuery(null);maximum.getParts().setObjects(modelRegions);sample(maximum);
+            average("CFL_VolumeMean",modelRegions,cfl,true,true);
+        }catch(Exception e){sim.println("[TDC OPTIONAL] Courant diagnostics unavailable: "+e.getMessage());}
+        createMonitors();''',1)
     # The configured report set is reused; setup builds its entire native schedule.
     support=MEANS_SUPPORT.replace('own(sim,','own(')
     source=source[:-1]+support+SUPPORT+'\n}'

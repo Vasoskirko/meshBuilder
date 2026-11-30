@@ -26,6 +26,8 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('field(monitorName+"Monitor")',code)
         self.assertIn('acceptedCandidateMonitor("Live_TDC_Candidate","Live_ResultValid",window_AllTime)',code)
         self.assertIn('event.setMonitor(flag)',code)
+        self.assertIn('report("CFL_Max",MaxReport.class)',code)
+        self.assertIn('average("CFL_VolumeMean",modelRegions,cfl,true,true)',code)
         self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
         self.assertIn('"t_block5",0,"s",Dimensions.Builder().time(1).build(),"${t_end}"',code)
         self.assertNotIn('"t_block6"',code)
