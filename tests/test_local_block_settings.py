@@ -109,10 +109,12 @@ class LocalBlockSettingsTests(unittest.TestCase):
         full=ms.fill_subchannel_core(layer,m,core_mode='fixed_count',core_layers=3,allow_nonconformal=True,core_overrides={0:settings(overrides[1])})
         self.assertEqual(data['full']['cells'],(full.diagnostics['cells_3d'],)*2)
         w=self.window();project=capture_project(w).data;project['version']=1
+        project['mesh'].pop('wall_topology')
         for key in DEFAULTS:project['mesh']['base'].pop(key)
-        from bundle_project import validate_project
+        from bundle_project import validate_project,VERSION
         migrated=validate_project(project)
-        self.assertEqual(migrated.data['version'],2);self.assertEqual(migrated.base.local_core_mode,'inherit')
+        self.assertEqual(migrated.model.wall_topology,dict(partition='current',corner_divisions=1))
+        self.assertEqual(migrated.data['version'],VERSION);self.assertEqual(migrated.base.local_core_mode,'inherit')
     def test_batch_core_change_retains_other_local_fields(self):
         w=self.window(wall=True);p=w.mesh_subpanel
         w.block_custom_configs[1]=replace(w.base_params,local_core_mode='fixed_count',local_core_layers=3,local_core_transition=1.1)
