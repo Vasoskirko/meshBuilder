@@ -87,6 +87,7 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
         import time
         from PySide6.QtTest import QTest
         from meshbuilder.geometry.diagnostics import diagnose as real_diagnose
+        critical = self.enterContext(patch('bundle_mesh_jobs.QMessageBox.critical'))
         w=self.window();w.show();self.app.processEvents();w.model._diagnostics_cache=None
         def delayed(model,**kwargs):
             kwargs['progress'](2,'Проверка');time.sleep(.08);return real_diagnose(model,**kwargs)
@@ -97,6 +98,7 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
             w.geometry_check_button.click();self.assertIsNotNone(w._mesh_thread)
             start=time.monotonic()
             while w._mesh_thread is not None and time.monotonic()-start<10:QTest.qWait(10)
+            critical.assert_not_called()
             self.assertIsNone(w._mesh_thread);self.assertIsNotNone(w.model._diagnostics_cache)
             self.assertEqual(w.model.get_geometry_diagnostics().status,'ok')
     def test_package_and_legacy_api_are_the_same_classes(self):
