@@ -11,6 +11,7 @@ class BundleModel:
         self.d_guide = float(d_guide)
         self.d_instrument = float(d_instrument)
         self.lattice_type = lattice_type
+        self.wall_topology = dict(partition="current", corner_divisions=1)
 
         self.rods = {}                    # rod_id -> RodData
         self.coord_to_rod_id = {}         # (q, r) -> rod_id

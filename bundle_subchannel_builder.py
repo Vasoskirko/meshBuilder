@@ -142,6 +142,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         """Snapshot build inputs, excluding selection/highlight of the editor target."""
         panel = self.mesh_subpanel
         from bundle_local_core import wall_params,DEFAULTS
+        from meshbuilder.geometry.wall_curvilinear import active_topology
         layer = deepcopy((
             tuple(w.value() for w in self.geometry_controls()),
             (self.model.s_flat, self.model.pitch, self.model.d_fuel,
@@ -151,6 +152,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             set(self.model.selected_subchannels), wall_params(self.base_params),
             [(gid,wall_params(self.block_custom_configs.get(gid,self.template_configs.get(inst.template_id,self.base_params)))) for gid,inst in sorted(self.instances_lookup.items())],
             panel.combo_center_method.currentData(),
+            active_topology(self.model),
             panel.combo_mesh_lines.currentData() if any(p.law != "wall_core" for p in [self.base_params,*self.template_configs.values(),*self.block_custom_configs.values()]) else False,
         ))
         from bundle_block_editor import core_state,pending_mixed_fields,CORE_WIDGETS
@@ -827,7 +829,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         # Validate again for programmatic callers; corrupt files cannot partially apply.
         project=validate_project(project.data)
         p=self.mesh_subpanel;core=project.data['mesh']['core'];view=project.data['view']
-        widgets=[*self.geometry_controls(),*p.fields.values(),p.radio_all,p.radio_template,p.radio_block,p.combo_templates,p.combo_blocks,p.combo_core_mode,p.combo_mesh_lines,p.combo_core_lines,p.combo_center_method,p.cu,self.combo_detail]
+        widgets=[*self.geometry_controls(),*p.fields.values(),p.radio_all,p.radio_template,p.radio_block,p.combo_templates,p.combo_blocks,p.combo_core_mode,p.combo_mesh_lines,p.combo_core_lines,p.combo_center_method,p.combo_wall_partition,p.spin_corner_divisions,p.cu,self.combo_detail]
         blockers=[QSignalBlocker(widget) for widget in widgets]
         p.updating=True
         try:
@@ -846,6 +848,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                     layer_cells=project.base.wall_layers,layer_thickness=project.base.layer_thickness,
                     layer_growth=project.base.layer_growth,growth_limit=project.base.shape if (project.base.law,project.base.mode)==('geometric','first_growth') else 1.02).items():p.fields[key].setValue(value)
             p.apply_params(project.base)
+            from bundle_wall_topology import sync as sync_wall_topology
+            sync_wall_topology(p)
             p.updating=False;p.change_cell_unit(core['unit']);p.cu.setCurrentText(core['unit']);p.updating=True
             for key in ('core_transition','core_growth','core_max_size','core_max_cells','core_layers'):p.fields[key].setValue(core[key])
             p.combo_center_method.setCurrentIndex(p.combo_center_method.findData(core['center']))
@@ -900,6 +904,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             QMessageBox.warning(self, "Предупреждение", "Сначала выберите хотя бы один подканал на сечении ТВС.")
             return
 
+        from bundle_wall_topology import sync as sync_wall_topology
+        sync_wall_topology(self.mesh_subpanel)
         templates, instances = classify_subchannel_blocks(self.model)
         self.instances_lookup = {inst.global_block_id: inst for inst in instances}
         self.mesh_subpanel.populate_scope_and_tree(templates, instances)

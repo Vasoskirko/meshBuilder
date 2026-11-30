@@ -112,7 +112,7 @@ def sample_row(row,n):
     return arc,opposite
 
 
-def wall_layout(model,sid):
+def _current_wall_layout(model,sid):
     """Six peripheral blocks plus two for each nonempty corner remainder."""
     sub=model.subchannels[sid]
     if sub.sub_type=='peripheral':return peripheral_layout(model,sid)
@@ -159,3 +159,10 @@ def wall_layout(model,sid):
 
 # Compatibility for callers of the original peripheral-only helper.
 generate_peripheral = generate_wall_subchannel
+
+
+def wall_layout(model,sid):
+    """Select geometry without changing common wall/core distribution laws."""
+    from .wall_curvilinear import topology,curved_layout
+    if topology(model)['partition']=='current':return _current_wall_layout(model,sid)
+    return curved_layout(model,sid)

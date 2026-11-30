@@ -241,7 +241,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # -------------------------------------------------------------
         # ГРУППА 4: Выбор метода центрального узла в подканале
         # -------------------------------------------------------------
-        grp_center = QGroupBox("4. Выбор метода центрального узла в подканале", self)
+        grp_center = QGroupBox("4. Разбиение подканалов", self)
         b_center = QVBoxLayout(grp_center)
         b_center.setSpacing(6)
 
@@ -251,6 +251,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.combo_center_method = QComboBox(self)
         self.combo_center_method.addItem("Точка равного зазора", "equi_clearance")
         self.combo_center_method.addItem("Центроид треугольника", "centroid")
+        self.combo_center_method.setToolTip("Центральная точка внутренних треугольных подканалов. Для подканалов у оболочки действует отдельный выбор разбиения ниже.")
         self.combo_center_method.currentIndexChanged.connect(self.on_field_changed)
         row_cm.addWidget(lbl_cm)
         row_cm.addWidget(self.combo_center_method, 1)
@@ -269,6 +270,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.mesh_lines_row=self.row(b_center,'Форма линий сетки:',self.combo_mesh_lines)
         b_center.addWidget(self.lbl_center_desc)
 
+        from bundle_wall_topology import install as install_wall_topology
+        install_wall_topology(self,b_center)
         layout.addWidget(grp_center)
 
         # -------------------------------------------------------------

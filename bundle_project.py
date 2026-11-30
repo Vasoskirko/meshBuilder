@@ -12,7 +12,7 @@ from yplus_calculator import FLUID_MODES
 from fluid_properties import GAS_PRESETS
 
 FORMAT='meshBuilder-bundle-project'
-VERSION=2
+VERSION=3
 CALCULATOR_KEYS={'conductivity_model','fluid_mode','gas','temp_c','press_mpa','density','dyn_vis','re','vel','flow','yplus','flow_mode'}
 CORE_DEFAULTS=dict(mode='controlled_growth',core_transition=1.1,core_growth=1.1,core_max_size=120e-6,core_max_cells=5000,core_layers=20,mesh_lines=True,core_lines=False,center='equi_clearance',unit='мкм')
 
@@ -111,13 +111,17 @@ class BundleProject:
 
 def validate_project(data):
     keys(data,('format','version','geometry','mesh','calculator','export','view'),'Проект')
-    if data['format']!=FORMAT or type(data['version']) is not int or data['version'] not in (1,VERSION):raise BundleProjectError('Неизвестный формат или версия проекта')
+    if data['format']!=FORMAT or type(data['version']) is not int or data['version'] not in (1,2,VERSION):raise BundleProjectError('Неизвестный формат или версия проекта')
     data=deepcopy(data);data['version']=VERSION
     model=restore_geometry(data['geometry'])
     mesh=data['mesh']
     if not isinstance(mesh,dict):raise BundleProjectError('Сетка: требуется объект')
     mesh.setdefault('peripheral',None)
-    keys(mesh,('base','templates','blocks','core','peripheral'),'Сетка');base=params(mesh['base'])
+    from meshbuilder.geometry.wall_curvilinear import DEFAULTS,validate_topology
+    mesh.setdefault('wall_topology',DEFAULTS.copy())
+    try:model.wall_topology=validate_topology(mesh['wall_topology'])
+    except ValueError as error:raise BundleProjectError(str(error)) from error
+    keys(mesh,('base','templates','blocks','core','peripheral','wall_topology'),'Сетка');base=params(mesh['base'])
     if mesh['peripheral'] is not None:
         from bundle_peripheral_settings import validate_settings
         try:mesh['peripheral']=validate_settings(mesh['peripheral'])
@@ -201,7 +205,7 @@ def capture_project(owner):
     # Geometry view may not have populated block editors yet.
     if not tb:view.update(scope='all',template=None,block=None)
     peripheral=getattr(owner,'_peripheral_settings',None)
-    data=dict(format=FORMAT,version=VERSION,geometry=geometry(owner.model),mesh=dict(base=asdict(owner.base_params),templates=encode(owner.template_configs,tb),blocks=encode(owner.block_custom_configs,bb),core=core,peripheral=peripheral),
+    data=dict(format=FORMAT,version=VERSION,geometry=geometry(owner.model),mesh=dict(base=asdict(owner.base_params),templates=encode(owner.template_configs,tb),blocks=encode(owner.block_custom_configs,bb),core=core,peripheral=peripheral,wall_topology=deepcopy(owner.model.wall_topology)),
         calculator=deepcopy(p.yplus_saved_state),export=deepcopy(getattr(owner,'star_export_options',None)),view=view)
     return validate_project(data)
 
