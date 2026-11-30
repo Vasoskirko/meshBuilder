@@ -69,9 +69,9 @@ class CheckAnalysis {
     static class ExpressionReport extends Report {}
     static class AreaAverageReport extends Report {}
     static class MassFlowAverageReport extends Report {}
-    static class SurfaceIntegralReport extends Report {}
+    static class SurfaceIntegralReport extends Report { double getReportMonitorValue(){return parts.parts.size()==1 && parts.parts.get(0) instanceof PlaneSection ? ((PlaneSection)parts.parts.get(0)).area : Double.NaN;} }
     static class VolumeIntegralReport extends Report {}
-    static class PlaneSection extends NamedObject {}
+    static class PlaneSection extends NamedObject { double area=2.615107506207965E-5; }
     static class Boundary extends NamedObject {}
     static class BoundaryManager { List<Boundary> getBoundaries() { return List.of(); } }
     static class Region extends NamedObject { BoundaryManager getBoundaryManager() { return new BoundaryManager(); } }
@@ -141,6 +141,19 @@ class CheckAnalysis {
         int n=s.reports.entries.size();
         c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),in,out,.05,options,true,counts);
         require(s.reports.entries.size()==n,"duplicate reports on rerun");
+        // Reproduce unavailable pre-initialization periodic surfaces. AREA must
+        // use a regular interior cut, but solution/flow reports keep the sides.
+        Boundary periodicIn=new Boundary(),periodicOut=new Boundary();PlaneSection geometry=new PlaneSection();
+        Report priorArea=(Report)s.reports.entries.get("Sub2_Area_In");
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),periodicIn,periodicOut,geometry,.05,options,true,counts);
+        SurfaceIntegralReport areaIn=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_In");
+        SurfaceIntegralReport areaOut=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_Out");
+        require(areaIn==priorArea && s.reports.entries.size()==n,"area report type/identity changed");
+        require(Double.isFinite(areaIn.getReportMonitorValue()) && areaIn.getReportMonitorValue()==geometry.area,"static area unavailable");
+        require(areaIn.parts.parts.equals(List.of(geometry)) && areaOut.parts.parts.equals(List.of(geometry)),"area still uses periodic sides");
+        require(((Report)s.reports.entries.get("Sub2_Density_In")).parts.parts.equals(List.of(periodicIn)),"flow no longer uses interface side");
+        SurfaceIntegralReport unavailable=new SurfaceIntegralReport();unavailable.parts.setObjects(List.of(periodicIn));
+        require(Double.isNaN(unavailable.getReportMonitorValue()),"test did not reproduce unavailable periodic area");
         ScalarGlobalParameter height=(ScalarGlobalParameter)s.parameters.entries.get("ExportHeight");
         require(height.quantity.value==.05 && height.quantity.units.equals("m"),"height must carry SI units");
         c.derivedReport(s,"MissingDependency","${DoesNotExistReport}",Dimensions.Builder(),counts);

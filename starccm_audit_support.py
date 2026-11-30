@@ -20,7 +20,8 @@ AUDIT_SUPPORT = r'''
                 while (refs.find()) {
                     Report dependency=findOwned(sim,sim.getReportManager(),refs.group(1),Report.class);
                     if (dependency==null) throw new IllegalStateException("Missing dependency " + refs.group(1));
-                    auditReportValue(sim,dependency,values,blocked,visiting);
+                    try { auditReportValue(sim,dependency,values,blocked,visiting); }
+                    catch(IllegalStateException e) { throw new IllegalStateException("Dependency "+refs.group(1)+": "+e.getMessage(),e); }
                 }
             }
             if (report instanceof MassFlowAverageReport) {

@@ -54,15 +54,25 @@ ANALYSIS_SUPPORT = r'''
     private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
             List<? extends NamedObject> walls, NamedObject inlet, NamedObject outlet, double length,
             List<String> choices, boolean thermal, int[] counts) {
+        createSubchannelAnalysis(sim,number,domain,walls,inlet,outlet,null,length,choices,thermal,counts);
+    }
+    private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
+            List<? extends NamedObject> walls, NamedObject inlet, NamedObject outlet, NamedObject geometrySection, double length,
+            List<String> choices, boolean thermal, int[] counts) {
         String prefix="Sub"+number+"_";
         List<NamedObject> in=Collections.singletonList(inlet), out=Collections.singletonList(outlet);
+        // Geometry is invariant along this straight extrusion. Before initialization
+        // a periodic InterfaceBoundary/its Threshold may have no usable field data.
+        // Keep native interface sides for FLOW; use an interior cut for AREA only.
+        List<NamedObject> areaIn=geometrySection==null?in:Collections.singletonList(geometrySection);
+        List<NamedObject> areaOut=geometrySection==null?out:Collections.singletonList(geometrySection);
         Dimensions dimless=Dimensions.Builder().build(), len=Dimensions.Builder().length(1).build();
         Dimensions pressure=Dimensions.Builder().mass(1).length(-1).time(-2).build();
         FieldFunction one=getOrCreateFF(sim,"MB_One","1.0");
         // Geometry and hydraulic dependencies are explicit; no exported constant rho/mu is used.
         try {
-            scalarReport(sim,"surface",prefix+"Area_In",in,one,counts);
-            scalarReport(sim,"surface",prefix+"Area_Out",out,one,counts);
+            scalarReport(sim,"surface",prefix+"Area_In",areaIn,one,counts);
+            scalarReport(sim,"surface",prefix+"Area_Out",areaOut,one,counts);
             scalarReport(sim,"volume",prefix+"Volume",domain,one,counts);
             scalarReport(sim,"surface",prefix+"RodArea",walls,one,counts);
             exportHeight(sim,length);

@@ -801,7 +801,20 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
             categories = ','.join(json.dumps(v) for v in analysis_choices)
             inlet_arg=report_in or f'(PlaneSection)sim.getPartManager().getObject("{in_name}")'
             outlet_arg=report_out or f'(PlaneSection)sim.getPartManager().getObject("{out_name}")'
-            c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+            if periodic_source:
+                # Static area of a straight extrusion is the same on an interior
+                # section. Do not evaluate an uninitialized periodic shadow side.
+                interior=[pos for pos in positions if 0<pos<1]
+                if options.get('export_mode')=='tdc':
+                    count=tdc_plan['settings']['sections']
+                    interior.extend(k/(count-1) for k in range(1,count-1))
+                area_pos=min(interior,key=lambda pos:abs(pos-.5)) if interior else .5
+                area_name=plane_label(f"Subchannel_{number}_Section",area_pos,lz_m)
+                c.append(f'            createPlaneSection(sim,labCoord,uLen,sourceParts.get({number-1}),"{area_name}",lz*{area_pos:.17g});')
+                geometry_arg=f'(PlaneSection)sim.getPartManager().getObject("{area_name}")'
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+            else:
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
     if gap_sections:
         for gap in shared_gap_sections(domains):
             a, b = gap['a'], gap['b']
@@ -833,7 +846,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         for idx, (xc, yc) in enumerate(sub_centers):
             if idx + 1 in selected_subchannels:
                 c.append(f'            createAxisLine(sim, labCoord, uLen, sourceParts.get({idx}), "Probe_Axis_Subchannel_{idx+1}", {xc:.16e}, {yc:.16e}, lz); probesCreated++;')
-    c.append('            sim.println(String.format("  • Производные плоскости (%d шт) и зонды (%d шт) успешно построены!", planesCreated, probesCreated));')
+    c.append('            int[] actualParts=managedDerivedCounts(sim);planesCreated=actualParts[0];probesCreated=actualParts[1];')
+    c.append('            sim.println(String.format("  • Доступны управляемые плоскости (%d шт) и зонды (%d шт), включая переиспользованные.", planesCreated, probesCreated));')
     c.append('        } catch (Exception e) { sim.println("  [!] Ошибка при создании Derived Parts: " + e.getMessage()); }')
 
     if create_reports:
@@ -907,7 +921,12 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     if create_bad_cells or (workflow and workflow['quality_enabled']):
         c.append('        try { createBadCells(sim,subchannelRegions,qualityField(sim,"Volume","Volume"),"NonPositiveVolume","<= 0",reportCounts); }')
         c.append('        catch (Exception e) { warn(sim,"  [!] Nonpositive volume check: "+e.getMessage()); }')
-    c.append('        sim.println("Контроль качества: " + qualityCounts[0] + " гистограмм и " + qualityCounts[1] + " скалярных сцен. Откройте их и проверьте min/max; это не автоматическое заключение о пригодности сетки.");')
+    if not (create_scene or create_histograms or create_bad_cells or "quality" in field_choices or (workflow and workflow['quality_enabled'])):
+        c.append('        sim.println("Контроль качества отключён настройками экспорта.");')
+    else:
+        c.append('        if(qualityCounts[0]+qualityCounts[1]>0)sim.println("Контроль качества: " + qualityCounts[0] + " гистограмм и " + qualityCounts[1] + " скалярных сцен. Откройте их и проверьте min/max; это не автоматическое заключение о пригодности сетки.");')
+        c.append('        else sim.println("Контроль качества: гистограммы и сцены не созданы. Проверьте выбранные отчёты и сообщения [!].");')
+    c.append('        int[] finalDerivedParts=managedDerivedCounts(sim);planesCreated=finalDerivedParts[0];probesCreated=finalDerivedParts[1];')
 
     c.append('')
     if group_objects:
@@ -923,7 +942,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('        sim.println("===================================================================================================");')
     c.append('        sim.println(" [1] ИНТЕРФЕЙСЫ (Interfaces): " + pairCount + " пар успешно создано.");')
     c.append('        for (String pNm : pairedNames) sim.println("     • " + pNm + " --> [ СОЗДАН ]");')
-    c.append('        sim.println(" [2] ПРОИЗВОДНЫЕ ДЕТАЛИ (Derived Parts): " + planesCreated + " сечений и " + probesCreated + " зондов создано.");')
+    c.append('        sim.println(" [2] ПРОИЗВОДНЫЕ ДЕТАЛИ (Derived Parts): " + planesCreated + " сечений и " + probesCreated + " зондов доступно (включая переиспользованные).");')
     c.append('        sim.println(" [3] ПАРАМЕТРЫ (Tools > Parameters): параметры назначаются только при первом импорте; проверьте сообщения [!].");')
     c.append('        sim.println(" [4] ОТЧЕТЫ И МОНИТОРЫ: настроено/переиспользовано " + reportCounts[0] + " отчетов и " + reportCounts[1] + " мониторов; проверьте сообщения [!].");')
     c.append('        sim.println("===================================================================================================");')
@@ -945,6 +964,14 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         c.append('        };')
         c.append('    }')
     c.extend(r"""
+    private int[] managedDerivedCounts(Simulation sim) {
+        int planes=0,probes=0;
+        for(Object o:objects(sim.getPartManager()))if(o instanceof NamedObject && tagged((NamedObject)o,OWNER)) {
+            if(o instanceof PlaneSection)planes++;
+            else if(o instanceof LineSection)probes++;
+        }
+        return new int[]{planes,probes};
+    }
     private void createPlaneSection(Simulation sim, LabCoordinateSystem labCoord, Units uLen, List<? extends NamedObject> parts, String name, double zVal) {
         createOrientedPlaneSection(sim, labCoord, uLen, parts, name,
                 new double[] {0, 0, zVal}, new double[] {0, 0, 1});
