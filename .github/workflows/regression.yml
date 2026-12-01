@@ -38,10 +38,19 @@ jobs:
         run: |
           set -o pipefail
           timeout --kill-after=10s 10m python -u - <<'PY' 2>&1 | tee unittest.log
-          import faulthandler
+          import sys
+          import threading
+          import traceback
           import unittest
 
-          faulthandler.dump_traceback_later(60, repeat=True)
+          def dump_stacks():
+              while not stopped.wait(60):
+                  for ident, frame in sys._current_frames().items():
+                      print(f"Thread {ident}:", file=sys.stderr, flush=True)
+                      traceback.print_stack(frame, file=sys.stderr)
+
+          stopped = threading.Event()
+          threading.Thread(target=dump_stacks, daemon=True).start()
           unittest.main(module=None, argv=["unittest", "discover", "-s", "tests", "-v"])
           PY
       - uses: actions/upload-artifact@v4
