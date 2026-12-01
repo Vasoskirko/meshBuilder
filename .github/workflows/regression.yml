@@ -34,7 +34,21 @@ jobs:
                   w.writerow([sha, name, p.stat().st_size, len(text.splitlines()), sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)), sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)), 'not_certified'])
           PY
       - name: Run tests
-        run: python -m unittest discover -s tests -v
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 10m python -u - <<'PY' 2>&1 | tee unittest.log
+          import faulthandler
+          import unittest
+
+          faulthandler.dump_traceback_later(60, repeat=True)
+          unittest.main(module=None, argv=["unittest", "discover", "-s", "tests", "-v"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unittest-log
+          path: unittest.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

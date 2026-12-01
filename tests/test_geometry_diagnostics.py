@@ -88,19 +88,26 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
         from PySide6.QtTest import QTest
         from meshbuilder.geometry.diagnostics import diagnose as real_diagnose
         critical = self.enterContext(patch('bundle_mesh_jobs.QMessageBox.critical'))
+        warning = self.enterContext(patch('meshbuilder.geometry.ui.QMessageBox.warning'))
+        information = self.enterContext(patch('meshbuilder.geometry.ui.QMessageBox.information'))
+        # Check after window cleanup, while the dialog patches are still active.
+        self.addCleanup(critical.assert_not_called)
+        self.addCleanup(warning.assert_not_called)
         w=self.window();w.show();self.app.processEvents();w.model._diagnostics_cache=None
         def delayed(model,**kwargs):
             kwargs['progress'](2,'Проверка');time.sleep(.08);return real_diagnose(model,**kwargs)
-        with patch('meshbuilder.geometry.ui.AUTO_DIAGNOSTIC_LIMIT',0),patch.object(w,'mesh_inputs',side_effect=ValueError('draft')),patch('meshbuilder.geometry.ui.QMessageBox.warning') as warning:
+        with patch('meshbuilder.geometry.ui.AUTO_DIAGNOSTIC_LIMIT',0),patch.object(w,'mesh_inputs',side_effect=ValueError('draft')):
             w.geometry_check_button.click();warning.assert_called_once();self.assertIsNone(getattr(w,'_mesh_thread',None))
-        with patch('meshbuilder.geometry.ui.AUTO_DIAGNOSTIC_LIMIT',0),patch('meshbuilder.geometry.diagnostics.diagnose',side_effect=delayed),patch('meshbuilder.geometry.ui.QMessageBox.information'):
+            warning.reset_mock()
+        with patch('meshbuilder.geometry.ui.AUTO_DIAGNOSTIC_LIMIT',0),patch('meshbuilder.geometry.diagnostics.diagnose',side_effect=delayed):
             w.rebuild_view();self.assertIn('ещё не выполнена',w.geometry_status.text())
-            w.geometry_check_button.click();self.assertIsNotNone(w._mesh_thread)
+            w.geometry_check_button.click();self.assertIsNotNone(getattr(w,'_mesh_thread',None))
             start=time.monotonic()
             while w._mesh_thread is not None and time.monotonic()-start<10:QTest.qWait(10)
-            critical.assert_not_called()
             self.assertIsNone(w._mesh_thread);self.assertIsNotNone(w.model._diagnostics_cache)
-            self.assertEqual(w.model.get_geometry_diagnostics().status,'ok')
+            report = w.model.get_geometry_diagnostics()
+            self.assertEqual(report.status,'ok')
+            information.assert_called_once_with(w, 'Геометрия сечения', report.text())
     def test_package_and_legacy_api_are_the_same_classes(self):
         from meshbuilder.geometry import BundleModel as NewModel,Subchannel as NewSubchannel
         import importlib
