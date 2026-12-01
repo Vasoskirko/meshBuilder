@@ -1,5 +1,12 @@
 """Native STAR helpers for selected subchannel diagnostics and transient sampling."""
 ANALYSIS_SUPPORT = r'''
+    private void createShearForceReport(Simulation sim,String name,List<? extends NamedObject> parts,int[] counts) {
+        ForceReport force=ownedReport(sim,name,ForceReport.class);
+        force.getDirection().setComponentsAndUnits(0.0,0.0,1.0,sim.getUnitsManager().getObject(""));
+        force.getForceOption().setSelected(ForceReportForceOption.Type.SHEAR);
+        force.getParts().setQuery(null);force.getParts().setObjects(parts);
+        registerReport(sim,force,counts);
+    }
     private void exportHeight(Simulation sim, double length) {
         if (!Double.isFinite(length) || length<=0) throw new IllegalArgumentException("Invalid export height");
         GlobalParameterManager manager=sim.get(GlobalParameterManager.class);
@@ -134,11 +141,13 @@ ANALYSIS_SUPPORT = r'''
             UserFieldFunction magnitude=getOrCreateFF(sim,"MB_WallShearMagnitude","mag($$"+shear.getFunctionName()+")");
             magnitude.setDimensions(pressure);
             scalarReport(sim,"area",prefix+"WallShearMean",rods,magnitude,counts);
-            derivedReport(sim,prefix+"Cf_Wall",reportRef(prefix+"WallShearMean")+" / "+reportRef(prefix+"DynamicPressure_In"),dimless,counts);
+            createShearForceReport(sim,prefix+"ShearForce_Wall",rods,counts);
+            derivedReport(sim,prefix+"Cf_Wall","abs("+reportRef(prefix+"ShearForce_Wall")+") / ("+reportRef(prefix+"RodArea")+" * "+reportRef(prefix+"DynamicPressure_In")+")",dimless,counts);
             derivedReport(sim,prefix+"Darcy_Wall","4 * "+reportRef(prefix+"Cf_Wall"),dimless,counts);
             if (!shell.isEmpty()) {
                 scalarReport(sim,"area",prefix+"ShellShearMean",shell,magnitude,counts);
-                derivedReport(sim,prefix+"Cf_Shell",reportRef(prefix+"ShellShearMean")+" / "+reportRef(prefix+"DynamicPressure_In"),dimless,counts);
+                createShearForceReport(sim,prefix+"ShearForce_Shell",shell,counts);
+                derivedReport(sim,prefix+"Cf_Shell","abs("+reportRef(prefix+"ShearForce_Shell")+") / ("+reportRef(prefix+"ShellArea")+" * "+reportRef(prefix+"DynamicPressure_In")+")",dimless,counts);
                 derivedReport(sim,prefix+"Darcy_Shell","4 * "+reportRef(prefix+"Cf_Shell"),dimless,counts);
             }
         } catch (Exception e) { warn(sim,"  [!] Subchannel wall friction " + number + ": " + e.getMessage()); }

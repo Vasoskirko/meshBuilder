@@ -120,6 +120,17 @@ class AnalysisExportTests(unittest.TestCase):
                         else:
                             self.assertIn(f'shellBoundaries(subchannelRegions.get({number-1}))', call)
 
+    def test_darcy_uses_axial_shear_force_not_shear_magnitude(self):
+        code = self.macro(subchannel_reports=['wall'])
+        self.assertIn('ForceReport force=ownedReport(sim,name,ForceReport.class)', code)
+        self.assertIn('force.getDirection().setComponentsAndUnits(0.0,0.0,1.0', code)
+        self.assertIn('ForceReportForceOption.Type.SHEAR', code)
+        self.assertIn('createShearForceReport(sim,prefix+"ShearForce_Wall",rods,counts)', code)
+        self.assertIn('createShearForceReport(sim,prefix+"ShearForce_Shell",shell,counts)', code)
+        self.assertIn('reportRef(prefix+"ShearForce_Wall")', code)
+        self.assertIn('reportRef(prefix+"RodArea")+" * "+reportRef(prefix+"DynamicPressure_In")', code)
+        self.assertNotIn('reportRef(prefix+"WallShearMean")+" / "+reportRef(prefix+"DynamicPressure_In")', code)
+
     def test_time_means_only_generated_for_hybrid_and_energy_enabled(self):
         steady=self.macro(time_mean_fields=list(MEAN_CHOICES))
         execute=steady[:steady.index('    private double[][] boundaryGeometry')]

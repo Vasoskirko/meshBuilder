@@ -67,6 +67,24 @@ class CheckAnalysis {
         void setDimensions(Dimensions d) { dims=d; } void setDefinition(String d) { definition=d; }
     }
     static class ExpressionReport extends Report {}
+    static class ForceReportForceOption {
+        enum Type { SHEAR }
+        Type type;
+        void setSelected(Type value) { type=value; }
+    }
+    static class ForceDirection {
+        double x,y,z; String units;
+        void setComponentsAndUnits(double a,double b,double c,String u) { x=a;y=b;z=c;units=u; }
+    }
+    static class ForceReport extends Report {
+        ForceDirection direction=new ForceDirection();
+        ForceReportForceOption option=new ForceReportForceOption();
+        ForceDirection getDirection() { return direction; }
+        ForceReportForceOption getForceOption() { return option; }
+        double getReportMonitorValue() {
+            return parts.parts.stream().mapToDouble(p -> ((Boundary)p).axialShearForce).sum()*direction.z;
+        }
+    }
     static class AreaAverageReport extends Report {}
     static class MassFlowAverageReport extends Report {}
     static class SurfaceIntegralReport extends Report { double getReportMonitorValue(){return parts.parts.size()==1 && parts.parts.get(0) instanceof PlaneSection ? ((PlaneSection)parts.parts.get(0)).area : Double.NaN;} }
@@ -76,7 +94,7 @@ class CheckAnalysis {
     static class Boundary extends NamedObject {
         Set<String> roles=new HashSet<>();
         Object type=new WallBoundary();
-        double area;
+        double area,axialShearForce;
         Object getBoundaryType() { return type; }
         String getPresentationName() { return name; }
     }
@@ -180,6 +198,12 @@ class CheckAnalysis {
                 require(report(s,prefix+name).parts.parts.equals(List.of(rod)),name+" changed rod scope");
             Report shellShear=report(s,prefix+"ShellShearMean");
             require(number==1 ? shellShear==null : shellShear.parts.parts.equals(expectedShell),"shell shear scope");
+            ForceReport force=(ForceReport)report(s,prefix+"ShearForce_Wall");
+            require(force.parts.parts.equals(rods),"rod Force scope");
+            require(force.option.type==ForceReportForceOption.Type.SHEAR && force.direction.x==0 && force.direction.y==0 && force.direction.z==1 && force.direction.units.equals(""),"recorded Force API/orientation");
+            require(report(s,prefix+"Cf_Wall").definition.equals("abs("+reportRef(prefix+"ShearForce_Wall")+") / ("+reportRef(prefix+"RodArea")+" * "+reportRef(prefix+"DynamicPressure_In")+")"),"force-based Cf definition");
+            ForceReport shellForce=(ForceReport)report(s,prefix+"ShearForce_Shell");
+            require(number==1 ? shellForce==null : shellForce.parts.parts.equals(expectedShell),"shell Force scope");
             for (String end:List.of("In","Out"))
                 require(report(s,prefix+"Reynolds_"+end).definition.contains(reportRef(prefix+"HydraulicDiameter")),"Re dependency");
             require(((UserFieldFunction)s.fields.entries.get("MB_Reynolds_Sub"+number)).definition.contains(reportRef(prefix+"HydraulicDiameter")),"local Re dependency");
@@ -246,6 +270,17 @@ class CheckAnalysis {
         Simulation wetted=new Simulation();
         wetted.fields.entries.putAll(s.fields.entries);
         c.checkWettedWalls(wetted,options,counts);
+        // Net axial force must cancel opposed shear contributions, unlike mag(tau).
+        Boundary first=new Boundary(),second=new Boundary();
+        first.axialShearForce=3.;second.axialShearForce=-1.;
+        c.createShearForceReport(s,"ForceCheck",List.of(first,second),counts);
+        ForceReport axialForce=(ForceReport)report(s,"ForceCheck");
+        require(axialForce.getReportMonitorValue()==2.,"opposed axial forces not summed before absolute value");
+        double rho=1000.,speed=2.,area=.01;
+        double darcy=4*Math.abs(axialForce.getReportMonitorValue())/(area*.5*rho*speed*speed);
+        require(Math.abs(darcy-.4)<1e-14,"Darcy normalization / factor four");
+        first.axialShearForce=-3.;second.axialShearForce=1.;
+        require(axialForce.getReportMonitorValue()==-2.,"signed force lost");
         // Failure of one field must not claim a valid Reynolds report.
         Simulation missing=new Simulation();missing.fields.entries.putAll(s.fields.entries);missing.fields.entries.remove("DynamicViscosity");
         c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),List.of(),in,out,.05,List.of("hydraulics"),false,false,counts);
