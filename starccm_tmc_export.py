@@ -131,17 +131,23 @@ def write_tmc_bundle(directory,xyz,result,model,settings,progress,unified_option
     if unified_options is not None:raise ValueError('Legacy TMC cannot export TDC_Hybrid; use the native TDC exporter')
     from starccm_macro_generator import generate_starccm_java_macro
     from mesh_subchannel import export_subchannel_plot3d
-    settings=validate_tmc_settings(settings);geometry=reference_geometry(result,model)
+    from starccm_export_geometry import export_geometry, nominal_sections
+    settings=validate_tmc_settings(settings)
+    reference_geometry(result,model)
+    _, domains=export_geometry(result,model)
+    sections=nominal_sections(result,model,domains).values()
+    area=math.fsum(a for a,_ in sections)
+    perimeter=math.fsum(p for _,p in sections)
     directory=Path(directory);names=bundle_names(xyz)
     if not directory.is_dir():raise ValueError('Папка экспорта не существует')
     targets=[directory/name for name in names]
     if any(p.is_symlink() or (p.exists() and not p.is_file()) for p in targets):raise ValueError('Целевой путь не является обычным файлом')
     options=canonical_tmc_options(settings)
-    velocity=settings['mass_flow']/(settings['rho']*geometry['area'])
+    velocity=settings['mass_flow']/(settings['rho']*area)
     fluid=dict(density=settings['rho'],dyn_vis=settings['mu'],cp=settings['cp'],**{'lambda':settings['conductivity']},
         kin_vis=settings['mu']/settings['rho'],prandtl=settings['mu']*settings['cp']/settings['conductivity'],
         t_ref_c=settings['temperature_ref']-273.15,p_ref_mpa=16.2)
-    yp=dict(velocity=velocity,reynolds=settings['rho']*velocity*geometry['hydraulic_diameter']/settings['mu'],delta_y1_m=result.params.h1,y_plus=1.)
+    yp=dict(velocity=velocity,reynolds=4*settings['mass_flow']/(settings['mu']*perimeter),delta_y1_m=result.params.h1,y_plus=1.)
     progress(2,'Генерация комплекта HYBRID/TMC')
     base=generate_starccm_java_macro(xyz,result,model,fluid,yp,options)
     control=render_tmc_macro(settings)

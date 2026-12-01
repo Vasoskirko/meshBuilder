@@ -167,7 +167,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         init_info = QLabel(
             f"Reference Pressure (абсолютное): {self.fluid_props.get('p_ref_mpa', 15.0):g} МПа. "
             f"Initial Pressure (избыточное): 0 Па; температура: {self.fluid_props.get('t_ref_c', 300.0)+273.15:g} K; "
-            f"скорость: (0, 0, {self.yplus_data.get('velocity', 5.62):g}) м/с. "
+            "Скорость U_b вычисляется по Re и исходной геометрии экспортируемой области. "
             "Свойства и начальные поля связаны с параметрами. Условия на границах задаются вручную.", tab_phys)
         init_info.setWordWrap(True); l_tab2.addWidget(init_info)
         self.chk_initialize = QCheckBox("Инициализировать начальные поля при первом запуске (без итераций решателя)", tab_phys)
@@ -190,7 +190,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         lbl_p_info = QLabel(
             f"Текущие значения: ρ = {self.fluid_props.get('density', 725.553):.2f} кг/м³, "
             f"μ = {self.fluid_props.get('dyn_vis', 8.835e-5):.2e} Па·с, "
-            f"Ub = {self.yplus_data.get('velocity', 5.62):.2f} м/с, "
+            f"номинальный Re = {self.yplus_data['reynolds']:g}, "
             f"h1 = {self.yplus_data.get('delta_y1_um', 2.5):.2f} мкм",
             grp_param
         )

@@ -7,7 +7,7 @@ GROUP_SUPPORT = r'''
             if (Arrays.asList("rho","dynvis","kinvis","Cp","lambda","Pr").contains(name)) return "Properties";
             if (Arrays.asList("P_ref","T_ref").contains(name)) return "Reference";
             if (Arrays.asList("P_init","T_init","U_init").contains(name)) return "Initial";
-            if (Arrays.asList("P_wet","S_in","D_hyd","ExportHeight","MB_ExportHeight").contains(name)) return "Geometry";
+            if (Arrays.asList("P_wet","S_in","D_hyd","P_wet_Mesh","S_in_Mesh","D_hyd_Mesh","ExportHeight","MB_ExportHeight").contains(name) || name.matches("S_in_Sub[0-9]+")) return "Geometry";
             if (Arrays.asList("y_plus_target","h1_wall").contains(name)) return "Grid_YPlus";
             return "FlowReference";
         }

@@ -2,7 +2,7 @@ import os
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from copy import deepcopy
 from pathlib import Path
-import tempfile,unittest
+import re, tempfile,unittest
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
 from bundle_geometry import BundleModel
@@ -61,6 +61,9 @@ class TmcExportTests(unittest.TestCase):
             self.assertEqual(len(targets),6)
             base=targets[1].read_text();control=targets[2].read_text()
             self.assertIn('Subchannel_1_Domain',base);self.assertIn('Gap_Sub1_Sub2',base)
+            perimeter = sum(self.model.subchannels[sid].p_wet_mm for sid in (18, 22)) * 1e-3
+            re_nominal = float(re.search(r'"Re_in",\s*([\d.eE+-]+),', base)[1])
+            self.assertAlmostEqual(re_nominal * TMC_DEFAULTS['mu'] * perimeter / 4, TMC_DEFAULTS['mass_flow'])
             self.assertIn('public class TMC_Hybrid',control)
             self.assertIn('Initialize',targets[4].read_text())
             originals={p:p.read_bytes() for p in targets}

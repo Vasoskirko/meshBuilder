@@ -121,10 +121,14 @@ def prepared_surface_catalog(result,model,rod_mode,fuse):
             xx=[x[:-1,:-1],x[1:,:-1],x[1:,1:],x[:-1,1:]];yy=[y[:-1,:-1],y[1:,:-1],y[1:,1:],y[:-1,1:]]
             cells=np.abs(sum(xx[j]*yy[(j+1)%4]-xx[(j+1)%4]*yy[j] for j in range(4)))*.5
             area+=cells.sum();moment+=np.array([(cells*sum(xx)/4).sum(),(cells*sum(yy)/4).sum()])
+        if not np.isfinite(area) or area<=0:
+            raise ValueError(f'Некорректная площадь построенной сетки для подканалов {source_group}.')
         for role in ('Inlet','Outlet'):
             caps.append(dict(id=role if fuse else f'{role}_s{source_group[0]}',role=role,sources=source_group,
                 area=float(area),center=(moment/area).tolist(),normal=[0,0,-1 if role=='Inlet' else 1],shared=False))
-    return dict(domains=[dict(number=d['number'],triangle=d['triangle'].tolist(),rods=[dict(center=[model.rods[r].x*1e-3,model.rods[r].y*1e-3],radius=model.rods[r].diameter*.5e-3) for r in model.subchannels[d['source_id']].rod_ids]) for d in domains],
+    from starccm_export_geometry import nominal_sections
+    return dict(nominal_sections=nominal_sections(result,model,domains),
+                domains=[dict(number=d['number'],triangle=d['triangle'].tolist(),rods=[dict(center=[model.rods[r].x*1e-3,model.rods[r].y*1e-3],radius=model.rods[r].diameter*.5e-3) for r in model.subchannels[d['source_id']].rod_ids]) for d in domains],
                 rods=list(rods.values()),sides=sides,shells=shells,endcaps=caps,fused=fuse)
 
 

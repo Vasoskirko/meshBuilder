@@ -1,4 +1,6 @@
 """Readable final review; does not start solvers or change export options."""
+from math import fsum
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLabel,QPushButton,QCheckBox,QSizePolicy
 from starccm_compact_ui import box,label_help
@@ -41,6 +43,14 @@ def refresh(d):
     cards=d.summary_cards;fuse=d.rb_inter_fuse.isChecked();unsteady=d.simulation_mode.currentData()=='unsteady';tdc=d.tdc_enabled.isChecked()
     on=lambda value:'включено' if value else 'выключено'
     cards['mesh'].setText(f'{d.sub_count} подканалов · '+('Fuse · один регион' if fuse else 'отдельные регионы')+'\nСтенки: '+d.rod_choice.currentText()+f'\nНазначено пар границ: {len(d._pairs)}; одиночных условий: {len(d._conditions)}')
+    catalog=d._surface_catalog
+    if catalog.get('nominal_sections'):
+        nominal=fsum(area for area, _ in catalog['nominal_sections'].values())
+        mesh=fsum(cap['area'] for cap in catalog['endcaps'] if cap['role']=='Inlet')
+        delta=100*(mesh-nominal)/nominal
+        cards['mesh'].setText(cards['mesh'].text()+
+            f'\nПлощадь: номинальная {nominal*1e6:.6g} мм² · сетка {mesh*1e6:.6g} мм²'
+            f'\nОтклонение сеточной площади: {delta:+.4g}%')
     cards['physics'].setText(d.simulation_mode.currentText()+' · '+d.turbulence_choice.currentText()+'\nСвойства: '+d.property_choice.currentText()+'\nУравнение энергии: '+on(d.chk_thermal.isChecked())+'\nНагрев ТВЭЛ: '+on(d.heat_enabled.isChecked() and d.chk_thermal.isChecked())+'\nГравитация: '+(d.combo_gravity.currentText() if d.chk_gravity.isChecked() else 'выключена'))
     if d.rb_eos_iapws.isChecked():
         cards['physics'].setText(cards['physics'].text()+'\nμ: '+d.viscosity_method.currentText()+' · λ: '+d.conductivity_method.currentText())

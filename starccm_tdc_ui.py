@@ -57,7 +57,7 @@ def install(d):
     mf.addRow(label_help('Температурная разность','На шаге: T_b=∫ρu_zT/∫ρu_z, затем трапецеидальное усреднение по длине и среднее по времени. Более высокий q не гарантирует, что A горячее: проверь фактическую ΔT после разгона.'),QLabel('ΔT = T_A − T_B; потоковые, средние по длине'))
     d.tdc_sections_hint=QLabel();mf.addRow('Сечения',d.tdc_sections_hint)
     parts=QPushButton('Настроить сечения');parts.clicked.connect(lambda:d.tabs.setCurrentIndex(2));mf.addRow('',parts)
-    d.tdc_g_ref=QLabel();mf.addRow(label_help('Опорный массовый поток','Общий аналитический G=ρU_b из калькулятора y+. Определение G сохраняется; это не равенство фактических скоростей разных подканалов.'),d.tdc_g_ref)
+    d.tdc_g_ref=QLabel();mf.addRow(label_help('Опорный массовый поток','Общий номинальный массовый поток ρU_b по Re и исходной геометрии. Фактические скорости в подканалах измеряются отдельно.'),d.tdc_g_ref)
     mf.addRow(label_help('Минимальная |ΔT|, K','Ниже порога коэффициент не публикуется; средние и исходные данные сохраняются.'),d.tmc_fields['min_delta_t']);d.tmc_fields['min_delta_t'].show()
     d.tdc_balance_tol=NumberField(.05,minimum=1e-12,maximum=1.);d.tdc_balance_tol.setMaximumWidth(120)
     mf.addRow(label_help('Допуск баланса, доля','Проверяются два остатка для целевого соединения и согласованность измеренных парных интерфейсов. Это не статистическая погрешность.'),d.tdc_balance_tol)
@@ -128,8 +128,8 @@ def install(d):
             update_status()
             d.tdc_sections_hint.setText(f'{d.spin_sub_n_planes.value()} общих сечений на подканал; вход/выход — стороны интерфейса')
             try:
-                from starccm_flow_defaults import calculator_mass_flow
-                cap=next(r for r in cat.get('endcaps',[]) if r['role']=='Inlet');g=calculator_mass_flow(cat,d.read_fluid(),d.yplus_data,cap['id'])/cap['area'];d.tdc_g_ref.setText(f'ρU_b = {g:.6g} кг/(м²·с)')
+                from starccm_flow_defaults import nominal_bulk_velocity
+                fluid=d.read_fluid();g=fluid['density']*nominal_bulk_velocity(cat,fluid,d.yplus_data);d.tdc_g_ref.setText(f'ρU_b = {g:.6g} кг/(м²·с)')
             except (ValueError,KeyError,StopIteration):d.tdc_g_ref.setText('Проверь геометрию, Re и свойства')
         finally:d._tdc_busy=False
     def target_changed():

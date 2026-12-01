@@ -164,7 +164,7 @@ class CheckAnalysis {
             require(shell.equals(expectedShell),"incorrect shell scope for source "+number);
             List<Boundary> rods=rodBoundaries(source);
             require(rods.equals(List.of(rod)),"incorrect rod scope");
-            createSubchannelAnalysis(s,number,List.of(source),rods,shell,section,section,length,options,true,counts);
+            createSubchannelAnalysis(s,number,List.of(source),rods,shell,section,section,length,options,true,true,counts);
             String prefix="Sub"+number+"_";
             String rodRef=reportRef(prefix+"RodArea");
             String area=number==1 ? rodRef : "("+rodRef+" + "+reportRef(prefix+"ShellArea")+")";
@@ -192,7 +192,7 @@ class CheckAnalysis {
         }
         PlaneSection in=new PlaneSection(),out=new PlaneSection();Region region=new Region();Boundary wall=new Boundary();
         List<String> options=List.of("geometry","hydraulics","wall","thermal");int[] counts={0,0};
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,true,counts);
         require(c.warnings.isEmpty(),c.warnings.toString());
         require(s.reports.entries.get("Sub2_Volume") instanceof VolumeIntegralReport,"volume report type");
         require(((Report)s.reports.entries.get("Sub2_RodArea")).parts.parts.equals(List.of(wall)),"source wall scope");
@@ -204,14 +204,22 @@ class CheckAnalysis {
         require(temp instanceof MassFlowAverageReport && temp.field==s.fields.getFunction("Temperature"),"bulk temperature weighting");
         String re=((Report)s.reports.entries.get("Sub2_Reynolds_In")).definition;
         require(re.equals("abs(${Sub2_MassFlow_InReport}) * ${Sub2_HydraulicDiameterReport} / (${Sub2_Area_InReport} * ${Sub2_Viscosity_InReport})"),re);
+        require(report(s,"Sub2_BulkSpeed_In").definition.equals("abs(${Sub2_MassFlow_InReport}) / (${Sub2_Density_InReport} * ${Sub2_Area_InReport})"),"constant-density bulk speed");
+        require(report(s,"Sub2_BulkSpeed_Out").definition.equals("abs(${Sub2_MassFlow_OutReport}) / (${Sub2_Density_OutReport} * ${Sub2_Area_OutReport})"),"constant-density outlet speed");
+        Simulation iapws=new Simulation();
+        iapws.fields.entries.putAll(s.fields.entries);
+        c.createSubchannelAnalysis(iapws,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,false,counts);
+        require(report(iapws,"Sub2_BulkSpeed_In")==null,"constant-density report generated for IAPWS");
+        require(report(iapws,"Sub2_Reynolds_In").definition.equals(re),"IAPWS Reynolds definition changed");
+        require(report(iapws,"Sub2_Viscosity_In").field==iapws.fields.getFunction("DynamicViscosity"),"IAPWS viscosity must be local");
         int n=s.reports.entries.size();
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,true,counts);
         require(s.reports.entries.size()==n,"duplicate reports on rerun");
         // Reproduce unavailable pre-initialization periodic surfaces. AREA must
         // use a regular interior cut, but solution/flow reports keep the sides.
         Boundary periodicIn=new Boundary(),periodicOut=new Boundary();PlaneSection geometry=new PlaneSection();
         Report priorArea=(Report)s.reports.entries.get("Sub2_Area_In");
-        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),periodicIn,periodicOut,geometry,.05,options,true,counts);
+        c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),periodicIn,periodicOut,geometry,.05,options,true,true,counts);
         SurfaceIntegralReport areaIn=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_In");
         SurfaceIntegralReport areaOut=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_Out");
         require(areaIn==priorArea && s.reports.entries.size()==n,"area report type/identity changed");
@@ -240,7 +248,7 @@ class CheckAnalysis {
         c.checkWettedWalls(wetted,options,counts);
         // Failure of one field must not claim a valid Reynolds report.
         Simulation missing=new Simulation();missing.fields.entries.putAll(s.fields.entries);missing.fields.entries.remove("DynamicViscosity");
-        c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),List.of(),in,out,.05,List.of("hydraulics"),false,counts);
+        c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),List.of(),in,out,.05,List.of("hydraulics"),false,false,counts);
         require(!missing.reports.entries.containsKey("Sub1_Reynolds_In"),"Re created with missing viscosity");
     }
 }

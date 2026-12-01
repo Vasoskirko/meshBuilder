@@ -64,12 +64,12 @@ ANALYSIS_SUPPORT = r'''
     private String reportRef(String name) { return "${" + name + "Report}"; }
     private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
             List<? extends NamedObject> rods, List<? extends NamedObject> shell, NamedObject inlet, NamedObject outlet, double length,
-            List<String> choices, boolean thermal, int[] counts) {
-        createSubchannelAnalysis(sim,number,domain,rods,shell,inlet,outlet,null,length,choices,thermal,counts);
+            List<String> choices, boolean thermal, boolean constantDensity, int[] counts) {
+        createSubchannelAnalysis(sim,number,domain,rods,shell,inlet,outlet,null,length,choices,thermal,constantDensity,counts);
     }
     private void createSubchannelAnalysis(Simulation sim, int number, List<? extends NamedObject> domain,
             List<? extends NamedObject> rods, List<? extends NamedObject> shell, NamedObject inlet, NamedObject outlet, NamedObject geometrySection, double length,
-            List<String> choices, boolean thermal, int[] counts) {
+            List<String> choices, boolean thermal, boolean constantDensity, int[] counts) {
         String prefix="Sub"+number+"_";
         List<NamedObject> in=Collections.singletonList(inlet), out=Collections.singletonList(outlet);
         // Geometry is invariant along this straight extrusion. Before initialization
@@ -114,6 +114,12 @@ ANALYSIS_SUPPORT = r'''
             scalarReport(sim,"area",prefix+"Pressure_In",in,analysisField(sim,"Pressure"),counts);
             scalarReport(sim,"area",prefix+"Pressure_Out",out,analysisField(sim,"Pressure"),counts);
             derivedReport(sim,prefix+"PressureDrop",reportRef(prefix+"Pressure_In")+" - "+reportRef(prefix+"Pressure_Out"),pressure,counts);
+            if (constantDensity) {
+                Dimensions velocity=Dimensions.Builder().length(1).time(-1).build();
+                for (String end : Arrays.asList("In","Out"))
+                    derivedReport(sim,prefix+"BulkSpeed_"+end,"abs("+reportRef(prefix+"MassFlow_"+end)+") / ("+
+                        reportRef(prefix+"Density_"+end)+" * "+reportRef(prefix+"Area_"+end)+")",velocity,counts);
+            }
             derivedReport(sim,prefix+"Reynolds_In","abs("+reportRef(prefix+"MassFlow_In")+") * "+reportRef(prefix+"HydraulicDiameter")+
                 " / ("+reportRef(prefix+"Area_In")+" * "+reportRef(prefix+"Viscosity_In")+")",dimless,counts);
             derivedReport(sim,prefix+"Reynolds_Out","abs("+reportRef(prefix+"MassFlow_Out")+") * "+reportRef(prefix+"HydraulicDiameter")+

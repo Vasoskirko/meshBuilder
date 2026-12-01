@@ -181,6 +181,7 @@
 | `HydraulicDiameter` | `4 Area_In / WettedPerimeter`, м |
 | `MassFlow_In`, `MassFlow_Out` | Знаковый расход через сечения с нормалью +Z, кг/с |
 | `Density_In/Out`, `Viscosity_In/Out` | Средние по площади нативные Density и DynamicViscosity на входе/выходе |
+| `BulkSpeed_In/Out` | Модуль массового расхода, делённый на плотность и измеренную сеточную площадь, м/с. Для постоянной плотности |
 | `BulkAxialVelocity_In/Out` | Средняя по площади осевая скорость `Velocity[2]`, м/с; знак сохраняется |
 | `Pressure_In/Out`, `PressureDrop` | Средние по площади статические давления и разность вход−выход, Па |
 | `Reynolds_In/Out` | `abs(mdot) Dh / (A mu_A)` для соответствующего сечения |
@@ -271,7 +272,7 @@ IAPWS не заменяется постоянными свойствами: д�
 
 | Корень | Подгруппы |
 |---|---|
-| `meshBuilder_Parameters` | `Properties` (rho, dynvis, kinvis, Cp, lambda, Pr), `Reference` (P_ref, T_ref), `Initial` (P_init, T_init), `Geometry` (P_wet, S_in, D_hyd, ExportHeight), `FlowReference` (Re_in, rhoW_in, U_b, G_subchannel), `Grid_YPlus` (y_plus_target, h1_wall) |
+| `meshBuilder_Parameters` | `Properties` (rho, dynvis, kinvis, Cp, lambda, Pr), `Reference` (P_ref, T_ref), `Initial` (P_init, T_init), `Geometry` (номинальные P_wet, S_in, D_hyd, площади S_in_SubN, сеточные P_wet_Mesh, S_in_Mesh, D_hyd_Mesh, ExportHeight), `FlowReference` (Re_in, rhoW_in, U_b, G_subchannel), `Grid_YPlus` (y_plus_target, h1_wall) |
 | `meshBuilder_FieldFunctions` | `MeshQuality` (нативные ссылки качества и бинарные маски Bad), `Coordinates`, `SubchannelMasks`, `Flow`, `Wall`, `Balances` |
 | `meshBuilder_Reports` | `MeshQuality`, `Geometry`, `Flow`, `Wall`, `Thermal`, `Balances`, при наличии — `Gaps` |
 | `meshBuilder_Monitors` | `MeanFields` (Field Mean Monitors), `Flow`, `Wall`, `Thermal`, `Balances`; для ранее созданных статических мониторов — `LegacyStatic` |

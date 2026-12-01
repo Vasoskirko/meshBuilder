@@ -11,7 +11,8 @@ from starccm_group_support import GROUP_SUPPORT
 from starccm_audit_support import AUDIT_SUPPORT
 from starccm_export_profile import FIELD_CHOICES, REPORT_CHOICES, MEAN_CHOICES
 from yplus_calculator import export_yplus_data
-from starccm_export_geometry import export_geometry, plane_positions, domain_expression, plane_label, shared_gap_sections
+from starccm_export_geometry import (export_geometry, mesh_section_geometry, nominal_sections,
+                                    plane_positions, domain_expression, plane_label, shared_gap_sections)
 from typing import Dict, Any, List
 from pathlib import Path
 import numpy as np
@@ -48,27 +49,10 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     zone_groups=block_groups(mesh_result)
     subchannels_count=len(zone_groups)
 
-    # Точный расчет геометрических параметров живого сечения и смоченного периметра:
-    s_in_total = 0.0
-    for bx, by in blocks:
-        dx1 = bx[1:, 1:] - bx[:-1, :-1]; dy1 = by[1:, 1:] - by[:-1, :-1]
-        dx2 = bx[:-1, 1:] - bx[1:, :-1]; dy2 = by[:-1, 1:] - by[1:, :-1]
-        s_in_total += float((0.5 * np.abs(dx1 * dy2 - dy1 * dx2)).sum())
-
+    s_in_mesh, p_wet_mesh = mesh_section_geometry(mesh_result)
     if getattr(mesh_result,'physical_plan',None) is not None:
-        from mesh_interface_diagnostics import face_nodes
-        p_wet_total=sum(float(np.linalg.norm(np.diff(face_nodes(blocks[f.block],f.face),axis=0),axis=1).sum())
-                        for f in mesh_result.physical_plan.physical_faces if f.kind in ('rod','shell'))
         if not options.get('inner_fuse',True):raise ValueError('Подготовленный план требует объединения внутренних блоков.')
         if workflow and workflow.get('tdc_enabled'):raise ValueError('TDC для подготовленной стеночной схемы ещё не проверен.')
-    else:
-        p_wet_total = 0.0
-        for idx, (bx, by) in enumerate(blocks):
-            starts_at_wall = mesh_result.wall_starts[idx] if hasattr(mesh_result, "wall_starts") and idx < len(mesh_result.wall_starts) else True
-            x_w, y_w = (bx[:, 0], by[:, 0]) if starts_at_wall else (bx[:, -1], by[:, -1])
-            p_wet_total += float(np.hypot(np.diff(x_w), np.diff(y_w)).sum())
-    if p_wet_total <= 1e-9: p_wet_total = 0.0285885
-    if s_in_total <= 1e-12: s_in_total = 5.22986e-5
 
     # Длина канала L_z (по оси Z):
     lz_m = 0.050
@@ -165,6 +149,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     signatures, domains = export_geometry(mesh_result, bundle_model)
     if inter_fuse and len(domains) != subchannels_count:
         raise ValueError("Для анализа подканалов после Fuse нужна геометрия исходных подканалов")
+    sections = catalog['nominal_sections'] if catalog and domains else nominal_sections(mesh_result, bundle_model, domains)
+    s_in_total = math.fsum(area for area, _ in sections.values())
+    p_wet_total = math.fsum(perimeter for _, perimeter in sections.values())
     physical_plan = getattr(mesh_result, 'physical_plan', None)
     shell_sources = {face.source_id for face in physical_plan.physical_faces if face.kind == 'shell'} if physical_plan else set()
     sub_centers = [d["center"] for d in domains]
@@ -576,7 +563,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('            ElementCountReport check = sim.getReportManager().createReport(ElementCountReport.class);')
     c.append('            try { check.getParts().setObjects(subchannelRegions); double cells=check.getReportMonitorValue(); if (!Double.isFinite(cells) || Math.abs(cells-expectedCells)>.5) throw new IllegalStateException("Managed mesh cell count changed; use a new simulation."); }')
     c.append('            finally { sim.getReportManager().remove(check); }')
-    c.append('            sim.println("Same export detected: update managed analysis only; mesh, physics and boundary conditions retained.");')
+    c.append('            sim.println("Same export detected: update managed analysis only; mesh, parameters and boundary conditions retained. Use a new simulation to apply the nominal reference geometry.");')
     c.append('            for (Region region : subchannelRegions) for (Boundary b : region.getBoundaryManager().getBoundaries()) {')
     c.append('                if (tagged(b,"meshBuilder.Role.Inlet")) allInlets.add(b);')
     c.append('                if (tagged(b,"meshBuilder.Role.Outlet")) allOutlets.add(b);')
@@ -606,10 +593,13 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     else:
         c.append('        createParam(sim,gpm,null,"T_init",0.0,"K",Dimensions.Builder().temperature(1).build(),"${T_ref}");')
     c.append('        if (' + str(create_params or needs_analytic_flow or needs_analytic_velocity).lower() + ') {')
-    c.append('        createParam(sim, gpm, null, "Re_in", ' + f"{re_in:.1f}" + ', "", null, null);')
-    c.append('        createParam(sim, gpm, null, "P_wet", ' + f"{p_wet_total:.8e}" + ', "m", Dimensions.Builder().length(1).build(), null);')
-    c.append('        createParam(sim, gpm, null, "S_in", ' + f"{s_in_total:.8e}" + ', "m^2", Dimensions.Builder().length(2).build(), null);')
+    c.append('        createParam(sim, gpm, null, "Re_in", ' + repr(re_in) + ', "", null, null);')
+    c.append('        createParam(sim, gpm, null, "P_wet", ' + f"{p_wet_total:.16e}" + ', "m", Dimensions.Builder().length(1).build(), null);')
+    c.append('        createParam(sim, gpm, null, "S_in", ' + f"{s_in_total:.16e}" + ', "m^2", Dimensions.Builder().length(2).build(), null);')
     c.append('        createParam(sim, gpm, null, "D_hyd", 0.0, "m", Dimensions.Builder().length(1).build(), "4*${S_in}/${P_wet}");')
+    c.append(f'        createParam(sim, gpm, null, "S_in_Mesh", {s_in_mesh:.16e}, "m^2", Dimensions.Builder().length(2).build(), null);')
+    c.append(f'        createParam(sim, gpm, null, "P_wet_Mesh", {p_wet_mesh:.16e}, "m", Dimensions.Builder().length(1).build(), null);')
+    c.append('        createParam(sim, gpm, null, "D_hyd_Mesh", 0.0, "m", Dimensions.Builder().length(1).build(), "4*${S_in_Mesh}/${P_wet_Mesh}");')
     c.append('        createParam(sim, gpm, null, "rhoW_in", 0.0, "kg/m^2-s", Dimensions.Builder().mass(1).length(-2).time(-1).build(), "${Re_in}*${dynvis}/${D_hyd}");')
     c.append('        createParam(sim, gpm, null, "U_b", 0.0, "m/s", Dimensions.Builder().length(1).time(-1).build(), "${rhoW_in}/${rho}");')
     c.append('        createParam(sim, gpm, null, "G_subchannel", 0.0, "kg/s", Dimensions.Builder().mass(1).time(-1).build(), "${rho}*${U_b}*${S_in}");')
@@ -658,8 +648,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                     definition='${G_subchannel}'
                     if not inter_fuse:
                         cap=next(row for row in catalog['endcaps'] if row['id']==pair['first'])
-                        area_name=f'S_in_Sub{cap["sources"][0]}'
-                        c.append(f'        createParam(sim,sim.get(GlobalParameterManager.class),null,"{area_name}",{cap["area"]:.16e},"m^2",Dimensions.Builder().length(2).build(),null);')
+                        source=cap['sources'][0]
+                        area_name=f'S_in_Sub{source}'
+                        c.append(f'        createParam(sim,sim.get(GlobalParameterManager.class),null,"{area_name}",{sections[source][0]:.16e},"m^2",Dimensions.Builder().length(2).build(),null);')
                         definition+='*${'+area_name+'}/${S_in}'
                 else:
                     definition=f'{pair["mass_flow"]:.16e}'
@@ -834,9 +825,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 area_name=plane_label(f"Subchannel_{number}_Section",area_pos,lz_m)
                 c.append(f'            createPlaneSection(sim,labCoord,uLen,sourceParts.get({number-1}),"{area_name}",lz*{area_pos:.17g});')
                 geometry_arg=f'(PlaneSection)sim.getPartManager().getObject("{area_name}")'
-                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},{str(not use_iapws).lower()},reportCounts);')
             else:
-                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},reportCounts);')
+                c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},{str(not use_iapws).lower()},reportCounts);')
     if gap_sections:
         for gap in shared_gap_sections(domains):
             a, b = gap['a'], gap['b']

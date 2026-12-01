@@ -1,7 +1,7 @@
 """Stable source identities shared by preview, heat table and Java generation."""
 from collections import defaultdict
 import numpy as np
-from starccm_export_geometry import export_geometry,surface_signature
+from starccm_export_geometry import export_geometry,nominal_sections,surface_signature
 
 
 def surface_catalog(result,model,rod_mode='sectors_60',fuse=False):
@@ -60,10 +60,13 @@ def surface_catalog(result,model,rod_mode='sectors_60',fuse=False):
             ys=[y[:-1,:-1],y[1:,:-1],y[1:,1:],y[:-1,1:]]
             cell=np.abs(sum(xs[j]*ys[(j+1)%4]-xs[(j+1)%4]*ys[j] for j in range(4)))*.5
             area+=cell.sum();moment+=np.array([(cell*sum(xs)/4).sum(),(cell*sum(ys)/4).sum()])
+        if not np.isfinite(area) or area<=0:
+            raise ValueError(f'Некорректная площадь построенной сетки для подканалов {group}.')
         for role in ('Inlet','Outlet'):
             key=role if fuse else f'{role}_s{group[0]}'
             caps.append(dict(id=key,role=role,sources=group,area=float(area),center=(moment/area).tolist(),normal=[0,0,-1 if role=='Inlet' else 1],shared=False))
-    return dict(domains=[dict(number=d['number'],triangle=d['triangle'].tolist(),rods=[dict(center=[model.rods[r].x*1e-3,model.rods[r].y*1e-3],radius=model.rods[r].diameter*.5e-3) for r in model.subchannels[d['source_id']].rod_ids]) for d in domains],rods=list(rods.values()),sides=sides,endcaps=caps,fused=fuse)
+    return dict(nominal_sections=nominal_sections(result,model,domains),
+        domains=[dict(number=d['number'],triangle=d['triangle'].tolist(),rods=[dict(center=[model.rods[r].x*1e-3,model.rods[r].y*1e-3],radius=model.rods[r].diameter*.5e-3) for r in model.subchannels[d['source_id']].rod_ids]) for d in domains],rods=list(rods.values()),sides=sides,endcaps=caps,fused=fuse)
 
 
 def validate_pairs(pairs,catalog):

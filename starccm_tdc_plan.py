@@ -4,7 +4,7 @@ import math
 import re
 from starccm_tdc_paths import account_paths
 from starccm_surface_catalog import surface_catalog, validate_pairs
-from starccm_flow_defaults import calculator_mass_flow
+from starccm_flow_defaults import calculator_mass_flow, nominal_bulk_velocity
 from starccm_time_schedule import schedule
 
 TDC_DEFAULTS=dict(target_components=True,target='',path_methods={},path_reports={},scalar_diffusion_confirmed=False,a=1,b=2,gaps=[],equivalent=False,min_delta_t=.01,balance_tolerance=.05,
@@ -61,10 +61,7 @@ def build_plan(result,model,options,fluid,yplus=None):
     minimum=time['warmup']+w['blocks_per_run']*time['block']
     if w['end_time'] and w['end_time']+dt*1e-8<minimum:raise ValueError(f'TDC: после округления этапов окончание должно быть не меньше {minimum:.12g} с')
     time['end']=math.ceil((w['end_time'] or minimum)/dt-1e-12)*dt;time['minimum']=minimum
-    cap=next(r for r in cat['endcaps'] if r['role']=='Inlet')
-    mass=calculator_mass_flow(cat,fluid,yplus or {},cap['id'])
-    g=mass/cap['area']
-    # Separate regions: calculator may supply per-source mass; G stays a common reference.
+    g=fluid['density']*nominal_bulk_velocity(cat,fluid,yplus or {})
     source_cat=surface_catalog(result,model,options['rod_wall_mode'],False)
     volumes={r['sources'][0]:r['area']*result.params.z_len for r in source_cat['endcaps'] if r['role']=='Inlet'}
     return dict(target=target,paths=paths,all_paths=all_paths,volumes=volumes,settings=v,catalog=cat,exchanges=exchanges,area=target['area'],

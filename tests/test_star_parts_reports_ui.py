@@ -47,6 +47,11 @@ class PartsReportsTests(unittest.TestCase):
         d.topology_choice.setCurrentIndex(1)
         fused=calculator_mass_flow(d._surface_catalog,d.read_fluid(),d.yplus_data,'Inlet')
         self.assertAlmostEqual(fused,expected*4,10)
+        d.tabs.setCurrentWidget(d.summary_tab)
+        geometry=d.summary_cards['mesh'].text()
+        self.assertIn('Площадь: номинальная',geometry)
+        self.assertIn('Отклонение сеточной площади',geometry)
+
     def test_fully_developed_links_analytic_reference_even_without_optional_parameters(self):
         from starccm_macro_generator import generate_starccm_java_macro
         for fuse in (False,True):
@@ -64,7 +69,7 @@ class PartsReportsTests(unittest.TestCase):
             self.assertNotIn('createParam(sim,sim.get(GlobalParameterManager.class),null,"U_b",',code)
             if fuse:self.assertNotIn('"S_in_Sub1"',code)
             else:
-                area=next(row['area'] for row in d._surface_catalog['endcaps'] if row['id']=='Inlet_s1')
+                area=d._surface_catalog['nominal_sections'][1][0]
                 self.assertIn(f'"S_in_Sub1",{area:.16e}',code)
             # Required reference parameters must not remain behind an if(false).
             prefix=code[:code.index('createParam(sim, gpm, null, "Re_in"')]

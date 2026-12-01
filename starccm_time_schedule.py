@@ -1,13 +1,12 @@
 """Physical-time planning; block count is a budget, not independent statistics."""
 import math
-from starccm_flow_defaults import calculator_mass_flow
+from starccm_flow_defaults import nominal_bulk_velocity
 
 
 def schedule(workflow,catalog,fluid,yplus,height,dt):
     flight=None
     if catalog.get('endcaps'):
-        cap=next(r for r in catalog['endcaps'] if r['role']=='Inlet')
-        velocity=calculator_mass_flow(catalog,fluid,yplus,cap['id'])/(fluid['density']*cap['area'])
+        velocity=nominal_bulk_velocity(catalog,fluid,yplus)
         flight=height/velocity
     if workflow['time_input_mode']=='passes':
         if flight is None:raise ValueError('Для числа пролётов нужна построенная геометрия и опорная скорость')

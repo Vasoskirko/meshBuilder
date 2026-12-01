@@ -1,16 +1,24 @@
-"""The same Reynolds-based bulk velocity used by the native export parameters."""
+"""Nominal reference flow derived from the original source sections."""
 import math
-import numpy as np
 
 
-def calculator_mass_flow(catalog,fluid,yplus,surface):
-    cap=next((r for r in catalog.get('endcaps',[]) if r['id']==surface),None)
-    if cap is None:raise ValueError('Для расчётного расхода выберите вход или выход')
-    area=sum(r['area'] for r in catalog['endcaps'] if r['role']=='Inlet')
-    perimeter=sum(float(np.linalg.norm(np.diff(line,axis=0),axis=1).sum()) for r in [*catalog['rods'],*catalog.get('shells',[])] for line in r['lines'])
-    re=float(yplus.get('reynolds',yplus.get('re',200000.)))
-    mu=float(fluid['dyn_vis']);rho=float(fluid['density'])
-    if any(not math.isfinite(v) or v<=0 for v in (area,perimeter,re,mu,rho)):raise ValueError('Проверьте Re, свойства и геометрию для расчёта расхода')
-    dh=4*area/perimeter
-    velocity=re*mu/(rho*dh)
-    return rho*velocity*cap['area']
+def nominal_area(catalog, cap):
+    return math.fsum(catalog['nominal_sections'][number][0] for number in cap['sources'])
+
+
+def nominal_bulk_velocity(catalog, fluid, yplus):
+    sections = catalog['nominal_sections'].values()
+    area = math.fsum(a for a, _ in sections)
+    perimeter = math.fsum(p for _, p in sections)
+    re = float(yplus.get('reynolds', yplus.get('re', 200000.)))
+    mu, rho = float(fluid['dyn_vis']), float(fluid['density'])
+    if any(not math.isfinite(v) or v <= 0 for v in (area, perimeter, re, mu, rho)):
+        raise ValueError('Проверьте Re, свойства и номинальную геометрию для расчёта расхода')
+    return re * mu / (rho * (4 * area / perimeter))
+
+
+def calculator_mass_flow(catalog, fluid, yplus, surface):
+    cap = next((row for row in catalog.get('endcaps', []) if row['id'] == surface), None)
+    if cap is None:
+        raise ValueError('Для расчётного расхода выберите вход или выход')
+    return fluid['density'] * nominal_bulk_velocity(catalog, fluid, yplus) * nominal_area(catalog, cap)
