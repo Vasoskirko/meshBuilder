@@ -26,8 +26,8 @@ class NativeTdcTests(unittest.TestCase):
             self.assertIn(name+'_ResultValid',code)
         self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
         self.assertIn('field(monitorName+"Monitor")',code)
-        self.assertIn('acceptedCandidateMonitor("Live_TDC_Candidate","Live_ResultValid",window_AllTime)',code)
-        self.assertIn('event.setMonitor(flag)',code)
+        self.assertIn('scheduledReportMonitor("Live_TDC_Provisional",window_AllTime)',code)
+        self.assertNotIn('event.setMonitor(flag)',code)
         self.assertIn('report("CFL_Max",MaxReport.class)',code)
         self.assertIn('average("CFL_VolumeMean",modelRegions,cfl,true,true)',code)
         self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
@@ -54,26 +54,41 @@ class NativeTdcTests(unittest.TestCase):
     def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)
         expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
-        values={'t_statistic':1.,'t_end':3.,'timeStep':.1,'Cp':2.,'Time':3.,
+        values={'t_statistic':1.,'t_end':3.,'timeStep':.1,'Cp':2.,'Time':3.1,
             'TDC_AllTime_A_Exchange_NoStorageReport':12.,'TDC_AllTime_B_Exchange_NoStorageReport':-11.,
             'TDC_AllTime_A_OtherOutReport':0.,'TDC_AllTime_B_OtherOutReport':0.,
             'TDC_Energy_Start_AReport':0.,'TDC_Energy_End5_AReport':4.,
             'TDC_Energy_Start_BReport':2.,'TDC_Energy_End5_BReport':0.,
             'TDC_A_SensibleEnergyReport':4.,'TDC_B_SensibleEnergyReport':0.,
-            'TDC_AllTime_DeltaT_BulkLengthReport':2.,'TDC_AllTime_MassFluxRefReport':5.}
+            'TDC_AllTime_DeltaT_BulkLengthReport':2.,'TDC_AllTime_MassFluxRefReport':5.,
+            'TDC_AllTime_Target_A_AdvectiveReport':8.,'TDC_AllTime_Target_A_DiffusiveReport':2.}
+        values.update(TDC_AllTime_A_MassResidualReport=0.,TDC_AllTime_B_MassResidualReport=0.)
         def evaluate(name):
-            expr=re.sub(r'\$\{([^}]+)\}',lambda m:str(values[m[1]]),expressions[name]).replace('$Time',str(values['Time'])).replace('&&',' and ')
-            if '?' in expr:expr=expr.split('?')[0]
-            result=eval(expr,{'__builtins__':{}},{'abs':abs,'max':max})
+            from test_tdc_physics_revision import evaluate as eval_expression
+            result=eval_expression(expressions[name],values)
             values['TDC_'+name+'Report']=result;return result
         self.assertAlmostEqual(evaluate('AllTime_Exchange_A_W'),10.)
         self.assertAlmostEqual(evaluate('AllTime_Exchange_B_W'),10.)
-        evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative')
+        evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative');evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_MassBalanceRelative')
         self.assertTrue(evaluate('AllTime_ResultValid'))
         self.assertAlmostEqual(evaluate('AllTime_TDC_Candidate'),10/(plan['area']*2*5*2))
+        values['TDC_AllTime_A_MassResidualReport']=1.
+        evaluate('AllTime_MassBalanceRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
+        values['TDC_AllTime_A_MassResidualReport']=0.
+        evaluate('AllTime_MassBalanceRelative');evaluate('AllTime_ResultValid')
+        values['TDC_AllTime_DeltaT_BulkLengthReport']=0.
+        self.assertFalse(evaluate('AllTime_ResultValid'))
+        self.assertEqual(evaluate('AllTime_TDC_Candidate'),0.)
+        values['TDC_AllTime_DeltaT_BulkLengthReport']=2.
+        evaluate('AllTime_ResultValid')
+        values['TDC_AllTime_Target_A_DiffusiveReport']=7.
+        evaluate('AllTime_TargetClosureRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
+        values['TDC_AllTime_Target_A_DiffusiveReport']=2.
+        evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_ResultValid')
         evaluate('Live_Exchange_A_W');evaluate('Live_Exchange_B_W');evaluate('Live_BalanceRelative')
-        self.assertTrue(evaluate('Live_ResultValid'))
-        values['Time']=3.1;self.assertFalse(evaluate('Live_ResultValid'));values['Time']=3.
+        self.assertFalse(evaluate('Live_BalanceReady'))
+        values['Time']=3.;self.assertTrue(evaluate('Live_BalanceReady'))
+        self.assertFalse(evaluate('AllTime_ResultValid'));values['Time']=3.1
         values['TDC_AllTime_B_Exchange_NoStorageReport']=0.
         evaluate('AllTime_Exchange_B_W');evaluate('AllTime_BalanceRelative')
         self.assertFalse(evaluate('AllTime_ResultValid'))
@@ -82,7 +97,7 @@ class NativeTdcTests(unittest.TestCase):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()
         if command is None:self.skipTest('JDK unavailable; compile contracts are not Siemens SDK')
-        for scenario in ("fuse","separate","scalars_only"):
+        for scenario in ("fuse","separate","scalars_only","max_blocks","no_components"):
             separate=scenario=="separate"
             with self.subTest(scenario=scenario),tempfile.TemporaryDirectory() as tmp:
                 code,d=self.code()
@@ -93,6 +108,13 @@ class NativeTdcTests(unittest.TestCase):
                     plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_native_controller(plan,v)
                 if scenario=="scalars_only":
                     v=d.read_options();v['time_mean_fields']=[];code=render_native_controller(self.plan(d),v)
+                if scenario in ('max_blocks','no_components'):
+                    from starccm_tdc_plan import build_plan
+                    v=d.read_options()
+                    if scenario=='max_blocks':v['workflow']['blocks_per_run']=32
+                    else:v['workflow']['tdc_settings']['target_components']=False
+                    p=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data)
+                    code=render_native_controller(p,v)
                 root=Path(tmp);jt.write_stubs(root);(root/'macro').mkdir();(root/'macro/TDC_Hybrid.java').write_text(code)
                 r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=60)
                 self.assertEqual(r.returncode,0,r.stdout+r.stderr)

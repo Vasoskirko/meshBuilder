@@ -71,9 +71,10 @@ def refresh(d):
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'
     timing+='Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n'
     timing+=f'Окончание: {d.end_time.text()} с · средних полей: {mean_count}'
+    if tdc:timing+='\nКонец сбора: t_end; остановка и итоги: t_end + Δt.'
     cards['time'].setText(timing if unsteady else 'Стационарный расчёт\nУсреднение по времени не создаётся.')
     cards['quality'].setText('Этап включён\nГистограммы: '+on(d.chk_histograms.isChecked())+'\nСкалярные сцены: '+on(d.chk_scene.isChecked())+'\nНаборы плохих ячеек: '+on(d.chk_bad_cells.isChecked()) if d.quality_enabled.isChecked() else 'Этап выключен\nОбъекты оценки качества не создаются.\nПроверки сетки при экспорте остаются обязательными.')
-    cards['tdc'].setText(f'A = Подканал {d.tdc_a.currentData()} · B = Подканал {d.tdc_b.currentData()}\n'+d.tdc_target.currentText()+'\nМолекулярная и адвективная диагностика: '+on(d.tdc_components.isChecked())+'\nЭффективный обмен; чисто турбулентный TDC пока не выделяется.' if tdc else 'Не создаётся\nПри необходимости настройте пару подканалов на вкладке 7.')
+    cards['tdc'].setText(f'A = Подканал {d.tdc_a.currentData()} · B = Подканал {d.tdc_b.currentData()}\n'+d.tdc_target.currentText()+'\nРазложение переноса: '+on(d.tdc_components.isChecked())+'\nСредний переток, разрешённые пульсации, молекулярная и модельная диффузия; незамыкание отдельно.' if tdc else 'Не создаётся\nПри необходимости настройте пару подканалов на вкладке 7.')
     files=[d.edit_xyz.text(),'setup_starccm_subchannels.java']
     if tdc:files+=['TDC_Hybrid.java','TDC_export.json','TDC_START.txt']
     d.summary_files.setText('\n'.join(files)+'\n\n'+d.file_size_label.text())

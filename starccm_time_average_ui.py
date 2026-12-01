@@ -33,7 +33,7 @@ def install(d):
     d.end_time_auto=QCheckBox('По разгону и сбору');d.end_time_auto.setChecked(True)
     d.end_time=NumberField(1.,minimum=1e-15);d.end_time.setMaximumWidth(145)
     end_row=QWidget();el=QHBoxLayout(end_row);el.setContentsMargins(0,0,0,0);el.addWidget(d.end_time);el.addWidget(d.end_time_auto);el.addStretch()
-    form.addRow(label_help('Окончание, с','T_min=T_runup+N_blocks·T_block, округлённое вверх до шага Δt. Время окончания нельзя задать ниже T_min. Общее окно останавливается на t_end. Последний блок заканчивается в тот же момент. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
+    form.addRow(label_help('Окончание, с','T_min=T_runup+N_blocks·T_block, округлённое вверх до шага Δt. Время окончания нельзя задать ниже T_min. Общее окно и последний блок заканчиваются в t_end. В режиме TDC остановка t_finalize=t_end+Δt: дополнительный шаг нужен для итогов и не входит в средние. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
     d.time_minimum_hint=QLabel();sl.addWidget(d.time_minimum_hint)
     d.flight_time_hint=QLabel();sl.addWidget(d.flight_time_hint)
     d.mean_group.setTitle('Функции для усреднения по времени');layout.addWidget(d.mean_group)

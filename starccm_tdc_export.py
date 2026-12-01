@@ -340,7 +340,7 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
     guide=f'''Генератор: {GENERATOR_ID}. Проверяйте такую же метку в первой строке TDC_Hybrid.java.
 STAR-CCM+ 2602 — нативные средние и эффективный TDC, без Action.
 Пара: A=Sub{plan['a']}, B=Sub{plan['b']}; целевой путь: {plan['target']['connection']}; Q>0 из A в B.
-Скалярных сигналов: {len(statistics['scalar_signals'])}; технических средних: {statistics['scalar_means']}; полевых средних: {statistics['field_means']}; снимков энергии: {statistics['energy_snapshots']}.
+Скалярных сигналов: {len(statistics['scalar_signals'])}; технических средних: {statistics['scalar_means']}; полевых средних: {statistics['field_means']}; полей диагностики зазора: {statistics['target_field_means']}; снимков энергии: {statistics['energy_snapshots']}.
 CFL, постоянные источники/опорная массовая скорость и обычные отчёты первого макроса не усредняются автоматически.
 1. Новая пустая .sim: setup_starccm_subchannels.java.
 2. До продвижения времени: TDC_Hybrid.java. Все средние, снимки энергии и отчёты создаются заранее.
@@ -348,11 +348,15 @@ CFL, постоянные источники/опорная массовая с�
 4. Запустить обычной кнопкой Run. Энергия решается с самого начала. Никаких Action/AllowStatistics/SeriesId не требуется.
 5. В t_statistic начинается сбор; каждый блок и AllTime имеют отдельный FieldMeanMonitor и Update Event.
    Обычный блок: duration_block; последний заканчивается t_end. Пять блоков — пять интервалов, не шесть.
+   Итоги окна вычисляются на следующем шаге. Run останавливается в t_finalize=t_end+timeStep; этот дополнительный шаг не входит в средние.
 6. После остановки открыть отчёты TDC_AllTime_* и TDC_Block_NN_*.
    Итоговая формула: TDC_*_TDC_Candidate. Принимать только при TDC_*_ResultValid=1.
    Candidate — отношение средних за одно окно с поправкой изменения запаса энергии; не среднее мгновенных TDC.
+   Нулевой Candidate при ResultValid=0 — не физический нулевой обмен. Live_TDC_Provisional — только предварительная текущая диагностика.
+   При включённой диагностике TDC_MeanFlow/Resolved/Molecular/Modeled/BalanceRemainder суммируются в TDC_Candidate.
+   MassBalanceRelative проверяет оконные массовые остатки A/B относительно номинальных сквозных расходов с тем же BalanceTolerance.
 7. Средние поля: Mean/AllTime и Mean/Block_NN; энергия на границах: Mean/EnergySnapshots.
-Параметры времени: t_statistic (начало сбора), duration_block, t_block1..N, t_end; t_prolet=L/U_b.
+Параметры времени: t_statistic (начало сбора), duration_block, t_block1..N, t_end (конец сбора), t_finalize (остановка); t_prolet=L/U_b.
 Времена — абсолютные от начала расчёта и должны совпадать с шагами постоянного timeStep.
 Число блоков задаётся в GUI до экспорта; изменение numBlocks само не создаёт новые объекты.
 Не менять физику, источники, шаг времени, временные границы или число блоков после начала сбора.
@@ -363,6 +367,10 @@ CFL, постоянные источники/опорная массовая с�
 Нативные средние: один отсчёт на шаг после начала окна до его конца включительно, без пересечения блоков.
 Это арифметическое среднее при постоянном dt, не прежний трапецеидальный интегратор CSV.
 Снимки E_A/E_B — одношаговые FieldMean на границах; Q_A=mean(нагрев+сток−осевой перенос−прочие стороны)−(E_end−E_start)/duration.
+Нагрев баланса: минус знаковый интеграл BoundaryHeatFlux; Heating_All=q*S задаёт компенсационный сток. Не применять abs к тепловому потоку.
+Осевой перенос включает адвекцию и сумму выходящих BoundaryConductionHeatFlux на обоих торцах; их компенсация не предполагается автоматически.
+Объёмный сток равномерен: qvSource*V_A/B корректно и в Fuse. Не менять назначенный профиль после настройки.
+Разложение требует EffectiveConductivity, постоянных rho/Cp/lambda и скалярной диффузионной модели. Modeled=(effective−molecular), не разрешённая турбулентность.
 TDC_eff=Q_A/(A_gap*Cp*(rho*U_b)*mean(Tbulk_A−Tbulk_B)). Балансы A/B проверяются отдельно.
 Площадь целевого соединения: {plan['area']:.12g} м².
 Коэффициент эффективный: включает молекулярный и средний направленный перенос; это не чисто турбулентная диффузия.

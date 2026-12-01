@@ -24,6 +24,13 @@ def emit_target_components(plan,fuse,compact=False):
             f'          surface("Target_{side}_Advective",target,ff("Target_{side}_AdvectiveFlux","${{"+energy.getFunctionName()+"}} * ("+{normal}+")",dim(1,0,-3,0)),true);',
             f'          surface("Target_{side}_Molecular",target,ff("Target_{side}_MolecularFlux","-"+ref("Lambda")+" * ("+{grad}+")",dim(1,0,-3,0)),true); }}',
         ])
+        if compact:
+            lines[-1]=lines[-1].removesuffix(' }')
+            lines.extend([
+                f'          targetParts.put("{side}",target);',
+                f'          targetVelocities.put("{side}",ff("Target_{side}_NormalVelocity",{normal},dim(0,1,-1,0)));',
+                f'          surface("Target_{side}_Diffusive",target,ff("Target_{side}_DiffusiveFlux","-${{"+field("EffectiveConductivity").getFunctionName()+"}} * ("+{grad}+")",dim(1,0,-3,0)),true); }}',
+            ])
     return lines
 
 
@@ -36,10 +43,24 @@ def emit_gap_mass_diagnostics(plan,fuse):
         index=0 if fuse else plan['a']-1
         part=f'sidePart(modelRegions.get({index}),{json.dumps(p["base"])},{json.dumps(p["interface"])})'
     normal,_=names(p)
-    return [f'        {{ List<NamedObject> target=Collections.singletonList({part});',
+    lines=[f'        {{ List<NamedObject> target=Collections.singletonList({part});',
         f'          UserFieldFunction signedFlux=ff("Target_MassFlux",ref("Rho")+" * ("+{normal}+" )",dim(1,-2,-1,0));',
         '          surface("Target_MassFlow",target,signedFlux,true);',
         '          surface("Target_AbsMassFlow",target,ff("Target_AbsMassFlux","abs(${"+signedFlux.getFunctionName()+"})",dim(1,-2,-1,0)),true); }']
+    if not fuse:
+        p=next(p for p in plan['paths'] if p['source']==plan['b'] and p['method']=='target')
+        normal,_=names(p)
+        part=f'sidePart(modelRegions.get({plan["b"]-1}),{json.dumps(p["base"])},{json.dumps(p["interface"])})'
+        lines.append(f'        surface("Target_B_MassFlow",Collections.singletonList({part}),ff("Target_B_MassFlux",ref("Rho")+" * ("+{normal}+" )",dim(1,-2,-1,0)),true);')
+    for side,number in (('A',plan['a']),('B',plan['b'])):
+        last=plan['settings']['sections']-1
+        terms=[f'rr("{side}_z{last}_MassFlow")',f'" - "+rr("{side}_z0_MassFlow")']
+        for path in plan['paths']:
+            if path['source']==number and path['method'] not in ('target','zero'):
+                terms.append(f'" + "+rr("Path_{path["id"]}_MassFlowOut")')
+        terms.append(('" - "+rr("Target_MassFlow")' if fuse else '" + "+rr("Target_B_MassFlow")') if side=='B' else '" + "+rr("Target_MassFlow")')
+        lines.append(f'        expression("{side}_MassResidual",'+ '+'.join(terms)+',dim(1,0,-1,0),true);')
+    return lines
 
 
 DERIVED=r'''

@@ -23,9 +23,9 @@ class CompactStatisticsTests(unittest.TestCase):
             for a,b in zip(left,right):d._pairs.append(dict(first=a['id'],second=b['id'],kind='periodic'))
         return d
 
-    def test_exact_thirteen_signal_registry_and_field_preservation(self):
+    def test_explicit_signal_registry_and_field_preservation(self):
         d=self.configured();p=self.plan(d);o=d.read_options()
-        signals=scalar_signals(p,True);self.assertEqual(len(signals),13)
+        signals=scalar_signals(p,True);self.assertEqual(len(signals),16)
         self.assertFalse(any(any(s in name for s in ('CFL','MassFluxRef','SensibleEnergy','WallHeating','VolumeSource')) for name in signals))
         code=render_native_controller(p,o)
         self.assertNotIn('name.matches(".*(MassFlow|Imbalance',code)
@@ -37,10 +37,11 @@ class CompactStatisticsTests(unittest.TestCase):
         self.assertIn('"Mean_Block_05_Velocity_k"',code)
         self.assertLess(code.index('if(name.contains("CFL"))return "Numerics";'),code.index('if(name.contains("Mean_")'))
         manifest=statistics_manifest(p,o)
-        self.assertEqual(manifest['scalar_means'],78)
+        self.assertEqual(manifest['scalar_means'],96)
         self.assertEqual(manifest['energy_snapshots'],12)
         self.assertEqual(manifest['field_means'],60)
-        self.assertEqual(manifest['total_field_mean_monitors'],150)
+        self.assertEqual(manifest['target_field_means'],12)
+        self.assertEqual(manifest['total_field_mean_monitors'],180)
 
     def test_zero_sides_are_direct_constants_and_not_sampled(self):
         d=self.configured(False);p=self.plan(d);o=d.read_options()
