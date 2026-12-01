@@ -448,3 +448,11 @@ CI: [Regression audit](.github/workflows/regression.yml),
 реализации. При изменении поведения обновляются возможности, ограничения и ссылки
 на проверки. Старые отчёты находятся в [архиве](docs/archive/README.md) и не являются
 описанием текущего состояния.
+
+## Ревизия STAR/TDC
+
+Исходная версия до сокращения статистики сохранена Git-меткой
+`snapshot/pre-tdc-revision-2026-12-01` и веткой
+`archive/pre-tdc-revision-2026-12-01`. Новая ревизия — `native-events-v3`.
+Формулы Darcy по ForceReport, реестр средних и ограничения:
+[docs/tdc_revision.md](docs/tdc_revision.md).

@@ -6,6 +6,7 @@ from starccm_tdc_plan import build_plan
 from starccm_export_geometry import plane_label
 from starccm_tdc_flux import BOUNDARY_SUPPORT,emit_flux_reports
 from starccm_tdc_components import emit_target_components,DERIVED,KEYS
+from starccm_export_contract import GENERATOR_ID
 
 ROOT=Path(__file__).parent
 
@@ -334,9 +335,13 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
     control=render_controller(plan,options)
     from starccm_export_contract import verify_native_export
     verify_native_export(control,options)
-    guide=f'''Генератор: native-events-v2. Проверяйте такую же метку в первой строке TDC_Hybrid.java.
+    from starccm_tdc_statistics import statistics_manifest
+    statistics=statistics_manifest(plan,options)
+    guide=f'''Генератор: {GENERATOR_ID}. Проверяйте такую же метку в первой строке TDC_Hybrid.java.
 STAR-CCM+ 2602 — нативные средние и эффективный TDC, без Action.
 Пара: A=Sub{plan['a']}, B=Sub{plan['b']}; целевой путь: {plan['target']['connection']}; Q>0 из A в B.
+Скалярных сигналов: {len(statistics['scalar_signals'])}; технических средних: {statistics['scalar_means']}; полевых средних: {statistics['field_means']}; снимков энергии: {statistics['energy_snapshots']}.
+CFL, постоянные источники/опорная массовая скорость и обычные отчёты первого макроса не усредняются автоматически.
 1. Новая пустая .sim: setup_starccm_subchannels.java.
 2. До продвижения времени: TDC_Hybrid.java. Все средние, снимки энергии и отчёты создаются заранее.
 3. Проверить физику, граничные условия и равномерный сток; инициализировать.
@@ -369,7 +374,7 @@ TDC_eff=Q_A/(A_gap*Cp*(rho*U_b)*mean(Tbulk_A−Tbulk_B)). Балансы A/B п�
 '''
     with tempfile.TemporaryDirectory(prefix='.tdc_',dir=target) as tmp:
         staging=Path(tmp)
-        for name,text in zip(names[1:],(setup,control,json.dumps(dict(generator='native-events-v2',blocks=list(range(1,options['workflow']['blocks_per_run']+1)),options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
+        for name,text in zip(names[1:],(setup,control,json.dumps(dict(generator=GENERATOR_ID,statistics=statistics,blocks=list(range(1,options['workflow']['blocks_per_run']+1)),options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
             (staging/name).write_text(text,encoding='utf-8')
         export_subchannel_plot3d(result,staging/xyz,progress_callback=progress)
         progress(95,'Публикация комплекта TDC')

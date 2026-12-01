@@ -13,8 +13,11 @@ REPORT_SUPPORT = r'''
     }
     private boolean reportNeedsMonitor(String name) {
         if(meshOnlyReport(name) || name.endsWith("_Area"))return false;
+        if(name.matches("Sub[0-9]+_(BulkAxialVelocity_(In|Out)|PressureDrop|Reynolds_(In|Out))"))return flowMonitors;
+        if(name.matches("Gap_.*_(NormalVelocityMean|MassFluxMean)"))return false;
         if(name.matches(".*_(WallShearMean|ShellShearMean|ShearForce_Wall|ShearForce_Shell|Cf_Wall|Cf_Shell|DynamicPressure_In|Density_In|Density_Out|Viscosity_In|Viscosity_Out|Pressure_In|Pressure_Out|MassFlow_In|MassFlow_Out)$"))return false;
         if(name.matches("(MassFlow|Energy_Flow)_(Inlet|Outlet)_Total") || name.matches("TotalEnthalpy_(Inlet|Outlet)"))return false;
+        if(name.contains("Temperature") || name.contains("Heat") || name.contains("Enthalpy"))return thermalMonitors;
         return true;
     }
     private CartesianCoordinateSystem gapCoordinateSystem(Simulation sim,LabCoordinateSystem lab,Units metres,

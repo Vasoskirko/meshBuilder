@@ -90,7 +90,6 @@ ANALYSIS_SUPPORT = r'''
         // Geometry and hydraulic dependencies are explicit; no exported constant rho/mu is used.
         try {
             scalarReport(sim,"surface",prefix+"Area_In",areaIn,one,counts);
-            scalarReport(sim,"surface",prefix+"Area_Out",areaOut,one,counts);
             scalarReport(sim,"volume",prefix+"Volume",domain,one,counts);
             exportHeight(sim,length);
             String wettedArea=null;
@@ -121,16 +120,10 @@ ANALYSIS_SUPPORT = r'''
             scalarReport(sim,"area",prefix+"Pressure_In",in,analysisField(sim,"Pressure"),counts);
             scalarReport(sim,"area",prefix+"Pressure_Out",out,analysisField(sim,"Pressure"),counts);
             derivedReport(sim,prefix+"PressureDrop",reportRef(prefix+"Pressure_In")+" - "+reportRef(prefix+"Pressure_Out"),pressure,counts);
-            if (constantDensity) {
-                Dimensions velocity=Dimensions.Builder().length(1).time(-1).build();
-                for (String end : Arrays.asList("In","Out"))
-                    derivedReport(sim,prefix+"BulkSpeed_"+end,"abs("+reportRef(prefix+"MassFlow_"+end)+") / ("+
-                        reportRef(prefix+"Density_"+end)+" * "+reportRef(prefix+"Area_"+end)+")",velocity,counts);
-            }
             derivedReport(sim,prefix+"Reynolds_In","abs("+reportRef(prefix+"MassFlow_In")+") * "+reportRef(prefix+"HydraulicDiameter")+
                 " / ("+reportRef(prefix+"Area_In")+" * "+reportRef(prefix+"Viscosity_In")+")",dimless,counts);
             derivedReport(sim,prefix+"Reynolds_Out","abs("+reportRef(prefix+"MassFlow_Out")+") * "+reportRef(prefix+"HydraulicDiameter")+
-                " / ("+reportRef(prefix+"Area_Out")+" * "+reportRef(prefix+"Viscosity_Out")+")",dimless,counts);
+                " / ("+reportRef(prefix+"Area_In")+" * "+reportRef(prefix+"Viscosity_Out")+")",dimless,counts);
             UserFieldFunction localRe=getOrCreateFF(sim,"MB_Reynolds_Sub"+number,
                 "${Density} * mag($$Velocity) * "+reportRef(prefix+"HydraulicDiameter")+" / ${DynamicViscosity}");
             localRe.setDimensions(dimless);

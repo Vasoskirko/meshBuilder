@@ -6,6 +6,7 @@ of each scalar signal per cell of the complete CFD volume.
 """
 import json,re,hashlib
 from starccm_native_averages import SUPPORT as MEANS_SUPPORT,emit,windows,selected_fields
+from starccm_tdc_statistics import SCHEMA,scalar_signals
 
 
 def render_native_controller(plan,options):
@@ -15,6 +16,31 @@ def render_native_controller(plan,options):
     plan=deepcopy(plan);options=deepcopy(options)
     plan['settings']['blocks']=True;options['workflow']['tdc_settings']['blocks']=True
     source=render_legacy_template(plan,options)
+    # Keep ordinary curve monitoring separate from the small set of scalar means.
+    signals=scalar_signals(plan,options['inter_fuse'])
+    source='\n'.join(line for line in source.split('\n')
+        if 'for(Object o:objects(sim.getReportManager())) if(o instanceof Report)' not in line)
+    source=replace_method(source,'sample','''    private void sample(Report r) {
+        if(!scalarSignals.contains(r.getPresentationName()))return;
+        sampled.put(r.getPresentationName(),r);mark(r,OWNER+".Sample");
+    }''')
+    source=source.replace('    private final LinkedHashMap<String,Report> sampled=',
+        '    private final Set<String> scalarSignals=new LinkedHashSet<>(Arrays.asList('+','.join(json.dumps('TDC_'+n) for n in signals)+'));\n    private final LinkedHashMap<String,Report> sampled=')
+    from starccm_tdc_flux import emit_flux_reports
+    from starccm_tdc_components import emit_target_components,emit_gap_mass_diagnostics
+    def logical(text):return text.replace('"Sub1_','"A_').replace('"Sub2_','"B_')
+    old_flux,_=emit_flux_reports(plan,options['inter_fuse'])
+    new_flux,_=emit_flux_reports(plan,options['inter_fuse'],compact=True)
+    old_block=logical('\n'.join(old_flux))
+    if old_block not in source:raise ValueError('TDC lateral report template changed')
+    source=source.replace(old_block,logical('\n'.join(new_flux)),1)
+    if plan['settings']['target_components']:
+        old_block='\n'.join(emit_target_components(plan,options['inter_fuse']))
+        if old_block not in source:raise ValueError('TDC target report template changed')
+        source=source.replace(old_block,'\n'.join(emit_target_components(plan,options['inter_fuse'],compact=True)),1)
+    source=source.replace('        createMonitors();', '\n'.join(emit_gap_mass_diagnostics(plan,options['inter_fuse']))+'\n        createMonitors();',1)
+    source=source.replace('for(Report r:sampled.values()) {','for(Report r:new ArrayList<>(reportCache.values())) {')
+    source=source.replace('if(name.contains("Mean_")', 'if(name.contains("CFL"))return "Numerics";\n        if(name.contains("Mean_")',1)
     source=source[:source.index('    // Pure Java numerical kernel,')]+ '\n}'
     remove=('execute','setup','defaults','requireSetup','bindReports','manifestReportNames','phase','startSeries','collectBlocks','runUntil','exportSummary','derived','derivedKeys','appendBlock','publish','createFieldMeans','status','fingerprint','writeManifest','writeUnits','seriesDirectory','ensureContinuation','pauseFieldMeans','enableFieldMeans','setEnergyFrozen','setTimeStep','validateConstants','validateSample','loadTotal','writeCumulative','cumulativePlot','parameterOr','setValue','param','value','integer')
     for name in remove:
@@ -33,7 +59,7 @@ def render_native_controller(plan,options):
     support=MEANS_SUPPORT.replace('own(sim,','own(')
     source=source[:-1]+support+SUPPORT+'\n}'
     count=options['workflow']['blocks_per_run'];periods=windows(plan['time'],count,options['time_step'],plan['settings']['blocks'])
-    signature=hashlib.sha256(json.dumps(dict(options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
+    signature=hashlib.sha256(json.dumps(dict(statistics_schema=SCHEMA,options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
     setup=[]
     for line in emit(options,plan['time']):
         setup.append(line.replace('subchannelRegions','modelRegions').replace('allRods','meanWalls'))
@@ -62,6 +88,12 @@ def render_native_controller(plan,options):
         stop='${t_end}' if index==0 else '${t_block'+str(index)+'}'
         execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+(signal.getPresentationName().startsWith(P)?signal.getPresentationName().substring(P.length()):signal.getPresentationName()),signal,carrier,window_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
+        # Preserve readable window names without averaging fixed reference values
+        # or known-zero sides. These aliases are expressions, not FieldMean chains.
+        for name in ('MassFluxRef','A_OtherOut','B_OtherOut'):
+            if name not in signals:
+                dims='dim(1,-2,-1,0)' if name=='MassFluxRef' else 'dim(1,2,-3,0)'
+                execute.append(f'        expression("{key}_{name}",{json.dumps(rr(name))},{dims},false);')
         duration=f'({stop}-{start})'
         for side in 'AB':
             # B candidate is oriented A -> B, as in the original balance.
@@ -85,7 +117,9 @@ def render_native_controller(plan,options):
         if plan['settings']['target_components']:
             for effect in ('Advective','Molecular'):
                 for side,sign in (('A',''),('B','-')):
-                    execute.append(f'        expression("{key}_Target_{effect}_{side}_W",{json.dumps(sign+rr(key+"_Target_"+side+"_"+effect))},dim(1,2,-3,0),false);')
+                    input_side=side
+                    if options['inter_fuse']:input_side='A';sign=''
+                    execute.append(f'        expression("{key}_Target_{effect}_{side}_W",{json.dumps(sign+rr(key+"_Target_"+input_side+"_"+effect))},dim(1,2,-3,0),false);')
             execute.append(f'        expression("{key}_Target_NonMolecular_A_W",{json.dumps(qa+"-"+rr(key+"_Target_A_Molecular"))},dim(1,2,-3,0),false);')
         execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps(stop+"-0.25*${timeStep}")},{json.dumps(stop+"+0.25*${timeStep}")});')
         for name in ('Exchange_A_W','BalanceRelative','SidePairRelative','ResultValid'):

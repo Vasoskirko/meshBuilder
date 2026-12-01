@@ -24,7 +24,7 @@ BOUNDARY_SUPPORT=r'''
 '''
 
 
-def emit_flux_reports(plan,fuse):
+def emit_flux_reports(plan,fuse,compact=False):
     lines=[];measured={};by_connection={}
     for path in plan['paths']:
         stem='Path_'+path['id'];out=stem+'_Out'
@@ -35,6 +35,8 @@ def emit_flux_reports(plan,fuse):
             lines.append(f'        if(!call(sidePart(modelRegions.get({ridx}),{json.dumps(path["base"])},""),"getBoundaryType").getClass().getSimpleName().equals("{expected}"))throw new IllegalStateException("Zero-flux BC changed: {path["id"]}");')
             lines.append(f'        expression("{out}","0",dim(1,2,-3,0),false);');continue
         normal,gradient=names(path)
+        if compact and path['method']=='target':
+            continue  # Canonical signed/absolute target flow is emitted separately.
         if path['kind']=='fuse':
             part=f'(NamedObject)required(sim.getPartManager(),{json.dumps(path["connection"])},NamedObject.class)'
         else:

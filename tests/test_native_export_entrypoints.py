@@ -49,6 +49,8 @@ class NativeExportEntrypointTests(unittest.TestCase):
                 self.assertIn(expr,code)
             metadata=json.loads((root/'TDC_export.json').read_text())
             self.assertEqual(metadata['generator'],GENERATOR_ID);self.assertEqual(metadata['blocks'],[1,2,3,4,5])
+            from starccm_tdc_statistics import statistics_manifest
+            self.assertEqual(metadata['statistics'],statistics_manifest(self.plan(d),d.read_options()))
     def test_publication_rejects_legacy_renderer_without_overwriting_old_files(self):
         d=self.configured();options=d.read_options();legacy=render_legacy_template(self.plan(d),options)
         with tempfile.TemporaryDirectory() as tmp:

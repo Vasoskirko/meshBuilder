@@ -228,8 +228,9 @@ class CheckAnalysis {
         require(temp instanceof MassFlowAverageReport && temp.field==s.fields.getFunction("Temperature"),"bulk temperature weighting");
         String re=((Report)s.reports.entries.get("Sub2_Reynolds_In")).definition;
         require(re.equals("abs(${Sub2_MassFlow_InReport}) * ${Sub2_HydraulicDiameterReport} / (${Sub2_Area_InReport} * ${Sub2_Viscosity_InReport})"),re);
-        require(report(s,"Sub2_BulkSpeed_In").definition.equals("abs(${Sub2_MassFlow_InReport}) / (${Sub2_Density_InReport} * ${Sub2_Area_InReport})"),"constant-density bulk speed");
-        require(report(s,"Sub2_BulkSpeed_Out").definition.equals("abs(${Sub2_MassFlow_OutReport}) / (${Sub2_Density_OutReport} * ${Sub2_Area_OutReport})"),"constant-density outlet speed");
+        require(report(s,"Sub2_BulkSpeed_In")==null && report(s,"Sub2_BulkSpeed_Out")==null,"duplicate bulk speeds generated");
+        require(report(s,"Sub2_BulkAxialVelocity_In").field==s.fields.getFunction("Velocity_k"),"signed axial velocity lost");
+        require(report(s,"Sub2_Reynolds_Out").definition.contains("${Sub2_Area_InReport}"),"outlet Re must use the single extrusion area");
         Simulation iapws=new Simulation();
         iapws.fields.entries.putAll(s.fields.entries);
         c.createSubchannelAnalysis(iapws,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,false,counts);
@@ -245,10 +246,10 @@ class CheckAnalysis {
         Report priorArea=(Report)s.reports.entries.get("Sub2_Area_In");
         c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),periodicIn,periodicOut,geometry,.05,options,true,true,counts);
         SurfaceIntegralReport areaIn=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_In");
-        SurfaceIntegralReport areaOut=(SurfaceIntegralReport)s.reports.entries.get("Sub2_Area_Out");
+        require(!s.reports.entries.containsKey("Sub2_Area_Out"),"duplicate extrusion area generated");
         require(areaIn==priorArea && s.reports.entries.size()==n,"area report type/identity changed");
         require(Double.isFinite(areaIn.getReportMonitorValue()) && areaIn.getReportMonitorValue()==geometry.area,"static area unavailable");
-        require(areaIn.parts.parts.equals(List.of(geometry)) && areaOut.parts.parts.equals(List.of(geometry)),"area still uses periodic sides");
+        require(areaIn.parts.parts.equals(List.of(geometry)),"area still uses periodic sides");
         require(((Report)s.reports.entries.get("Sub2_Density_In")).parts.parts.equals(List.of(periodicIn)),"flow no longer uses interface side");
         SurfaceIntegralReport unavailable=new SurfaceIntegralReport();unavailable.parts.setObjects(List.of(periodicIn));
         require(Double.isNaN(unavailable.getReportMonitorValue()),"test did not reproduce unavailable periodic area");

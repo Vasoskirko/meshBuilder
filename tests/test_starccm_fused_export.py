@@ -147,6 +147,7 @@ import java.util.*;
 import javax.tools.*;
 import com.sun.source.util.JavacTask;
 class Check {
+boolean flowMonitors=false,thermalMonitors=false;
 METHOD
 REPORT_METHODS
 <T extends Report> T ownedReport(Simulation sim,String name,Class<T> type) throws Exception {

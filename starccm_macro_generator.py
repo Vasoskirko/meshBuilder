@@ -1199,6 +1199,13 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.extend(layout_support(zone_groups).strip('\n').splitlines())
     c.append('}')
     code = "\n".join(c) + "\n"
+    code=code.replace('    @Override',
+        '    private final boolean flowMonitors='+str(options.get('flow_monitors',False)).lower()+';\n'
+        '    private final boolean thermalMonitors='+str(options.get('thermal_monitors',False)).lower()+';\n\n    @Override',1)
+    if options.get('export_mode')=='tdc':
+        # This original diagnostic has no volume-source/storage terms. Do not
+        # present it as the energy conservation residual of the TDC problem.
+        code=code.replace('Imbalance_Energy','EnergyFluxMismatch')
     if workflow:
         code=code.replace('"TimeStep"','"timeStep"').replace('${TimeStep}','${timeStep}')
         lookup='            ScalarGlobalParameter timeParameter=findOwned(sim,timeManager,"timeStep",ScalarGlobalParameter.class);'

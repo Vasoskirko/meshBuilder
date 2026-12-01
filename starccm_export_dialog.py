@@ -441,6 +441,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.spin_sub_n_planes.setEnabled(sub_series); self.lbl_sub_dz_hint.setEnabled(sub_series)
         self.chk_sub_n_planes.setEnabled(self.chk_sub_planes.isChecked() and selected > 0)
         thermal = self.chk_thermal.isChecked() or self.rb_eos_iapws.isChecked()
+        if hasattr(self,'chk_thermal_monitors'):self.chk_thermal_monitors.setEnabled(thermal)
         self.chk_thermal.setEnabled(not self.rb_eos_iapws.isChecked())
         self.chk_thermal.setToolTip("IAPWS требует энергии независимо от сохранённого положения флажка.")
         self.report_checkboxes['thermal'].setEnabled(thermal)
@@ -523,6 +524,8 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             "create_physics": True,
             "initialize_solution": self.chk_initialize.isChecked(),
             "create_mass_reports": self.chk_reports.isChecked(),
+            "flow_monitors": self.chk_flow_monitors.isChecked(),
+            "thermal_monitors": self.chk_thermal_monitors.isChecked(),
             "create_quality_scene": workflow["quality_enabled"] and self.chk_scene.isChecked(),
             "create_quality_histograms": workflow["quality_enabled"] and self.chk_histograms.isChecked(),
             "quality_bins": self.spin_quality_bins.value(),
@@ -571,7 +574,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.on_topology_mode_changed()
         for key, attr in dict(initialize_solution='chk_initialize', import_mesh='chk_import', use_iapws='rb_eos_iapws',
             enable_thermal='chk_thermal', enable_gravity='chk_gravity', evaluate_solution_reports='chk_evaluate_solution', create_parameters='chk_params',
-            create_mass_reports='chk_reports', create_quality_scene='chk_scene',
+            create_mass_reports='chk_reports', flow_monitors='chk_flow_monitors', thermal_monitors='chk_thermal_monitors', create_quality_scene='chk_scene',
             create_quality_histograms='chk_histograms', gap_sections='chk_gap_sections',
             key_planes='chk_g_key_planes', sub_planes='chk_sub_planes', axis_probes='chk_axis_probes',
             create_bad_cells='chk_bad_cells', group_objects='chk_group_objects',

@@ -131,6 +131,25 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('reportRef(prefix+"RodArea")+" * "+reportRef(prefix+"DynamicPressure_In")', code)
         self.assertNotIn('reportRef(prefix+"WallShearMean")+" / "+reportRef(prefix+"DynamicPressure_In")', code)
 
+    def test_optional_monitors_roundtrip_without_disabling_report_dependencies(self):
+        d=self.dialog()
+        self.assertFalse(d.chk_flow_monitors.isChecked())
+        self.assertFalse(d.chk_thermal_monitors.isChecked())
+        d.chk_flow_monitors.setChecked(True);d.chk_thermal_monitors.setChecked(True)
+        values=d.read_options()
+        other=self.dialog();other.apply_options(values)
+        self.assertTrue(other.chk_flow_monitors.isChecked())
+        self.assertTrue(other.chk_thermal_monitors.isChecked())
+        for enabled in (False,True):
+            code=self.macro(subchannel_reports=['hydraulics','thermal'],
+                flow_monitors=enabled,thermal_monitors=enabled)
+            self.assertIn('flowMonitors='+str(enabled).lower(),code)
+            self.assertIn('thermalMonitors='+str(enabled).lower(),code)
+            self.assertIn('prefix+"BulkAxialVelocity_In"',code)
+            self.assertIn('prefix+"RodHeatPower"',code)
+            self.assertNotIn('derivedReport(sim,prefix+"BulkSpeed_',code)
+            self.assertNotIn('scalarReport(sim,"surface",prefix+"Area_Out"',code)
+
     def test_time_means_only_generated_for_hybrid_and_energy_enabled(self):
         steady=self.macro(time_mean_fields=list(MEAN_CHOICES))
         execute=steady[:steady.index('    private double[][] boundaryGeometry')]

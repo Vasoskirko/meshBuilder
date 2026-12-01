@@ -7,10 +7,12 @@ KEYS=('Target_Advective_A_W','Target_Advective_B_W','Target_Molecular_A_W','Targ
       'Target_BalanceRemainder_A_W','Target_BalanceRemainder_B_W')
 
 
-def emit_target_components(plan,fuse):
+def emit_target_components(plan,fuse,compact=False):
     lines=[]
     for side,number in (('A',plan['a']),('B',plan['b'])):
         p=next(p for p in plan['paths'] if p['source']==number and p['method']=='target')
+        if compact and fuse and side=='B':
+            continue  # Same cut and fields, opposite normal: not an independent measurement.
         if p['kind']=='fuse':
             part=f'(NamedObject)required(sim.getPartManager(),{json.dumps(p["connection"])},NamedObject.class)'
         else:
@@ -23,6 +25,21 @@ def emit_target_components(plan,fuse):
             f'          surface("Target_{side}_Molecular",target,ff("Target_{side}_MolecularFlux","-"+ref("Lambda")+" * ("+{grad}+")",dim(1,0,-3,0)),true); }}',
         ])
     return lines
+
+
+def emit_gap_mass_diagnostics(plan,fuse):
+    """One signed A->B flow and absolute exchange intensity on the target cut."""
+    p=next(p for p in plan['paths'] if p['source']==plan['a'] and p['method']=='target')
+    if p['kind']=='fuse':
+        part=f'(NamedObject)required(sim.getPartManager(),{json.dumps(p["connection"])},NamedObject.class)'
+    else:
+        index=0 if fuse else plan['a']-1
+        part=f'sidePart(modelRegions.get({index}),{json.dumps(p["base"])},{json.dumps(p["interface"])})'
+    normal,_=names(p)
+    return [f'        {{ List<NamedObject> target=Collections.singletonList({part});',
+        f'          UserFieldFunction signedFlux=ff("Target_MassFlux",ref("Rho")+" * ("+{normal}+" )",dim(1,-2,-1,0));',
+        '          surface("Target_MassFlow",target,signedFlux,true);',
+        '          surface("Target_AbsMassFlow",target,ff("Target_AbsMassFlux","abs(${"+signedFlux.getFunctionName()+"})",dim(1,-2,-1,0)),true); }']
 
 
 DERIVED=r'''

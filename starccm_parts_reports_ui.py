@@ -68,7 +68,11 @@ def install(d):
         item=QListWidgetItem(f'Подканал {n}',d.report_targets);item.setData(Qt.UserRole,n);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Checked)
     fit_list(d.report_targets,180)
     for key,checkbox in d.report_checkboxes.items():sl.addWidget(checkbox)
-    sl.addWidget(label_help('Что измеряется','Геометрия: площадь, объём, смоченный периметр, гидравлический диаметр. Гидравлика: расход, среднемассовая осевая скорость, давление, перепад, Re. Трение: средний модуль напряжения стенки, Cf и Darcy; это ещё не полный КГС. Тепло: среднемассовая температура, температура стенки и тепловая мощность. Здесь «среднее» означает усреднение по поверхности, не по времени.'))
+    monitors,ml=box('Мониторы текущих значений');reports.addWidget(monitors)
+    d.chk_flow_monitors=QCheckBox('Создать мониторы по гидравлике (Flow)');ml.addWidget(d.chk_flow_monitors)
+    d.chk_thermal_monitors=QCheckBox('Создать тепловые мониторы (Thermal)');ml.addWidget(d.chk_thermal_monitors)
+    ml.addWidget(label_help('Что включают переключатели','Flow: осевые скорости, перепад давления и Re. Thermal: температуры и мощности. Выключение не удаляет отчёты-зависимости, не отключает балансы, Darcy, контроль перетока через зазор и обязательную статистику TDC. Геометрия не требует мониторов.'))
+    sl.addWidget(label_help('Что измеряется','Геометрия: площадь, объём, смоченный периметр, гидравлический диаметр. Гидравлика: расход, средняя по площади осевая скорость, давление, перепад, Re. Трение: знаковая осевая сила SHEAR, Cf и Darcy по её модулю; средний модуль напряжения — отдельная диагностика. Это ещё не полный КГС. Тепло: среднемассовая температура, температура стенки и тепловая мощность. Здесь «среднее» означает усреднение по поверхности, не по времени.'))
     layout.addStretch();reports.addStretch();busy=[False]
     def checked(widget):return [widget.item(i).data(Qt.UserRole) for i in range(widget.count()) if widget.item(i).checkState()==Qt.Checked]
     def update():

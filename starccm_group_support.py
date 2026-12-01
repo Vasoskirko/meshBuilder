@@ -32,7 +32,7 @@ GROUP_SUPPORT = r'''
         }
         if (name.startsWith("Quality_")) return "MeshQuality";
         if (meshOnlyReport(name)) return "Geometry";
-        if (name.contains("Imbalance") || name.contains("Balance") || name.startsWith("Energy_Flow_")) return "Balances";
+        if (name.equals("EnergyFluxMismatch") || name.contains("Imbalance") || name.contains("Balance") || name.startsWith("Energy_Flow_")) return "Balances";
         if (name.contains("Temperature") || name.contains("Heat") || name.contains("Enthalpy")) return "Thermal";
         if (name.contains("Shear") || name.contains("Cf_") || name.contains("Darcy")) return "Wall";
         if (name.startsWith("Gap_") || name.contains("_Gap_")) return "Gaps";

@@ -1,7 +1,7 @@
 """Fail publication if the current TDC entry point returns legacy/incomplete Java."""
 import re
 
-GENERATOR_ID='native-events-v2'
+GENERATOR_ID='native-events-v3'
 LEGACY_CONTROLS=frozenset(('Action','AllowStatistic','AllowStatistics','SeriesId','Ready','Schema',
     'CompletedBlocks','BlocksToRun','PlannedBlocks','CreateFieldMeans','MaxStepsPerAction'))
 
