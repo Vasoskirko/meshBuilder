@@ -14,17 +14,6 @@ class NativeTdcTests(unittest.TestCase):
     def code(self):
         d=fixture.enable_tdc(self.dialog());d.blocks_per_run.setValue(5)
         return render_native_controller(self.plan(d),d.read_options()),d
-    def test_gap_area_parameter_is_shared_by_every_normalized_coefficient(self):
-        code,d=self.code();plan=self.plan(d)
-        for area in (plan['area'],plan['area']*1.5):
-            with self.subTest(area=area):
-                changed=dict(plan,area=area)
-                text=render_native_controller(changed,d.read_options())
-                self.assertIn(f'"TDC_TargetGapArea",{area:.17g},"m^2",Dimensions.Builder().length(2).build(),null)',text)
-                rows=re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',text)
-                coefficients=[(name,expr) for name,expr in rows if name=='Live_TDC_Provisional' or name.startswith('AllTime_TDC_') and name!='AllTime_TDC_FluctuatingMixing']
-                self.assertEqual(len(coefficients),7)
-                for name,expr in coefficients:self.assertIn('${TDC_TargetGapArea}',expr,name)
     def test_all_objects_are_prepared_without_action_or_solver_calls(self):
         code,d=self.code()
         from starccm_export_contract import verify_native_export
@@ -83,14 +72,6 @@ class NativeTdcTests(unittest.TestCase):
         evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative');evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_MassBalanceRelative')
         self.assertTrue(evaluate('AllTime_ResultValid'))
         self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),10/(plan['area']*2*5*2))
-        values['TDC_TargetGapArea']=2*plan['area']
-        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),10/(2*plan['area']*2*5*2))
-        for area in (0.,-plan['area']):
-            values['TDC_TargetGapArea']=area
-            self.assertFalse(evaluate('AllTime_ResultValid'))
-            self.assertEqual(evaluate('AllTime_TDC_TotalHeatExchange'),0.)
-            self.assertEqual(evaluate('Live_TDC_Provisional'),0.)
-        values['TDC_TargetGapArea']=plan['area'];evaluate('AllTime_ResultValid')
         values['TDC_AllTime_A_MassResidualReport']=1.
         evaluate('AllTime_MassBalanceRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
         values['TDC_AllTime_A_MassResidualReport']=0.

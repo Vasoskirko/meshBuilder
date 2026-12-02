@@ -6,7 +6,7 @@ Only one AllTime window is collected; storage correction is deliberately omitted
 """
 from collections import defaultdict
 
-SCHEMA = 'alltime-stationary-v5'
+SCHEMA = 'shared-time-v6'
 
 
 def scalar_signals(plan, fuse):

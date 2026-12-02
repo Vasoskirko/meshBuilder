@@ -44,8 +44,9 @@ class NativeExportEntrypointTests(unittest.TestCase):
             self.assertIn('LogicUpdateEvent window_AllTime=',code)
             self.assertNotIn('LogicUpdateEvent window_Block_',code)
             self.assertNotIn('LogicUpdateEvent snapshot',code)
-            for expr in ('${ExportHeight}/${U_b}','ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}','ceil(${N_collect_unit}*${t_prolet}/${timeStep})*${timeStep}'):
-                self.assertIn(expr,code)
+            self.assertNotIn('createParam(sim,meanParameters',code)
+            setup=(root/'setup_starccm_subchannels.java').read_text()
+            for expr in ('${ExportHeight}/${U_b}','${N_prolet_start}*${t_prolet}','${N_prolet_stat}*${t_prolet}'):self.assertIn(expr,setup)
             metadata=json.loads((root/'TDC_export.json').read_text())
             self.assertEqual(metadata['generator'],GENERATOR_ID);self.assertEqual(metadata['blocks'],[])
             from starccm_tdc_statistics import statistics_manifest

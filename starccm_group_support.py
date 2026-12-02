@@ -3,7 +3,7 @@ GROUP_SUPPORT = r'''
     private String managedBucket(NamedObject object, String category) {
         String name=object.getPresentationName();
         if (category.equals("Parameters")) {
-            if (name.equals("TimeStep")) return "Transient";
+            if (Arrays.asList("TimeStep","timeStep","N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end").contains(name)) return "Transient";
             if (Arrays.asList("rho","dynvis","kinvis","Cp","lambda","Pr").contains(name)) return "Properties";
             if (Arrays.asList("P_ref","T_ref").contains(name)) return "Reference";
             if (Arrays.asList("P_init","T_init","U_init").contains(name)) return "Initial";

@@ -75,9 +75,9 @@ class PhysicsRevisionTests(unittest.TestCase):
 
     def test_completed_results_are_delayed_and_zero_delta_is_guarded(self):
         code,_=self.code();e=expressions(code)
-        self.assertIn('"t_finalize",0,"s",Dimensions.Builder().time(1).build(),"${t_end}+${timeStep}"',code)
-        self.assertIn('setDefinition("${t_finalize}")',code)
-        self.assertIn('"Result_AllTime","${t_end}+0.75*${timeStep}","${t_end}+1.25*${timeStep}"',code)
+        self.assertNotIn('createParam(sim,meanParameters',code)
+        self.assertIn('setDefinition("(ceil(${t_end}/${timeStep})+1)*${timeStep}")',code)
+        self.assertIn('"Result_AllTime","(ceil(${t_end}/${timeStep})+0.75)*${timeStep}","(ceil(${t_end}/${timeStep})+1.25)*${timeStep}"',code)
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertNotIn('Live_BalanceReady',e)
         for name,definition in e.items():

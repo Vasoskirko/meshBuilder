@@ -63,20 +63,19 @@ def render_native_controller(plan,options):
     # The configured report set is reused; setup builds its entire native schedule.
     support=MEANS_SUPPORT.replace('own(sim,','own(')
     source=source[:-1]+support+SUPPORT+PHYSICS_SUPPORT+'\n}'
-    count=options['workflow']['blocks_per_run'];periods=windows(plan['time'],count,options['time_step'],plan['settings']['blocks'])
+    periods=windows(plan['time'])
     signature=hashlib.sha256(json.dumps(dict(statistics_schema=SCHEMA,options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
     setup=[]
     for line in emit(options,plan['time']):
         setup.append(line.replace('subchannelRegions','modelRegions').replace('allRods','meanWalls'))
         if 'LogicUpdateEvent window_AllTime=' in line:
             setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
-    setup.append(f'        createParam(sim,meanParameters,null,"TDC_TargetGapArea",{plan["area"]:.17g},"m^2",Dimensions.Builder().length(2).build(),null);')
-    setup.append('        createParam(sim,meanParameters,null,"t_finalize",0,"s",Dimensions.Builder().time(1).build(),"${t_end}+${timeStep}");')
     execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
-        '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; AllTime only. AllTime only; storage correction disabled (stationary mean assumed). No Action controller.");',
+        '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; AllTime only; storage correction disabled (stationary mean assumed). No Action controller.");',
         '        for(Object p:objects(sim.get(GlobalParameterManager.class)))if(p instanceof NamedObject && Arrays.asList(new String[]{'+','.join(json.dumps('TDC_'+name) for name in sorted(LEGACY_CONTROLS))+'}).contains(((NamedObject)p).getPresentationName()))throw new IllegalStateException("Existing legacy controls found. This native macro did not create them. Use a new test simulation; existing data were retained.");',
         '        if(time()!=0.)throw new IllegalStateException("Install native means before advancing physical time. Existing statistics are not reset.");',
         '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
+        '        for(String name:new String[]{"N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end"})required(sim.get(GlobalParameterManager.class),name,ScalarGlobalParameter.class);',
         '        preflightGeometry();configureReports();auditGeometry();',
         '        for(Region r:modelRegions)r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);',
         '        configureSource();',
@@ -125,18 +124,18 @@ def render_native_controller(plan,options):
             expr='max('+','.join(closures)+')'
             execute.append(f'        expression("{key}_TargetClosureRelative",{json.dumps(expr)},dim(),false);')
             target_check=f' && {rr(key+"_TargetClosureRelative")}<={plan["settings"]["balance_tolerance"]:.17g}'
-        valid=f'(${{TDC_TargetGapArea}}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
+        valid=f'({plan["area"]:.17g}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
         execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
-        ratio=f'{qa}/(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
+        ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
         execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
         execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(qa+"-"+qb)},dim(1,2,-3,0),false);')
         if plan['settings']['target_components']:
             execute.extend(component_results(key,options['inter_fuse']))
-            denominator=f'(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
+            denominator=f'({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 expr=rr(key+'_Target_'+effect+'_A_W')+'/'+denominator
                 execute.append(f'        expression("{key}_TDC_{effect}",{json.dumps(guarded(expr,rr(key+"_ResultValid")+">=1"))},dim(),false);')
-        execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps(stop+"+0.75*${timeStep}")},{json.dumps(stop+"+1.25*${timeStep}")});')
+        execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps("(ceil("+stop+"/${timeStep})+0.75)*${timeStep}")},{json.dumps("(ceil("+stop+"/${timeStep})+1.25)*${timeStep}")});')
         for name in ('Exchange_A_W','EnergyClosure_W','MassBalanceRelative','BalanceRelative','SidePairRelative','ResultValid'):
             execute.append(f'        scheduledReportMonitor("{key}_{name}",result_{key});')
         if plan['settings']['target_components']:
@@ -150,11 +149,11 @@ def render_native_controller(plan,options):
         execute.append(f'        acceptedCandidateMonitor("{key}_TDC_TotalHeatExchange","{key}_ResultValid",result_{key});')
     # Same running AllTime means; stationarity is assumed, no storage snapshots.
     qa='${TDC_AllTime_Exchange_A_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
-    expr=f'{qa}/(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
-    condition=f'${{TDC_TargetGapArea}}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
+    expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+    condition=f'{plan["area"]:.17g}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
     execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
     execute.append('        scheduledReportMonitor("Live_TDC_Provisional",window_AllTime);')
-    execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("${t_finalize}");stop.setIsUsed(true);',
+    execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("(ceil(${t_end}/${timeStep})+1)*${timeStep}");stop.setIsUsed(true);',
         '        groupManaged();groupNativeMeans();',
         '        sim.println("[TDC] AllTime means prepared; stationary mean assumed, no storage correction. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. Accept each candidate only with ResultValid=1.");','    }']
     source=source.replace('\n    private ', '\n'+'\n'.join(execute)+'\n    private ',1)

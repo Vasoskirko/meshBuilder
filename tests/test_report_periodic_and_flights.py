@@ -51,13 +51,12 @@ class ReportPlanningTests(unittest.TestCase):
     def test_flight_counts_end_time_bound_and_single_native_window(self):
         d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.runup_passes.setValue(10);d.block_passes.setValue(25);d.mean_checkboxes['pressure'].setChecked(True)
         values=d.read_options();plan=schedule(values['workflow'],d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,values['time_step'])
-        self.assertGreaterEqual(plan['warmup']+1e-12,10*plan['flight']);self.assertLess(plan['warmup']-10*plan['flight'],values['time_step']+1e-12);self.assertGreaterEqual(plan['block']+1e-12,25*plan['flight'])
-        self.assertGreaterEqual(plan['minimum'],35*plan['flight'])
+        self.assertGreaterEqual(plan['warmup']+1e-12,10*plan['flight']);self.assertLess(plan['warmup']-10*plan['flight'],values['time_step']+1e-12);self.assertGreaterEqual(plan['end']+1e-12,25*plan['flight'])
+        self.assertGreaterEqual(plan['minimum'],25*plan['flight'])
         code=self.macro(d);self.assertEqual(code.count('scheduledMean(sim,"Mean_AllTime_Pressure"'),1);self.assertEqual(code.count('scheduledMean(sim,"Mean_Block_'),0)
         self.assertIn(f'configureUnsteadyWorkflow(sim,5,{plan["end"]})',code)
-        d.end_time_auto.setChecked(False);d.end_time.setText('0.0001')
-        with self.assertRaises(ValueError):d.read_options()
-        d.end_time.setValue(plan['minimum']+1);values=d.read_options()
+        self.assertFalse(d.end_time.isEnabled())
+        d.block_passes.setValue(45);values=d.read_options()
         other=self.dialog();other.apply_options(values);self.assertEqual(other.read_options(),values)
 
     def test_invalid_schedule_profile_does_not_change_controls(self):

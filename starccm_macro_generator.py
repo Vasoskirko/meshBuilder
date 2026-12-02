@@ -130,7 +130,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     if workflow and is_unsteady:
         from starccm_time_schedule import schedule
         plan=schedule(workflow,catalog,dict(fluid_props,density=rho,dyn_vis=mu),yplus_data,lz_m,time_step)
-        workflow.update(warmup_duration=plan['warmup'],block_duration=plan['block']);options['workflow']=workflow
+        workflow.update(warmup_duration=plan['warmup'],block_duration=plan['end'] if workflow.get('statistics_absolute_end') else plan['block']);options['workflow']=workflow
         planned_simulation_end=plan['end']
     mean_start = options.get("mean_start_step", 1)
     if workflow and workflow['mean_start_auto'] and is_unsteady:mean_start=math.ceil(workflow['warmup_duration']/float(options.get('time_step',1e-4))-1e-12)+1
@@ -152,6 +152,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     sections = catalog['nominal_sections'] if catalog and domains else nominal_sections(mesh_result, bundle_model, domains)
     s_in_total = math.fsum(area for area, _ in sections.values())
     p_wet_total = math.fsum(perimeter for _, perimeter in sections.values())
+    if workflow and is_unsteady and plan['flight'] is None:
+        plan['flight']=lz_m/(re_in*mu/(rho*(4*s_in_total/p_wet_total)))
     physical_plan = getattr(mesh_result, 'physical_plan', None)
     shell_sources = {face.source_id for face in physical_plan.physical_faces if face.kind == 'shell'} if physical_plan else set()
     sub_centers = [d["center"] for d in domains]
@@ -592,7 +594,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         c.append('        createParam(sim,gpm,null,"T_init",'+str(workflow['initial_temperature'])+',"K",Dimensions.Builder().temperature(1).build(),null);')
     else:
         c.append('        createParam(sim,gpm,null,"T_init",0.0,"K",Dimensions.Builder().temperature(1).build(),"${T_ref}");')
-    c.append('        if (' + str(create_params or needs_analytic_flow or needs_analytic_velocity).lower() + ') {')
+    c.append('        if (' + str(create_params or needs_analytic_flow or needs_analytic_velocity or is_unsteady).lower() + ') {')
     c.append('        createParam(sim, gpm, null, "Re_in", ' + repr(re_in) + ', "", null, null);')
     c.append('        createParam(sim, gpm, null, "P_wet", ' + f"{p_wet_total:.16e}" + ', "m", Dimensions.Builder().length(1).build(), null);')
     c.append('        createParam(sim, gpm, null, "S_in", ' + f"{s_in_total:.16e}" + ', "m^2", Dimensions.Builder().length(2).build(), null);')
@@ -904,9 +906,10 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
             native = dict(enthalpy='TotalEnthalpy',velocity='Velocity',pressure='Pressure',temperature='Temperature',density='Density',viscosity='DynamicViscosity',wall_shear='WallShearStress',wall_heat_flux='BoundaryHeatFlux')[key]
             parts = 'allRods' if key in ('wall_shear','wall_heat_flux') else 'subchannelRegions'
         if workflow is None or options.get('export_mode')=='tmc_reference':c.append(f'        createTimeMean(sim,{parts},"{native}",{mean_start});')
-    if workflow and is_unsteady and options.get('export_mode') not in ('tdc','tmc_reference'):
-        from starccm_native_averages import emit as emit_native_means
-        c.extend(emit_native_means(options,plan))
+    if workflow and is_unsteady and options.get('export_mode')!='tmc_reference':
+        from starccm_native_averages import emit as emit_native_means,emit_parameters
+        c.extend(emit_parameters(options,plan) if options.get('export_mode')=='tdc' else emit_native_means(options,plan))
+        c.append('        PhysicalTimeStoppingCriterion meanStop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");meanStop.getMaximumTime().setDefinition("ceil(${t_end}/${timeStep})*${timeStep}");meanStop.setIsUsed(true);')
     c.append('        int[] qualityCounts = new int[] {0, 0};')
     c.append('        List<UserFieldFunction> badMasks = new ArrayList<>();')
     if create_scene:

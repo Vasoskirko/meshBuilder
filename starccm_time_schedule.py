@@ -1,4 +1,4 @@
-"""Physical-time planning; block count is a budget, not independent statistics."""
+"""One absolute statistics interval; old profile keys are read for compatibility."""
 import math
 from starccm_flow_defaults import nominal_bulk_velocity
 
@@ -10,13 +10,13 @@ def schedule(workflow,catalog,fluid,yplus,height,dt):
         flight=height/velocity
     if workflow['time_input_mode']=='passes':
         if flight is None:raise ValueError('Для числа пролётов нужна построенная геометрия и опорная скорость')
-        warmup=workflow['runup_passes']*flight;block=workflow['block_passes']*flight
-    else:warmup=workflow['warmup_duration'];block=workflow['block_duration']
-    warmup=math.ceil(warmup/dt-1e-12)*dt;block=math.ceil(block/dt-1e-12)*dt
-    budget=warmup+block*workflow['blocks_per_run']
-    if not math.isfinite(budget/dt):raise ValueError('Слишком большой диапазон времён')
-    minimum=max(budget,math.ceil(budget/dt)*dt)
-    end=workflow['end_time'] or minimum
-    if end<minimum:raise ValueError(f'Время окончания должно быть не меньше {minimum:.12g} с')
-    end=math.ceil(end/dt-1e-12)*dt
-    return dict(flight=flight,warmup=warmup,block=block,minimum=minimum,end=end)
+        warmup=workflow['runup_passes']*flight
+        end=workflow['block_passes']*flight if workflow.get('statistics_absolute_end') else warmup+workflow['block_passes']*flight*workflow['blocks_per_run']
+    else:
+        warmup=workflow['warmup_duration']
+        end=workflow['block_duration'] if workflow.get('statistics_absolute_end') else workflow['end_time'] or warmup+workflow['block_duration']*workflow['blocks_per_run']
+    if workflow.get('end_time'):end=workflow['end_time']
+    if not all(math.isfinite(x) for x in (warmup,end,dt)) or dt<=0 or warmup<0 or end<=warmup:
+        raise ValueError('Окончание статистики должно быть позже разгона')
+    if end-warmup<dt*(1-1e-8):raise ValueError('Интервал статистики должен содержать не меньше одного шага')
+    return dict(flight=flight,warmup=warmup,block=end-warmup,minimum=end,end=end)

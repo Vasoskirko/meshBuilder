@@ -23,16 +23,16 @@ def install(d):
     form.addRow('Число внутренних итераций',d.inner_iterations)
     d.time_input_mode=QComboBox();d.time_input_mode.addItem('Числом пролётов','passes');d.time_input_mode.addItem('Секундами · совместимость профиля','seconds');form.addRow('Задание времени',d.time_input_mode)
     d.runup_passes=QSpinBox();d.block_passes=QSpinBox()
-    for spin,value in ((d.runup_passes,10),(d.block_passes,5)):spin.setRange(1,1000000000);spin.setValue(value);spin.setMaximumWidth(145)
+    for spin,value in ((d.runup_passes,10),(d.block_passes,15)):spin.setRange(1,1000000000);spin.setValue(value);spin.setMaximumWidth(145)
     d.runup_seconds_hint=QLabel();d.block_seconds_hint=QLabel()
     d.runup_time_row=QWidget();runup=QHBoxLayout(d.runup_time_row);runup.setContentsMargins(0,0,0,0);runup.addWidget(d.runup_passes);runup.addWidget(d.warmup_duration);runup.addWidget(d.runup_seconds_hint);runup.addStretch()
     d.block_time_row=QWidget();block=QHBoxLayout(d.block_time_row);block.setContentsMargins(0,0,0,0);block.addWidget(d.block_passes);block.addWidget(d.block_duration);block.addWidget(d.block_seconds_hint);block.addStretch()
     form.addRow(label_help('Разгон · пролёты','t_f=L/U_b, T_runup=N_runup·t_f. Для начального планирования можно взять 10–20 пролётов. Продолжайте до отсутствия дрейфа расхода, перепада давления, температур и балансов; число пролётов не доказывает стационарность.'),d.runup_time_row)
-    form.addRow(label_help('Длительность общего усреднения','Один общий интервал AllTime после разгона. Задайте его длительность в пролётах или секундах. Случайные колебания среднего уменьшаются при увеличении длительности; отсутствие дрейфа проверяйте отдельно.'),d.block_time_row)
-    d.end_time_auto=QCheckBox('По разгону и сбору');d.end_time_auto.setChecked(True)
+    form.addRow(label_help('Окончание статистики','Абсолютный момент от начала расчёта: N_prolet_stat пролётов или время в секундах. Сбор идёт от N_prolet_start до N_prolet_stat. Случайные колебания среднего уменьшаются при увеличении длительности; отсутствие дрейфа проверяйте отдельно.'),d.block_time_row)
+    d.end_time_auto=QCheckBox('По числу пролётов');d.end_time_auto.setChecked(True);d.end_time_auto.hide()
     d.end_time=NumberField(1.,minimum=1e-15);d.end_time.setMaximumWidth(145)
     end_row=QWidget();el=QHBoxLayout(end_row);el.setContentsMargins(0,0,0,0);el.addWidget(d.end_time);el.addWidget(d.end_time_auto);el.addStretch()
-    form.addRow(label_help('Окончание, с','T_min=T_runup+T_average, округлённое вверх до шага Δt. Время окончания нельзя задать ниже T_min. Единственное общее окно заканчивается в t_end. В режиме TDC остановка t_finalize=t_end+Δt: дополнительный шаг нужен для итогов и не входит в средние. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
+    form.addRow(label_help('Окончание, с','t_end=N_prolet_stat*t_prolet. Окончание должно быть позже разгона. Единственное общее окно заканчивается в t_end. В режиме TDC остановка на один шаг после округлённого вверх конца окна: дополнительный шаг нужен для итогов и не входит в средние. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
     d.time_minimum_hint=QLabel();sl.addWidget(d.time_minimum_hint)
     d.flight_time_hint=QLabel();sl.addWidget(d.flight_time_hint)
     d.mean_group.setTitle('Функции для усреднения по времени');layout.addWidget(d.mean_group)
@@ -53,6 +53,7 @@ def install(d):
     d.spin_mean_start.setToolTip('Ручной абсолютный номер отсчёта Physical Time Monitor. Требуется только для продолжения расчёта или специального окна.')
     d._workflow['mean_start_auto']=True
     initial_mode='passes' if d._surface_catalog.get('endcaps') else 'seconds'
+    if initial_mode=='seconds':d.block_duration.setValue(2*d.warmup_duration.value())
     d._workflow['time_input_mode']=initial_mode;d.time_input_mode.setCurrentIndex(d.time_input_mode.findData(initial_mode))
     layout.addStretch()
     recommended=QPushButton('Рекомендуемый набор полей');old.addWidget(recommended)
@@ -94,51 +95,46 @@ def install(d):
             plan=schedule(values,d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,d.field_time_step.value())
             d.flight_time_hint.setText('Один пролёт L/U_b = '+(f'{plan["flight"]:.6g} с' if plan['flight'] else 'нет геометрии'))
             d.runup_seconds_hint.setText(f'≈ {plan["warmup"]:.6g} с' if passes else '')
-            d.block_seconds_hint.setText(f'≈ {plan["block"]:.6g} с' if passes else '')
-            d.time_minimum_hint.setText(f'Минимальное окончание: {plan["minimum"]:.6g} с')
+            d.block_seconds_hint.setText(f'≈ {plan["end"]:.6g} с' if passes else '')
+            d.time_minimum_hint.setText(f'Сбор статистики: {plan["end"]-plan["warmup"]:.6g} с; окончание: {plan["end"]:.6g} с')
             d.end_time.setLimits(plan['minimum'],1e12)
-            if d.end_time_auto.isChecked():d.end_time.setValue(plan['minimum'])
+            d.end_time.setValue(plan['end'])
         except (ValueError,KeyError,StopIteration):d.time_minimum_hint.setText('Проверьте время, Re, свойства и геометрию')
         tdc=d.tdc_enabled.isChecked()
         d.time_minimum_hint.setText(d.time_minimum_hint.text()+'; один общий интервал AllTime')
-        d.end_time_auto.setEnabled(True)
-        d.end_time.setEnabled(not d.end_time_auto.isChecked())
+        d.end_time_auto.setEnabled(False)
+        d.end_time.setEnabled(False)
         d.end_time.setToolTip('Окончание не меньше разгона и планируемого сбора.')
     def current_values(parse_end=True):
-        return dict(d._workflow,tdc_enabled=d.tdc_enabled.isChecked(),time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),warmup_duration=d.warmup_duration.value(),block_duration=d.block_duration.value(),blocks_per_run=d.blocks_per_run.value(),end_time=0. if d.end_time_auto.isChecked() or not parse_end else d.end_time.value())
+        return dict(d._workflow,statistics_absolute_end=True,tdc_enabled=d.tdc_enabled.isChecked(),time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),warmup_duration=d.warmup_duration.value(),block_duration=d.block_duration.value(),blocks_per_run=d.blocks_per_run.value(),end_time=0.)
     def read():
         automatic=True
         active=d.simulation_mode.currentData()=='unsteady'
-        result=dict(blocks_per_run=1,mean_start_auto=automatic,time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),end_time=0. if d.end_time_auto.isChecked() else d.end_time.model.raw)
+        result=dict(statistics_absolute_end=True,blocks_per_run=1,mean_start_auto=automatic,time_input_mode=d.time_input_mode.currentData(),runup_passes=d.runup_passes.value(),block_passes=d.block_passes.value(),end_time=0.)
         if active:
             values=current_values();plan=schedule(values,d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,d.field_time_step.value())
-            result.update(warmup_duration=plan['warmup'],block_duration=plan['block'],end_time=values['end_time'])
+            result.update(warmup_duration=plan['warmup'],block_duration=plan['end'],end_time=values['end_time'])
             if automatic:
                 step=math.ceil(plan['warmup']/d.field_time_step.value()-1e-12)+1
                 if not 1<=step<=1000000000:raise ValueError('Начало усреднения вне допустимого диапазона шагов')
                 d.spin_mean_start.setValue(step)
         return result
     def apply(values):
-        # Old profiles stored a per-block duration and a count. Preserve their
-        # rounded total collection time, then expose a single duration.
+        # Decode legacy duration/count profiles once. No blocks are generated.
         values=dict(values)
-        count=values.get('blocks_per_run',1)
-        if count>1:
-            dt=d.field_time_step.value()
-            plan=schedule(values,d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,dt)
-            total=count*plan['block']
-            passes=count*values.get('block_passes',5)
-            if values['time_input_mode']=='passes' and passes<=d.block_passes.maximum() and math.isclose(math.ceil(passes*plan['flight']/dt-1e-12)*dt,total,rel_tol=0.,abs_tol=dt*1e-8):
-                values['block_passes']=passes
+        if not values.get('statistics_absolute_end'):
+            if values['time_input_mode']=='passes' and not values.get('end_time'):
+                values['block_passes']=values['runup_passes']+values['block_passes']*values['blocks_per_run']
             else:
-                values.update(time_input_mode='seconds',warmup_duration=plan['warmup'])
-            values['block_duration']=total
+                if values.get('end_time'):values['time_input_mode']='seconds'
+                values['block_duration']=values['end_time'] or values['warmup_duration']+values['block_duration']*values['blocks_per_run']
+            values['statistics_absolute_end']=True
+            values['blocks_per_run']=1
         d.blocks_per_run.setValue(1)
         d.warmup_duration.setValue(values['warmup_duration']);d.block_duration.setValue(values['block_duration'])
         d.end_time.setLimits(1e-15,1e12)
         d.time_input_mode.setCurrentIndex(d.time_input_mode.findData(values.get('time_input_mode','seconds')))
-        d.runup_passes.setValue(values.get('runup_passes',10));d.block_passes.setValue(values.get('block_passes',5));d.end_time_auto.setChecked(values.get('end_time',0.)==0)
-        if values.get('end_time',0.):d.end_time.setValue(values['end_time'])
+        d.runup_passes.setValue(values.get('runup_passes',10));d.block_passes.setValue(values.get('block_passes',5));d.end_time_auto.setChecked(True)
         d.mean_start_auto.setChecked(True);refresh()
     d.mean_start_auto.toggled.connect(refresh)
     d.time_input_mode.currentIndexChanged.connect(refresh);d.end_time_auto.toggled.connect(refresh)

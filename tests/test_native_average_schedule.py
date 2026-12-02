@@ -1,41 +1,24 @@
 """Native mean windows: disjoint step samples and recorded STAR event wiring."""
 import unittest,tempfile,subprocess
 from pathlib import Path
-from starccm_native_averages import windows,selected_fields,emit,SUPPORT,energy_snapshots,FIELDS
+from starccm_native_averages import windows,selected_fields,emit,SUPPORT,FIELDS
 
 class NativeAverageScheduleTests(unittest.TestCase):
-    def test_windows_have_no_shared_samples_and_alltime_matches_union(self):
-        dt=.025;plan=dict(warmup=.25,block=.125,end=1.,flight=.025)
-        rows=windows(plan,5,dt)
-        def samples(row):return {i for i in range(1,50) if row['start']+.5*dt<=i*dt<=row['stop']+.25*dt}
-        total=samples(rows[0]);seen=set()
-        for row in rows[1:]:
-            now=samples(row);self.assertFalse(seen&now);seen.update(now)
-        self.assertEqual(total,seen);self.assertEqual(len(total),30)
-        self.assertEqual(rows[-1]['stop'],1.)
-        with self.assertRaises(ValueError):windows(plan,7,dt)
-        with self.assertRaisesRegex(ValueError,'32'):windows(plan,33,dt)
-        with self.assertRaises(ValueError):windows(dict(plan,end=.999),5,dt)
-    def test_storage_snapshots_capture_exactly_each_window_boundary(self):
-        dt=.025;plan=dict(warmup=.25,block=.125,end=1.)
-        snaps=energy_snapshots(plan,5,dt)
-        self.assertEqual(len(snaps),6)
-        for snap in snaps:
-            captured=[i*dt for i in range(1,50) if snap['start']<=i*dt<=snap['stop']]
-            self.assertEqual(len(captured),1)
-            self.assertAlmostEqual(captured[0],snap['time'])
-        self.assertEqual(snaps[0]['time'],plan['warmup']);self.assertEqual(snaps[-1]['time'],plan['end'])
+    def test_single_window_uses_absolute_unrounded_bounds(self):
+        rows=windows(dict(warmup=.251,end=.997))
+        self.assertEqual(rows,[dict(name='AllTime',start=.251,stop=.997)])
+        with self.assertRaises(ValueError):windows(dict(warmup=1.,end=.9))
     def test_recorded_template_mistakes_not_carried_into_generation(self):
         opts=dict(export_mode='tdc',enable_thermal=True,use_iapws=False,time_mean_fields=list(FIELDS),time_step=.025,workflow=dict(blocks_per_run=5,time_input_mode='passes',runup_passes=10,block_passes=5,tdc_settings=dict(blocks=True)))
         fields=selected_fields(opts)
         self.assertIn('TotalEnthalpy',fields)
         for axis in 'ijk':self.assertIn('WallShearStress_'+axis,fields)
         code='\n'.join(emit(opts,dict(warmup=.25,block=.125,end=1.,flight=.025)))
-        self.assertIn('"${t_end}+0.25*${timeStep}"',code)
+        self.assertIn('"${t_end}+1e-8*${timeStep}"',code)
         self.assertNotIn('LogicUpdateEvent window_Block_',code)
         self.assertNotIn('"${t_block5}+${duration_block}"',code)
-        self.assertIn('ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}',code)
-        self.assertIn('ceil(${N_collect_unit}*${t_prolet}/${timeStep})*${timeStep}',code)
+        self.assertNotIn('createParam(sim,meanParameters',code)
+        self.assertNotIn('t_block',code)
         self.assertIn('getOrCreateFF(sim,"WallShearStress_j","$${WallShearStress}[1]")',code)
         self.assertIn('"Mean_AllTime_TotalEnthalpy"',code)
         self.assertNotIn('Action',code.replace('no Action controller',''))
