@@ -36,7 +36,7 @@ def export_tdc(d):
         from starccm_tdc_export import write_bundle
         return write_bundle(directory,xyz,result,model,fluid,yplus,options,progress)
     def success(paths):
-        QMessageBox.information(d,'Комплект TDC создан',GENERATOR_ID+' · блоков: '+str(options['workflow']['blocks_per_run'])+'\n'+'\n'.join(map(str,paths))+'\nПорядок запуска: TDC_START.txt.');d.accept()
+        QMessageBox.information(d,'Комплект TDC создан',GENERATOR_ID+' · одно общее окно AllTime'+'\n'+'\n'.join(map(str,paths))+'\nПорядок запуска: TDC_START.txt.');d.accept()
     def failure(exc):
         if not isinstance(exc,ExportCancelled):QMessageBox.critical(d,'Ошибка экспорта TDC',str(exc))
     run_export(d,'Экспорт TDC',compute,success,failure)

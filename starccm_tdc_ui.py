@@ -61,10 +61,10 @@ def install(d):
     mf.addRow(label_help('Минимальная |ΔT|, K','Ниже порога коэффициент не публикуется; средние и исходные данные сохраняются.'),d.tmc_fields['min_delta_t']);d.tmc_fields['min_delta_t'].show()
     d.tdc_balance_tol=NumberField(.05,minimum=1e-12,maximum=1.);d.tdc_balance_tol.setMaximumWidth(120)
     mf.addRow(label_help('Допуск баланса, доля','Проверяются согласование энергетических остатков A/B, оконные массовые остатки относительно номинальных сквозных расходов, парные интерфейсы; при разложении — также прямой поток зазора против балансового. Это не статистическая погрешность.'),d.tdc_balance_tol)
-    d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(False);d.tdc_blocks.setToolTip('Отключение оставляет только AllTime и снимки начала/конца. Конец сбора t_end не меняется.');d.tdc_blocks.hide()
+    d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(False);d.tdc_blocks.setToolTip('Блочная статистика приостановлена; создаётся только AllTime.');d.tdc_blocks.hide()
     d.tdc_time_hint=QLabel('Только AllTime. Предполагается установившийся средний тепловой режим: поправка накопления энергии не учитывается. Время — из вкладки 5. Все средние и отчёты создаются заранее. После инициализации запускайте обычный Run; Action не используется. Общий TDC — отношение средних, не среднее мгновенных отношений. Принимать кандидат только при ResultValid=1.');d.tdc_time_hint.setWordWrap(True);ml.addWidget(d.tdc_time_hint)
     timing=QPushButton('Настроить средние поля и время');timing.clicked.connect(lambda:d.tabs.setCurrentIndex(4));ml.addWidget(timing)
-    explanation=QLabel('Q_целевой = Q_нагрев + Q_сток − Q_осевой − ΔH/Δt − ΣQ_прочих\nTDC = Q̄_целевой / (A_целевой · Cp · G · ΔT̄)\nНагрев и компенсационный сток — общие настройки. Результат безразмерный, эффективный; BMBC и выделения чисто турбулентной составляющей нет.');explanation.setWordWrap(True);ml.addWidget(explanation)
+    explanation=QLabel('Q_целевой = Q_нагрев + Q_сток − Q_осевой − ΣQ_прочих\nTDC = Q̄_целевой / (A_целевой · Cp · G · ΔT̄)\nНагрев и компенсационный сток — общие настройки. Результат безразмерный, эффективный; BMBC и выделения чисто турбулентной составляющей нет.');explanation.setWordWrap(True);ml.addWidget(explanation)
     d.tdc_status.setParent(None);body.addWidget(d.tdc_status);d.tdc_status.show();body.addStretch()
     d._tdc_rows=[];d._tdc_methods={};d._tdc_reports={};d._tdc_target_id='';d._tdc_busy=False
     def stash_paths():

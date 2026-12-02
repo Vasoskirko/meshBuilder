@@ -224,7 +224,7 @@ def refresh(d):
         d.summary_text.setPlainText('\n'.join((d.boundary_hint.text(),d.file_size_label.text(),d.solver_hint.text(),
             'Качество: '+('включено' if d.quality_enabled.isChecked() else 'выключено; объекты качества не создаются'),
             'TDC: '+('включён; '+compat if tdc else 'выключен'),
-            'Обычный экспорт: setup_starccm_subchannels.java + XYZ. TDC: дополнительно TDC_Hybrid.java, JSON и инструкция; нативные средние по времени и блокам, без Action.',
+            'Обычный экспорт: setup_starccm_subchannels.java + XYZ. TDC: дополнительно TDC_Hybrid.java, JSON и инструкция; одно общее усреднение AllTime, без Action.',
             'Проверьте свойства, условия и сообщения [!] перед инициализацией. Неподдержанные настройки показаны неактивными.')))
         if hasattr(d,'_compact_refresh'):d._compact_refresh()
         if hasattr(d,'_time_mean_refresh'):d._time_mean_refresh()

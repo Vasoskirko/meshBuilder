@@ -82,7 +82,7 @@ def emit(options,plan):
     fields=selected_fields(options)
     if not fields and options.get('export_mode')!='tdc':return []
     workflow=options['workflow'];dt=options['time_step'];count=workflow['blocks_per_run']
-    block_enabled=options.get('export_mode')!='tdc' or workflow.get('tdc_settings',{}).get('blocks',True)
+    block_enabled=False  # Block statistics are paused for all export modes.
     periods=windows(plan,count,dt,block_enabled)
     import json
     lines=['        // Native mean windows are installed before Run; no solver steps here.',

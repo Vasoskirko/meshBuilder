@@ -10,6 +10,39 @@ class TimeAverageTests(unittest.TestCase):
         fixture.CompactExportTests.setUpClass();cls.app=fixture.CompactExportTests.app;cls.model=fixture.CompactExportTests.model;cls.mesh=fixture.CompactExportTests.mesh
     dialog=fixture.CompactExportTests.dialog
     macro=fixture.CompactExportTests.macro
+    def test_collection_controls_are_single_window_without_tdc(self):
+        from PySide6.QtWidgets import QLabel
+        d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.show();d.tabs.setCurrentIndex(4);self.app.processEvents()
+        self.assertFalse(d.tdc_enabled.isChecked())
+        self.assertFalse(d.blocks_per_run.isVisible())
+        labels=[w.text() for w in d.averaging_tab.findChildren(QLabel) if w.isVisible()]
+        self.assertTrue(any('Длительность общего усреднения' in s for s in labels))
+        self.assertFalse(any('блок' in s.lower() for s in labels))
+        d.mean_checkboxes['pressure'].setChecked(True)
+        code=self.macro(d);self.assertNotIn('LogicUpdateEvent window_Block_',code)
+        d.close()
+    def test_old_multiblock_profile_preserves_rounded_collection_duration(self):
+        d=self.dialog();d.simulation_mode.setCurrentIndex(1);v=d.read_options()
+        v['time_step']=.01
+        v['workflow'].update(time_input_mode='seconds',warmup_duration=.2,block_duration=.303,blocks_per_run=5,end_time=0.)
+        d.apply_options(v);now=d.read_options()['workflow']
+        self.assertEqual(now['blocks_per_run'],1)
+        self.assertAlmostEqual(now['block_duration'],1.55)
+        self.assertAlmostEqual(d.end_time.value(),1.75)
+        other=self.dialog();other.apply_options(d.read_options())
+        self.assertEqual(other.read_options(),d.read_options())
+    def test_old_pass_counts_preserve_total_time_after_step_rounding(self):
+        from starccm_time_schedule import schedule
+        for dt in (.01,.003):
+            with self.subTest(dt=dt):
+                d=self.dialog();d.simulation_mode.setCurrentIndex(1);v=d.read_options();v['time_step']=dt
+                v['workflow'].update(time_input_mode='passes',runup_passes=10,block_passes=7,blocks_per_run=5,end_time=0.)
+                before=schedule(v['workflow'],d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,dt)
+                d.apply_options(v);w=d.read_options()['workflow']
+                after=schedule(w,d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,dt)
+                self.assertEqual(w['blocks_per_run'],1)
+                self.assertAlmostEqual(after['block'],5*before['block'])
+                self.assertAlmostEqual(after['end'],before['end'])
     def test_tab_enabled_for_unsteady_rst_or_hybrid_only(self):
         d=self.dialog();self.assertEqual(d.tabs.tabText(4),'5. Среднее по времени');self.assertEqual(d.tabs.tabText(5),'6. Качество сетки')
         self.assertFalse(d.tabs.isTabEnabled(4));d.simulation_mode.setCurrentIndex(1);self.assertTrue(d.tabs.isTabEnabled(4))
@@ -38,7 +71,7 @@ class TimeAverageTests(unittest.TestCase):
             self.assertNotIn(f'createTimeMean(sim,allRods,"{field}"',code)
         self.assertTrue(d.mean_checkboxes['density'].isChecked());d.close()
     def test_start_after_runup_and_collection_window(self):
-        d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.time_input_mode.setCurrentIndex(d.time_input_mode.findData('seconds'));d.warmup_duration.setValue(.2);d.field_time_step.setValue(.01);d.block_duration.setValue(.3);d.blocks_per_run.setValue(2)
+        d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.time_input_mode.setCurrentIndex(d.time_input_mode.findData('seconds'));d.warmup_duration.setValue(.2);d.field_time_step.setValue(.01);d.block_duration.setValue(.6)
         d.mean_checkboxes['pressure'].setChecked(True);values=d.read_options();self.assertEqual(values['mean_start_step'],21)
         self.assertTrue(values['workflow']['mean_start_auto']);self.assertIn('scheduledMean(sim,"Mean_AllTime_Pressure"',self.macro(d))
         self.assertIn('configureUnsteadyWorkflow(sim,5,0.8)',self.macro(d))

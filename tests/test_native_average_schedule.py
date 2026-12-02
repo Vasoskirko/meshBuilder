@@ -31,12 +31,13 @@ class NativeAverageScheduleTests(unittest.TestCase):
         self.assertIn('TotalEnthalpy',fields)
         for axis in 'ijk':self.assertIn('WallShearStress_'+axis,fields)
         code='\n'.join(emit(opts,dict(warmup=.25,block=.125,end=1.,flight=.025)))
-        self.assertIn('"${t_block1}+0.25*${timeStep}"',code)
+        self.assertIn('"${t_end}+0.25*${timeStep}"',code)
+        self.assertNotIn('LogicUpdateEvent window_Block_',code)
         self.assertNotIn('"${t_block5}+${duration_block}"',code)
         self.assertIn('ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}',code)
-        self.assertIn('ceil(${N_t_prolet_in_block}*${t_prolet}/${timeStep})*${timeStep}',code)
+        self.assertIn('ceil(${N_collect_unit}*${t_prolet}/${timeStep})*${timeStep}',code)
         self.assertIn('getOrCreateFF(sim,"WallShearStress_j","$${WallShearStress}[1]")',code)
-        self.assertIn('"Mean_Block_05_TotalEnthalpy"',code)
+        self.assertIn('"Mean_AllTime_TotalEnthalpy"',code)
         self.assertNotIn('Action',code.replace('no Action controller',''))
     def test_actual_recorded_java_helpers_reuse_means_and_bind_event(self):
         import test_tmc_hybrid as jt

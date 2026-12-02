@@ -69,7 +69,7 @@ def refresh(d):
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'
     block=(f'{d.block_passes.value()} пролётов '+d.block_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.block_duration.text()+' с'
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'
-    timing+=('Только AllTime, без блочных средних\n' if tdc and not d.tdc_blocks.isChecked() else 'Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n')
+    timing+=f'Одно общее усреднение AllTime: {block}\n'
     timing+=f'Окончание: {d.end_time.text()} с · средних полей: {mean_count}'
     if tdc:timing+='\nКонец сбора: t_end; остановка и итоги: t_end + Δt.'
     cards['time'].setText(timing if unsteady else 'Стационарный расчёт\nУсреднение по времени не создаётся.')

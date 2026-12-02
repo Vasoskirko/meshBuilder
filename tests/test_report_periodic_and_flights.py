@@ -48,12 +48,12 @@ class ReportPlanningTests(unittest.TestCase):
         self.assertIn('getOrCreateFF(sim,"Velocity_k","$${Velocity}[2]")',code)
         self.assertIn('frame.getXyPlane().setComponents(nx,ny,0.)',code)
         self.assertIn('"Gap_Sub1_Sub2_MassFluxMean"',code);self.assertIn('"Gap_Sub1_Sub2_AbsMassFluxMean"',code)
-    def test_flight_counts_end_time_bound_and_native_block_windows(self):
-        d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.runup_passes.setValue(10);d.block_passes.setValue(5);d.blocks_per_run.setValue(5);d.mean_checkboxes['pressure'].setChecked(True)
+    def test_flight_counts_end_time_bound_and_single_native_window(self):
+        d=self.dialog();d.simulation_mode.setCurrentIndex(1);d.runup_passes.setValue(10);d.block_passes.setValue(25);d.mean_checkboxes['pressure'].setChecked(True)
         values=d.read_options();plan=schedule(values['workflow'],d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,values['time_step'])
-        self.assertGreaterEqual(plan['warmup']+1e-12,10*plan['flight']);self.assertLess(plan['warmup']-10*plan['flight'],values['time_step']+1e-12);self.assertGreaterEqual(plan['block']+1e-12,5*plan['flight'])
+        self.assertGreaterEqual(plan['warmup']+1e-12,10*plan['flight']);self.assertLess(plan['warmup']-10*plan['flight'],values['time_step']+1e-12);self.assertGreaterEqual(plan['block']+1e-12,25*plan['flight'])
         self.assertGreaterEqual(plan['minimum'],35*plan['flight'])
-        code=self.macro(d);self.assertEqual(code.count('scheduledMean(sim,"Mean_AllTime_Pressure"'),1);self.assertEqual(code.count('scheduledMean(sim,"Mean_Block_'),5)
+        code=self.macro(d);self.assertEqual(code.count('scheduledMean(sim,"Mean_AllTime_Pressure"'),1);self.assertEqual(code.count('scheduledMean(sim,"Mean_Block_'),0)
         self.assertIn(f'configureUnsteadyWorkflow(sim,5,{plan["end"]})',code)
         d.end_time_auto.setChecked(False);d.end_time.setText('0.0001')
         with self.assertRaises(ValueError):d.read_options()
