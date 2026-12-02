@@ -90,7 +90,6 @@ def render_native_controller(plan,options):
         if not plan['settings']['blocks']:last='End'
         start='${t_statistic}' if index in (0,1) else '${t_block'+str(index-1)+'}'
         stop='${t_end}' if index==0 else '${t_block'+str(index)+'}'
-        ready=f'$Time>={stop}+0.5*${{timeStep}}'
         execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+(signal.getPresentationName().startsWith(P)?signal.getPresentationName().substring(P.length()):signal.getPresentationName()),signal,carrier,window_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
         # Preserve readable window names without averaging fixed reference values
@@ -104,7 +103,7 @@ def render_native_controller(plan,options):
             # B candidate is oriented A -> B, as in the original balance.
             expr=rr(key+'_'+side+'_Exchange_NoStorage')+'-'+rr(key+'_'+side+'_OtherOut')+'-('+rr('Energy_'+last+'_'+side)+'-'+rr('Energy_'+first+'_'+side)+')/'+duration
             if side=='B':expr='-('+expr+')'
-            execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(guarded(expr,ready))},dim(1,2,-3,0),false);')
+            execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
         qa,qb=rr(key+'_Exchange_A_W'),rr(key+'_Exchange_B_W');delta=rr(key+'_DeltaT_BulkLength');g=rr(key+'_MassFluxRef')
         rel='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
         execute.append(f'        expression("{key}_BalanceRelative",{json.dumps(rel)},dim(),false);')
@@ -120,7 +119,7 @@ def render_native_controller(plan,options):
             area=plan['catalog']['nominal_sections'][number][0]
             mass.append(f'abs({rr(key+"_"+side+"_MassResidual")})/max(abs({g})*{area:.17g},1e-30)')
         mass_expr='max('+','.join(mass)+')'
-        execute.append(f'        expression("{key}_MassBalanceRelative",{json.dumps(guarded(mass_expr,ready))},dim(),false);')
+        execute.append(f'        expression("{key}_MassBalanceRelative",{json.dumps(mass_expr)},dim(),false);')
         target_check=''
         if plan['settings']['target_components']:
             closures=[]
@@ -130,15 +129,15 @@ def render_native_controller(plan,options):
                 direct=sign+'('+rr(key+'_Target_'+input_side+'_Advective')+'+'+rr(key+'_Target_'+input_side+'_Diffusive')+')'
                 closures.append(f'abs({q}-({direct}))/max(max(abs({q}),abs({direct})),1e-30)')
             expr='max('+','.join(closures)+')'
-            execute.append(f'        expression("{key}_TargetClosureRelative",{json.dumps(guarded(expr,ready))},dim(),false);')
+            execute.append(f'        expression("{key}_TargetClosureRelative",{json.dumps(expr)},dim(),false);')
             target_check=f' && {rr(key+"_TargetClosureRelative")}<={plan["settings"]["balance_tolerance"]:.17g}'
-        valid=f'({ready} && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
+        valid=f'(abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
         execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
         ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
         execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
-        execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(guarded(qa+"-"+qb,ready))},dim(1,2,-3,0),false);')
+        execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(qa+"-"+qb)},dim(1,2,-3,0),false);')
         if plan['settings']['target_components']:
-            execute.extend(component_results(key,options['inter_fuse'],ready))
+            execute.extend(component_results(key,options['inter_fuse']))
             denominator=f'({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 expr=rr(key+'_Target_'+effect+'_A_W')+'/'+denominator
@@ -161,15 +160,14 @@ def render_native_controller(plan,options):
     for side in 'AB':
         expr='${TDC_AllTime_'+side+'_Exchange_NoStorageReport}-${TDC_AllTime_'+side+'_OtherOutReport}-(${TDC_'+side+'_SensibleEnergyReport}-${TDC_Energy_Start_'+side+'Report})/'+elapsed
         if side=='B':expr='-('+expr+')'
-        execute.append(f'        expression("Live_Exchange_{side}_W",{json.dumps(guarded(expr,"$Time>=${t_statistic}+0.5*${timeStep}"))},dim(1,2,-3,0),false);')
+        execute.append(f'        expression("Live_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
     qa='${TDC_Live_Exchange_A_WReport}';qb='${TDC_Live_Exchange_B_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
     expr='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
     execute.append(f'        expression("Live_BalanceRelative",{json.dumps(expr)},dim(),false);')
     expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-    valid=f'($Time>=${{t_statistic}}+0.5*${{timeStep}} && $Time<=${{t_end}}+0.25*${{timeStep}} && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && ${{TDC_Live_BalanceRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g} && ${{TDC_AllTime_SidePairRelativeReport}}<={plan["settings"]["balance_tolerance"]:.17g}) ? 1 : 0'
-    execute.append(f'        expression("Live_BalanceReady",{json.dumps(valid)},dim(),false);')
-    execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,rr("Live_BalanceReady")+">=1"))},dim(),false);')
-    for name in ('Live_Exchange_A_W','Live_BalanceRelative','Live_BalanceReady','Live_TDC_Provisional'):
+    condition=f'abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
+    execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
+    for name in ('Live_Exchange_A_W','Live_BalanceRelative','Live_TDC_Provisional'):
         execute.append(f'        scheduledReportMonitor("{name}",window_AllTime);')
     execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("${t_finalize}");stop.setIsUsed(true);',
         '        groupManaged();groupNativeMeans();',

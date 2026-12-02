@@ -78,7 +78,9 @@ class PhysicsRevisionTests(unittest.TestCase):
         self.assertIn('setDefinition("${t_finalize}")',code)
         self.assertIn('"Result_Block_01","${t_block1}+0.75*${timeStep}","${t_block1}+1.25*${timeStep}"',code)
         self.assertNotIn('event.setMonitor(flag)',code)
-        self.assertEqual(evaluate(e['Live_Exchange_A_W'],dict(Time=0,t_statistic=0,timeStep=.1)),0)
+        self.assertNotIn('Live_BalanceReady',e)
+        for name,definition in e.items():
+            self.assertNotRegex(definition,r'\$Time\s*[<>!=]')
         for key in ('AllTime','Block_01','Block_05'):
             self.assertIn('ResultValidReport}',e[key+'_TDC_TotalHeatExchange'])
             self.assertEqual(evaluate(e[key+'_TDC_TotalHeatExchange'],{'Time':0,'TDC_'+key+'_ResultValidReport':0}),0)
@@ -144,14 +146,14 @@ class CheckTarget {
  Map<String,FieldFunction> fields=new HashMap<>();Map<String,Mean> means=new HashMap<>();Map<String,FieldFunction> surfaces=new HashMap<>();Map<String,String> expressions=new HashMap<>();
  void scheduledMean(Object s,String n,FieldFunction f,List<NamedObject> p,LogicUpdateEvent e){Mean m=new Mean();m.name=n+"Monitor";m.input=f;m.values=m::average;fields.put(m.name,m);means.put(n,m);}
  FieldFunction field(String n){return fields.get(n);}Dimensions dim(int... a){return new Dimensions();}
- UserFieldFunction ff(String n,String d,Dimensions units){String[] inputs=d.split(" \\* ");UserFieldFunction f=new UserFieldFunction();f.name=n;f.values=()->{double[] a=fields.get(inputs[0].substring(2,inputs[0].length()-1)).values.get(),b=fields.get(inputs[1].substring(2,inputs[1].length()-1)).values.get();double[] v=new double[a.length];for(int i=0;i<v.length;i++)v[i]=a[i]*b[i];return v;};return f;}
+ UserFieldFunction ff(String n,String d,Dimensions units){boolean negative=d.startsWith("-");if(negative)d=d.substring(1);String[] inputs=d.split(" \\* ");UserFieldFunction f=new UserFieldFunction();f.name=n;f.values=()->{double[] a=fields.get(inputs[0].substring(2,inputs[0].length()-1)).values.get(),b=fields.get(inputs[1].substring(2,inputs[1].length()-1)).values.get();double[] v=new double[a.length];for(int i=0;i<v.length;i++)v[i]=(negative?-1:1)*a[i]*b[i];return v;};return f;}
  void surface(String n,List<NamedObject> p,FieldFunction f,boolean monitor){surfaces.put(n,f);}
  void expression(String n,String d,Dimensions units,boolean monitor){expressions.put(n,d);}String rr(String n){return "${"+P+n+"Report}";}
  METHOD
  public static void main(String[] args){for(String side:List.of("A","B")){CheckTarget c=new CheckTarget();FieldFunction e=new FieldFunction(),u=new FieldFunction();double[][][] sample={{{1,5},{1,1}},{{3,3},{3,-1}}};int[] index={0};e.values=()->sample[index[0]][0];u.values=()->sample[index[0]][1];c.sensibleEnergyField=e;c.targetVelocities.put(side,u);c.targetParts.put(side,List.of(new NamedObject()));c.targetFieldMeans("Block_02",side,new LogicUpdateEvent());
  for(index[0]=0;index[0]<2;index[0]++)c.means.values().forEach(Mean::sample);
- double integral=Arrays.stream(c.surfaces.get("Block_02_Target_MeanFlow_"+side+"_Raw").values.get()).sum();if(integral!=4)throw new AssertionError("scalar means substituted: "+integral);
- String d=c.expressions.get("Block_02_Target_MeanFlow_"+side+"_W");if(!d.contains("${t_block2}+0.5*${timeStep}")||!d.contains(side.equals("B")?"(-${":"(${"))throw new AssertionError(d);
+ double integral=Arrays.stream(c.surfaces.get("Block_02_Target_MeanFlow_"+side+"_W").values.get()).sum();if(integral!=(side.equals("B")?-4:4))throw new AssertionError("scalar means substituted: "+integral);
+ if(!c.expressions.isEmpty())throw new AssertionError("redundant wrapper reports");
  }}}
 '''.replace('METHOD',method)
         with tempfile.TemporaryDirectory() as tmp:

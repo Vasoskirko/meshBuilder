@@ -349,9 +349,9 @@ CFL, постоянные источники/опорная массовая с�
    Обычный блок: duration_block; последний заканчивается t_end. При выключенных блоках создаются только общее окно и снимки начала/конца.
    Итоги окна вычисляются на следующем шаге. Run останавливается в t_finalize=t_end+timeStep; этот дополнительный шаг не входит в средние.
 6. После остановки открыть отчёты TDC_AllTime_* и TDC_Block_NN_*.
-   Итоговая формула: TDC_*_TDC_TotalHeatExchange. Принимать только при TDC_*_ResultValid=1.
+   Итоговая формула: TDC_*_TDC_TotalHeatExchange. Читать после Result-события окна; физический TDC_*_ResultValid должен быть 1. Временные условия находятся только в Update Events.
    Candidate — отношение средних за одно окно с поправкой изменения запаса энергии; не среднее мгновенных TDC.
-   Нулевой Candidate при ResultValid=0 — не физический нулевой обмен. Live_TDC_Provisional — только предварительная текущая диагностика.
+   Нулевой коэффициент при ResultValid=0 — не физический нулевой обмен. Live_TDC_Provisional — только предварительная текущая диагностика.
    При включённой диагностике TDC_MeanFlow/Resolved/Molecular/Modeled/BalanceRemainder суммируются в TDC_TotalHeatExchange.
    MassBalanceRelative проверяет оконные массовые остатки A/B относительно номинальных сквозных расходов с тем же BalanceTolerance.
 7. Средние поля: Mean/AllTime и Mean/Block_NN; энергия на границах: Mean/EnergySnapshots.

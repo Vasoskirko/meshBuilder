@@ -42,7 +42,7 @@ def guarded(expression,condition):
 def rr(name):return '${TDC_'+name+'Report}'
 
 
-def component_results(key,fuse,ready):
+def component_results(key,fuse):
     lines=[]
     for side in 'AB':
         input_side='A' if fuse else side
@@ -51,7 +51,7 @@ def component_results(key,fuse,ready):
             lines.append(f'        targetFieldMeans("{key}","{side}",window_{key});')
         for mechanism in ('Advective','Molecular','Diffusive'):
             expr=sign+rr(key+'_Target_'+input_side+'_'+mechanism)
-            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(guarded(expr,ready))},dim(1,2,-3,0),false);')
+            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
         if fuse and side=='B':
             lines.append(f'        expression("{key}_Target_MeanFlow_B_W",{json.dumps(rr(key+"_Target_MeanFlow_A_W"))},dim(1,2,-3,0),false);')
         for mechanism,expr in (
@@ -59,7 +59,7 @@ def component_results(key,fuse,ready):
             ('Modeled',rr(key+'_Target_Diffusive_'+side+'_W')+'-'+rr(key+'_Target_Molecular_'+side+'_W')),
             ('NonMolecular',rr(key+'_Exchange_'+side+'_W')+'-'+rr(key+'_Target_Molecular_'+side+'_W')),
             ('BalanceRemainder',rr(key+'_Exchange_'+side+'_W')+'-'+rr(key+'_Target_Advective_'+side+'_W')+'-'+rr(key+'_Target_Diffusive_'+side+'_W'))):
-            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(guarded(expr,ready))},dim(1,2,-3,0),false);')
+            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
     return lines
 
 
@@ -75,10 +75,7 @@ SUPPORT=r'''
         scheduledMean(sim,velocityName,targetVelocities.get(side),parts,event);
         // Multiply pointwise means, then integrate; never multiply surface means.
         UserFieldFunction product=ff(key+"_Target_"+side+"_MeanFlowFlux",
-            "${"+field(energyName+"Monitor").getFunctionName()+"} * ${"+field(velocityName+"Monitor").getFunctionName()+"}",dim(1,0,-3,0));
-        surface(key+"_Target_MeanFlow_"+side+"_Raw",parts,product,false);
-        String oriented=(side.equals("B")?"-":"")+rr(key+"_Target_MeanFlow_"+side+"_Raw");
-        String stop=key.equals("AllTime")?"${t_end}":"${t_block"+Integer.parseInt(key.substring(6))+"}";
-        expression(key+"_Target_MeanFlow_"+side+"_W","($Time >= "+stop+"+0.5*${timeStep}) ? ("+oriented+") : 0",dim(1,2,-3,0),false);
+            (side.equals("B")?"-":"")+"${"+field(energyName+"Monitor").getFunctionName()+"} * ${"+field(velocityName+"Monitor").getFunctionName()+"}",dim(1,0,-3,0));
+        surface(key+"_Target_MeanFlow_"+side+"_W",parts,product,false);
     }
 '''

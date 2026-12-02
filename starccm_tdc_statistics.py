@@ -6,7 +6,7 @@ Energy inventories are sampled separately at each window boundary.
 """
 from collections import defaultdict
 
-SCHEMA = 'optional-blocks-v3'
+SCHEMA = 'event-only-v4'
 
 
 def scalar_signals(plan, fuse):

@@ -86,13 +86,11 @@ class NativeTdcTests(unittest.TestCase):
         values['TDC_AllTime_Target_A_DiffusiveReport']=2.
         evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_ResultValid')
         evaluate('Live_Exchange_A_W');evaluate('Live_Exchange_B_W');evaluate('Live_BalanceRelative')
-        self.assertFalse(evaluate('Live_BalanceReady'))
-        values['Time']=3.;self.assertTrue(evaluate('Live_BalanceReady'))
-        self.assertFalse(evaluate('AllTime_ResultValid'));values['Time']=3.1
+        self.assertNotIn('$Time',expressions['AllTime_ResultValid'])
+        self.assertNotIn('Live_BalanceReady',expressions)
         values['TDC_AllTime_B_Exchange_NoStorageReport']=0.
         evaluate('AllTime_Exchange_B_W');evaluate('AllTime_BalanceRelative')
         self.assertFalse(evaluate('AllTime_ResultValid'))
-        values['Time']=0.;self.assertFalse(evaluate('AllTime_ResultValid'))
     def test_fused_and_separate_five_block_controllers_compile(self):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()
