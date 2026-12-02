@@ -1,6 +1,6 @@
 """Compact transient averaging controls, with physical-time based default start."""
 import math
-from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QSignalBlocker,Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QCheckBox,QLabel,QGridLayout,QSpinBox,QComboBox,QHBoxLayout,QPushButton
 from starccm_compact_ui import box,label_help
 from starccm_time_schedule import schedule
@@ -15,15 +15,26 @@ def install(d):
             if item.widget():item.widget().setParent(d._mean_stash)
             elif item.layout():stash(item.layout())
     stash(layout)
+    page.setMaximumWidth(860);layout.setSpacing(8)
+    d.tabs.widget(4).setAlignment(Qt.AlignLeft|Qt.AlignTop)
     d.tabs.setTabText(4,'5. Среднее по времени');d.tabs.setTabText(5,'6. Качество сетки')
     d.averaging_tab=d.tabs.widget(4)
-    settings,sl=box('Время и итерации');layout.addWidget(settings);form=QFormLayout();sl.addLayout(form)
+    settings,sl=box('Время и итерации');layout.addWidget(settings)
+    timing=QHBoxLayout();timing.setSpacing(20);sl.addLayout(timing)
+    solver_form=QFormLayout();timing.addLayout(solver_form)
+    form=solver_form
     form.addRow(label_help('Δt, с','Постоянный шаг времени; параметр ${timeStep}. Выбирайте по разрешению характерных временных масштабов и контролю CFL, затем проверьте независимость результата от Δt.'),d.field_time_step)
     d.inner_iterations.setMaximumWidth(145);d.blocks_per_run.setRange(1,1);d.blocks_per_run.hide()
     form.addRow('Число внутренних итераций',d.inner_iterations)
+    form=QFormLayout();timing.addLayout(form,1)
+    for compact_form in (solver_form,form):
+        compact_form.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
+        compact_form.setVerticalSpacing(6);compact_form.setHorizontalSpacing(8)
+    for field in (d.field_time_step,d.inner_iterations,d.warmup_duration,d.block_duration):field.setMaximumWidth(110)
     d.time_input_mode=QComboBox();d.time_input_mode.addItem('Числом пролётов','passes');d.time_input_mode.addItem('Секундами · совместимость профиля','seconds');form.addRow('Задание времени',d.time_input_mode)
+    d.time_input_mode.setMaximumWidth(260)
     d.runup_passes=QSpinBox();d.block_passes=QSpinBox()
-    for spin,value in ((d.runup_passes,10),(d.block_passes,15)):spin.setRange(1,1000000000);spin.setValue(value);spin.setMaximumWidth(145)
+    for spin,value in ((d.runup_passes,10),(d.block_passes,15)):spin.setRange(1,1000000000);spin.setValue(value);spin.setMaximumWidth(110)
     d.runup_seconds_hint=QLabel();d.block_seconds_hint=QLabel()
     d.runup_time_row=QWidget();runup=QHBoxLayout(d.runup_time_row);runup.setContentsMargins(0,0,0,0);runup.addWidget(d.runup_passes);runup.addWidget(d.warmup_duration);runup.addWidget(d.runup_seconds_hint);runup.addStretch()
     d.block_time_row=QWidget();block=QHBoxLayout(d.block_time_row);block.setContentsMargins(0,0,0,0);block.addWidget(d.block_passes);block.addWidget(d.block_duration);block.addWidget(d.block_seconds_hint);block.addStretch()
@@ -33,14 +44,19 @@ def install(d):
     d.end_time=NumberField(1.,minimum=1e-15);d.end_time.setMaximumWidth(145)
     end_row=QWidget();el=QHBoxLayout(end_row);el.setContentsMargins(0,0,0,0);el.addWidget(d.end_time);el.addWidget(d.end_time_auto);el.addStretch()
     form.addRow(label_help('Окончание, с','t_end=N_prolet_stat*t_prolet. Окончание должно быть позже разгона. Единственное общее окно заканчивается в t_end. В режиме TDC остановка на один шаг после округлённого вверх конца окна: дополнительный шаг нужен для итогов и не входит в средние. После начала сбора временные параметры и Δt менять нельзя.'),end_row)
+    # The computed end is already shown beside the absolute end count and in the summary.
+    form.setRowVisible(end_row,False)
     d.time_minimum_hint=QLabel();sl.addWidget(d.time_minimum_hint)
     d.flight_time_hint=QLabel();sl.addWidget(d.flight_time_hint)
-    d.mean_group.setTitle('Функции для усреднения по времени');layout.addWidget(d.mean_group)
+    for hint in (d.time_minimum_hint,d.flight_time_hint):hint.setWordWrap(True)
+    d.mean_group.setTitle('Усредняемые поля');layout.addWidget(d.mean_group)
+    d.mean_group.setToolTip('Используются встроенные функции поля STAR-CCM+ и их компоненты. Для выбранных величин создаются только средние по времени, без копий исходных функций.')
     d.native_mean_required=QLabel('TDC: рекомендуемый набор полей выбран по умолчанию. Выбор можно изменить; скалярные средние баланса создаются независимо.');d.native_mean_required.setWordWrap(True);sl.addWidget(d.native_mean_required)
     # Reparent fields to remove the old start-step row and all legacy explanations.
     old=d.mean_group.layout()
     stash(old)
-    fields=QGridLayout();old.addLayout(fields);fields.addWidget(QLabel('<b>В объёме</b>'),0,0);fields.addWidget(QLabel('<b>На стенках</b>'),0,1)
+    old.setSpacing(6)
+    fields=QGridLayout();fields.setHorizontalSpacing(20);fields.setVerticalSpacing(4);old.addLayout(fields);fields.addWidget(QLabel('<b>В объёме</b>'),0,0);fields.addWidget(QLabel('<b>На стенках</b>'),0,1)
     rows=[1,1]
     for key,cb in d.mean_checkboxes.items():
         if key in ('velocity','wall_shear'):cb.hide();continue
@@ -56,7 +72,7 @@ def install(d):
     if initial_mode=='seconds':d.block_duration.setValue(2*d.warmup_duration.value())
     d._workflow['time_input_mode']=initial_mode;d.time_input_mode.setCurrentIndex(d.time_input_mode.findData(initial_mode))
     layout.addStretch()
-    recommended=QPushButton('Рекомендуемый набор полей');old.addWidget(recommended)
+    recommended=QPushButton('Рекомендуемый набор');old.addWidget(recommended,0,Qt.AlignLeft)
     def recommend():
         from starccm_native_averages import FIELDS
         for key,cb in d.mean_checkboxes.items():
@@ -101,7 +117,6 @@ def install(d):
             d.end_time.setValue(plan['end'])
         except (ValueError,KeyError,StopIteration):d.time_minimum_hint.setText('Проверьте время, Re, свойства и геометрию')
         tdc=d.tdc_enabled.isChecked()
-        d.time_minimum_hint.setText(d.time_minimum_hint.text()+'; один общий интервал AllTime')
         d.end_time_auto.setEnabled(False)
         d.end_time.setEnabled(False)
         d.end_time.setToolTip('Окончание не меньше разгона и планируемого сбора.')
