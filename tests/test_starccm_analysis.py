@@ -32,11 +32,12 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertFalse(d.field_checkboxes['z_fraction'].isVisible())
         contained(7,d.chk_summary)
         for control in (d.chk_scene,d.chk_histograms,d.chk_bad_cells,d.local_quality_text):contained(5,control)
-        for control in d.report_checkboxes.values():contained(3,control)
+        for key,control in d.report_checkboxes.items():
+            if key!='wall':contained(3,control)
         contained(4,d.mean_group)
-        self.assertFalse(d.mean_group.isEnabled())
+        d.simulation_mode.setCurrentIndex(0);self.assertFalse(d.mean_group.isEnabled())
         d.rb_turb_srh.setChecked(True);self.assertTrue(d.mean_group.isEnabled())
-        d.rb_turb_rst.setChecked(True);self.assertFalse(d.mean_group.isEnabled())
+        d.rb_turb_rst.setChecked(True);d.simulation_mode.setCurrentIndex(0);self.assertFalse(d.mean_group.isEnabled())
     def test_selected_fields_reports_and_start_step_roundtrip(self):
         d=self.dialog();d.rb_inter_fuse.setChecked(True);d.rb_eos_iapws.setChecked(True);d.rb_turb_srh.setChecked(True)
         for key,cb in d.field_checkboxes.items():cb.setChecked(key=='z_fraction')
@@ -85,7 +86,7 @@ class AnalysisExportTests(unittest.TestCase):
         helpers=macro[macro.index('    private void createSubchannelAnalysis'):macro.index('    private void createTimeMean')]
         for name in ('Density','DynamicViscosity','Pressure','Temperature','BoundaryHeatFlux','WallShearStress'):
             self.assertIn(f'analysisField(sim,"{name}")',helpers)
-        self.assertNotIn('${rho}',helpers);self.assertNotIn('${dynvis}',helpers)
+        self.assertIn('constantDensity?"${rho}"',helpers);self.assertIn('constantDensity?"${dynvis}"',helpers)
         self.assertIn('"massflow",prefix+"BulkTemperature_In"',helpers)
         self.assertIn('prefix+"Darcy_Wall","4 * "',helpers)
         self.assertNotIn('Darcy_PressureDrop',helpers)
@@ -179,6 +180,11 @@ class AnalysisExportTests(unittest.TestCase):
             path=Path(tmp)/'CheckAnalysis.java';path.write_text(source)
             run=subprocess.run([java,str(path)],capture_output=True,text=True,timeout=60)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            from test_tdc_physics_revision import evaluate
+            residual=next(line.removeprefix('BALANCE=') for line in run.stdout.splitlines() if line.startswith('BALANCE='))
+            for incoming,outgoing,wall,source,expected in ((-1000,1600,-600,0,0),(-1000,1000,-600,-600,0),(-1000,1000,-600,-500,-100)):
+                values=dict(Time=0.,All_EnergyFlow_InReport=incoming,All_EnergyFlow_OutReport=outgoing,All_WallHeatPowerReport=wall,All_VolumeSourceReport=source)
+                self.assertEqual(evaluate(residual,values),expected)
 
     def test_shared_source_selection_and_dependencies_preserve_choices(self):
         d=self.dialog()
@@ -192,7 +198,8 @@ class AnalysisExportTests(unittest.TestCase):
         d.report_checkboxes['thermal'].setChecked(True)
         d.chk_thermal.setChecked(False);self.assertFalse(d.report_checkboxes['thermal'].isEnabled())
         self.assertTrue(d.report_checkboxes['thermal'].isChecked())
-        d.rb_eos_iapws.setChecked(True);self.assertTrue(d.report_checkboxes['thermal'].isEnabled())
+        d.rb_eos_iapws.setChecked(True);self.assertFalse(d.report_checkboxes['thermal'].isEnabled())
+        next(iter(d._heat_fields.values())).setValue(10000.);d.heat_enabled.setChecked(True);self.assertTrue(d.report_checkboxes['thermal'].isEnabled())
         self.assertFalse(d.chk_thermal.isEnabled())
         for checkbox in d.sub_checkboxes:checkbox.setChecked(False)
         self.assertIn('0/2',d.selection_hint.text())

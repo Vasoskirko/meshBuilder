@@ -1,6 +1,6 @@
 import java.util.*;
 class CheckReportSetup {
-boolean flowMonitors=false,thermalMonitors=false;
+boolean flowMonitors=false,thermalMonitors=false,balanceMonitors=false;
 // HELPERS
 static class NamedObject {String name;boolean owned;String getPresentationName(){return name;}void setPresentationName(String n){name=n;}}
 static class Boundary extends NamedObject {Boundary(String n){name=n;}}
@@ -38,11 +38,10 @@ public static void main(String[] args) {
  require(c.periodicReportSide(region,"Outlet","SelectedInterface_1")==out,"wrong outlet side");
  try{c.periodicReportSide(region,"Inlet","Missing");throw new AssertionError("fallback to wall");}catch(IllegalStateException expected){}
  for(String name:List.of("Sub1_WallShearMean","Sub1_Cf_Wall","Sub1_Density_In","Sub1_Viscosity_Out","Sub1_Pressure_In","MassFlow_Inlet_Total","Energy_Flow_Outlet_Total","Gap_Sub1_Sub2_Area"))require(!c.reportNeedsMonitor(name),"unneeded monitor: "+name);
- for(String name:List.of("Sub1_Darcy_Wall","Imbalance_Energy","Imbalance_MassFlow","MassFlow_Gap_Sub1_Sub2","Gap_Sub1_Sub2_AbsMassFluxMean"))require(c.reportNeedsMonitor(name),"missing monitor: "+name);
- for(String name:List.of("Sub1_PressureDrop","Sub1_Reynolds_In","Sub1_BulkAxialVelocity_Out","Sub1_WallTemperature","Gap_Sub1_Sub2_TemperatureMean","Gap_Sub1_Sub2_MassFluxMean","Gap_Sub1_Sub2_NormalVelocityMean"))require(!c.reportNeedsMonitor(name),"optional monitor enabled by default: "+name);
- c.flowMonitors=true;c.thermalMonitors=true;
+ for(String name:List.of("Sub1_Darcy_Wall","Imbalance_Energy","Imbalance_MassFlow","MassFlow_Gap_Sub1_Sub2","Gap_Sub1_Sub2_AbsMassFluxMean","Sub1_ShearForce_Wall","Sub1_ShearForce_Shell","Sub1_Darcy_Wall","Imbalance_MassFlow","Imbalance_Energy","MassFlow_Gap_Sub1_Sub2","Gap_Sub1_Sub2_AbsMassFluxMean","Sub1_PressureDrop","Sub1_Reynolds_In","Sub1_BulkAxialVelocity_Out","Sub1_WallTemperature","Gap_Sub1_Sub2_TemperatureMean","Gap_Sub1_Sub2_MassFluxMean","Gap_Sub1_Sub2_NormalVelocityMean"))require(!c.reportNeedsMonitor(name),"optional monitor enabled by default: "+name);
+ c.flowMonitors=true;c.thermalMonitors=true;c.balanceMonitors=true;
  for(String name:List.of("Sub1_PressureDrop","Sub1_Reynolds_In","Sub1_BulkAxialVelocity_Out","Sub1_WallTemperature","Gap_Sub1_Sub2_TemperatureMean"))require(c.reportNeedsMonitor(name),"enabled monitor missing: "+name);
- for(String name:List.of("Sub1_ShearForce_Wall","Sub1_ShearForce_Shell","Gap_Sub1_Sub2_MassFluxMean","Gap_Sub1_Sub2_NormalVelocityMean"))require(!c.reportNeedsMonitor(name),"duplicate or dependency monitor: "+name);
+ for(String name:List.of("All_EnergyFlow_In","Sub1_VolumeSource","Gap_Sub1_Sub2_MassFluxMean","Gap_Sub1_Sub2_NormalVelocityMean"))require(!c.reportNeedsMonitor(name),"duplicate or dependency monitor: "+name);
  Simulation sim=new Simulation();LabCoordinateSystem labCoord=new LabCoordinateSystem();labCoord.name="Laboratory";Units metres=new Units();
  CartesianCoordinateSystem gapFrame1_2=c.gapCoordinateSystem(sim,labCoord,metres,"Normal_Gap_Sub1_to_Sub2",new double[]{1,2,3},.6,.8);
  require(gapFrame1_2.x.value[0]==.8&&gapFrame1_2.x.value[1]==-.6&&gapFrame1_2.y.value[0]==.6&&gapFrame1_2.y.value[1]==.8,"basis");

@@ -32,13 +32,14 @@ class PhysicsRevisionTests(unittest.TestCase):
         d=fixture.enable_tdc(self.dialog());d.blocks_per_run.setValue(5)
         return render_native_controller(self.plan(d),d.read_options()),d
 
-    def test_wall_balance_measures_signed_heat_and_keeps_source_prescribed(self):
+    def test_wall_balance_measures_signed_heat_and_actual_source(self):
         code,_=self.code()
         self.assertIn('staticIntegral("A_WallHeatSigned",heatA,field("BoundaryHeatFlux"),false)',code)
         self.assertIn('expression("A_WallHeating","-"+rr("A_WallHeatSigned")',code)
-        self.assertIn('expression("qvSource","-"+rr("Heating_All")',code)
+        self.assertNotIn('expression("qvSource"',code)
+        self.assertNotIn('configureSource()',code)
         self.assertNotIn('surface("HeatArea_A_',code)
-        self.assertNotIn('field("UserSpecifiedEnergySource")',code)
+        self.assertIn('field("UserSpecifiedEnergySource")',code)
         self.assertIn('surface("A_AxialDiffusiveOut",',code)
         self.assertIn('+" - "+rr("A_AxialDiffusiveOut")',code)
 

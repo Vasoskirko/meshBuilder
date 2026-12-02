@@ -24,6 +24,7 @@ class CheckAnalysis {
     void registerReport(Simulation s,Report r,int[] counts) { counts[0]++; }
     void createMassFlowReport(Simulation s,String n,List<? extends NamedObject> p,int[] c) { ownedReport(s,n,Report.class).parts.setObjects(p);c[0]++; }
     void createHeatReport(Simulation s,String n,List<? extends NamedObject> p,int[] c) { ownedReport(s,n,Report.class).parts.setObjects(p);c[0]++; }
+    void createEnthalpyReport(Simulation s,String n,List<? extends NamedObject> p,int[] c) { ownedReport(s,n,MassFlowAverageReport.class).parts.setObjects(p);c[0]++; }
     static class NamedObject {
         String name;boolean owned;
         void setPresentationName(String n) { name=n; }
@@ -35,7 +36,12 @@ class CheckAnalysis {
             catch(Exception e) { throw new IllegalStateException(e); }
         }
     }
-    static class FieldFunction extends NamedObject { String getFunctionName() { return name; } }
+    static class FieldFunction extends NamedObject {
+        Map<Integer,FieldFunction> components=new HashMap<>();
+        FieldFunction getComponentFunction(int i){return components.computeIfAbsent(i,k->{FieldFunction f=new FieldFunction();f.name=name+"_"+k;return f;});}
+        FieldFunction getMagnitudeFunction(){return this;}
+        String getFunctionName() { return name; }
+    }
     static class UserFieldFunction extends FieldFunction {
         String definition;Dimensions dims;
         void setDimensions(Dimensions d) { dims=d; }
@@ -211,7 +217,7 @@ class CheckAnalysis {
     }
     public static void main(String[] args) {
         CheckAnalysis c=new CheckAnalysis();Simulation s=new Simulation();
-        for(String key:List.of("Density","DynamicViscosity","Pressure","Temperature","BoundaryHeatFlux","WallShearStress","Velocity")) {
+        for(String key:List.of("Density","DynamicViscosity","Pressure","Temperature","BoundaryHeatFlux","WallShearStress","Velocity","UserSpecifiedEnergySource","TotalEnthalpy")) {
             FieldFunction field=new FieldFunction();field.name=key;s.fields.entries.put(key,field);
         }
         PlaneSection in=new PlaneSection(),out=new PlaneSection();Region region=new Region();Boundary wall=new Boundary();
@@ -220,22 +226,19 @@ class CheckAnalysis {
         require(c.warnings.isEmpty(),c.warnings.toString());
         require(s.reports.entries.get("Sub2_Volume") instanceof VolumeIntegralReport,"volume report type");
         require(((Report)s.reports.entries.get("Sub2_RodArea")).parts.parts.equals(List.of(wall)),"source wall scope");
-        Report density=(Report)s.reports.entries.get("Sub2_Density_In");
-        require(density.field==s.fields.getFunction("Density") && density.parts.parts.equals(List.of(in)),"native density on inlet");
-        Report viscosity=(Report)s.reports.entries.get("Sub2_Viscosity_In");
-        require(viscosity.field==s.fields.getFunction("DynamicViscosity"),"native viscosity");
+        require(report(s,"Sub2_Density_In")==null && report(s,"Sub2_Viscosity_In")==null,"constant properties must use parameters");
         Report temp=(Report)s.reports.entries.get("Sub2_BulkTemperature_In");
         require(temp instanceof MassFlowAverageReport && temp.field==s.fields.getFunction("Temperature"),"bulk temperature weighting");
         String re=((Report)s.reports.entries.get("Sub2_Reynolds_In")).definition;
-        require(re.equals("abs(${Sub2_MassFlow_InReport}) * ${Sub2_HydraulicDiameterReport} / (${Sub2_Area_InReport} * ${Sub2_Viscosity_InReport})"),re);
+        require(re.equals("abs(${Sub2_MassFlow_InReport}) * ${Sub2_HydraulicDiameterReport} / (${Sub2_Area_InReport} * ${dynvis})"),re);
         require(report(s,"Sub2_BulkSpeed_In")==null && report(s,"Sub2_BulkSpeed_Out")==null,"duplicate bulk speeds generated");
-        require(report(s,"Sub2_BulkAxialVelocity_In").field==s.fields.getFunction("Velocity_k"),"signed axial velocity lost");
+        require(report(s,"Sub2_BulkAxialVelocity_In").field==s.fields.getFunction("Velocity").getComponentFunction(2),"signed axial velocity lost");
         require(report(s,"Sub2_Reynolds_Out").definition.contains("${Sub2_Area_InReport}"),"outlet Re must use the single extrusion area");
         Simulation iapws=new Simulation();
         iapws.fields.entries.putAll(s.fields.entries);
         c.createSubchannelAnalysis(iapws,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,false,counts);
         require(report(iapws,"Sub2_BulkSpeed_In")==null,"constant-density report generated for IAPWS");
-        require(report(iapws,"Sub2_Reynolds_In").definition.equals(re),"IAPWS Reynolds definition changed");
+        require(report(iapws,"Sub2_Reynolds_In").definition.contains("${Sub2_Viscosity_InReport}"),"IAPWS must use measured viscosity");
         require(report(iapws,"Sub2_Viscosity_In").field==iapws.fields.getFunction("DynamicViscosity"),"IAPWS viscosity must be local");
         int n=s.reports.entries.size();
         c.createSubchannelAnalysis(s,2,List.of(region),List.of(wall),List.of(),in,out,.05,options,true,true,counts);
@@ -250,7 +253,7 @@ class CheckAnalysis {
         require(areaIn==priorArea && s.reports.entries.size()==n,"area report type/identity changed");
         require(Double.isFinite(areaIn.getReportMonitorValue()) && areaIn.getReportMonitorValue()==geometry.area,"static area unavailable");
         require(areaIn.parts.parts.equals(List.of(geometry)),"area still uses periodic sides");
-        require(((Report)s.reports.entries.get("Sub2_Density_In")).parts.parts.equals(List.of(periodicIn)),"flow no longer uses interface side");
+        require(((Report)s.reports.entries.get("Sub2_BulkAxialVelocity_In")).parts.parts.equals(List.of(periodicIn)),"flow no longer uses interface side");
         SurfaceIntegralReport unavailable=new SurfaceIntegralReport();unavailable.parts.setObjects(List.of(periodicIn));
         require(Double.isNaN(unavailable.getReportMonitorValue()),"test did not reproduce unavailable periodic area");
         ScalarGlobalParameter height=(ScalarGlobalParameter)s.parameters.entries.get("ExportHeight");
@@ -282,6 +285,12 @@ class CheckAnalysis {
         require(Math.abs(darcy-.4)<1e-14,"Darcy normalization / factor four");
         first.axialShearForce=-3.;second.axialShearForce=1.;
         require(axialForce.getReportMonitorValue()==-2.,"signed force lost");
+        Simulation energyBalance=new Simulation();energyBalance.fields.entries.putAll(s.fields.entries);
+        c.createSubchannelAnalysis(energyBalance,0,List.of(region),List.of(wall),List.of(),List.of(in,new PlaneSection()),List.of(out),null,.05,List.of("balance_mass","balance_energy"),true,true,counts);
+        require(report(energyBalance,"All_MassFlow_In").parts.parts.size()==2,"whole model lost an inlet");
+        require(report(energyBalance,"All_Area_In")==null && report(energyBalance,"All_BulkTemperature_In")==null && report(energyBalance,"All_DynamicPressure_In")==null,"balance-only generated unnecessary reports");
+        require(report(energyBalance,"All_VolumeSource") instanceof VolumeIntegralReport && report(energyBalance,"All_VolumeSource").field==energyBalance.fields.getFunction("UserSpecifiedEnergySource"),"balance source is not measured");
+        System.out.println("BALANCE="+report(energyBalance,"All_EnergyFluxResidual").definition);
         // Failure of one field must not claim a valid Reynolds report.
         Simulation missing=new Simulation();missing.fields.entries.putAll(s.fields.entries);missing.fields.entries.remove("DynamicViscosity");
         c.createSubchannelAnalysis(missing,1,List.of(region),List.of(wall),List.of(),in,out,.05,List.of("hydraulics"),false,false,counts);

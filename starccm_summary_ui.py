@@ -21,7 +21,7 @@ def install(d):
     specs=(('mesh','Сетка и границы',0),('physics','Физика',1),('parts','Производные части',2),('reports','Отчёты',3),('time','Среднее по времени',4),('quality','Качество сетки',5),('tdc','TDC',6))
     for i,(key,title,tab) in enumerate(specs):
         card,body=box(title);card.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred);body.setAlignment(Qt.AlignTop);card.setStyleSheet('QLabel {background:transparent;}');header=QHBoxLayout();header.addStretch();button=QPushButton('Изменить');button.setMaximumWidth(100)
-        button.clicked.connect(lambda _,n=tab:d.tabs.setCurrentIndex(n));header.addWidget(button);body.addLayout(header)
+        button.clicked.connect(lambda _,n=tab:d.tabs.setCurrentIndex(0 if n==1 else n));header.addWidget(button);body.addLayout(header)
         label=text_label();body.addWidget(label);grid.addWidget(card,i//2,i%2);d.summary_cards[key]=label;d.summary_edit_buttons[key]=button
     files,body=box('Комплект экспорта');files.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred);body.setAlignment(Qt.AlignTop);files.setStyleSheet('QLabel {background:transparent;}');grid.addWidget(files,3,1);d.summary_files=text_label();body.addWidget(d.summary_files)
     actions,body=box('Действия макроса после импорта');layout.addWidget(actions)
@@ -63,7 +63,8 @@ def refresh(d):
     if tdc:cards['parts'].setText(cards['parts'].text()+'\nTDC: сечения A/B создаются обязательно.')
     chosen=[cb.text() for cb in d.report_checkboxes.values() if cb.isChecked()]
     report_count=sum(d.report_targets.item(i).checkState()==Qt.Checked for i in range(d.report_targets.count()))
-    cards['reports'].setText('Общие балансы: '+on(d.chk_reports.isChecked())+f'\nВыбрано подканалов: {report_count}\n'+('; '.join(chosen) or 'Дополнительные отчёты по подканалам не выбраны')+'\nИспользуются мгновенные поля решения.')
+    report_names=[d.report_targets.item(i).text() for i in range(d.report_targets.count()) if d.report_targets.item(i).checkState()==Qt.Checked]
+    cards['reports'].setText('Области: '+(', '.join(report_names) or 'не выбраны')+'\n'+('; '.join(chosen) or 'Группы отчётов не выбраны')+'\nМониторы: гидравлика '+on(d.chk_flow_monitors.isChecked())+'; тепло '+on(d.chk_thermal_monitors.isChecked())+'; балансы '+on(d.chk_balance_monitors.isChecked())+'\nИспользуются мгновенные поля решения.')
     if tdc:cards['reports'].setText(cards['reports'].text()+'\nTDC: обязательные балансы и температуры создаются.')
     mean_count=sum(cb.isChecked() for key,cb in d.mean_checkboxes.items() if key not in ('velocity','wall_shear'))
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'

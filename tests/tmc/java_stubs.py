@@ -36,7 +36,7 @@ def write_stubs(root):
     'InterfaceConfigurationOption':'public enum Type {PERIODIC}',
     'InterfaceManager':'public BoundaryInterface createBoundaryInterface(Boundary a,Boundary b,String s){return null;}',
     'ConditionTypeManager':'public <T>T get(Class<T> c){return null;}',
-    'FieldFunction':'public String getFunctionName(){return "";} public Dimensions getDimensions(){return null;}',
+    'FieldFunction':'public FieldFunction getComponentFunction(int i){return null;} public FieldFunction getMagnitudeFunction(){return null;} public String getFunctionName(){return "";} public Dimensions getDimensions(){return null;}',
     'UserFieldFunction':'public void setSyncName(boolean b){} public FieldFunctionTypeOption getTypeOption(){return null;} public void setFunctionName(String s){} public void setDimensions(Dimensions d){} public void setDefinition(String s){} public String getDefinition(){return "";}',
     'FieldFunctionTypeOption':'public enum Type{SCALAR,VECTOR} public void setSelected(Type t){} public Type getSelectedElement(){return Type.SCALAR;}',
     'FieldFunctionManager':'public FieldFunction getFunction(String s){return null;} public UserFieldFunction createFieldFunction(){return null;}',

@@ -424,7 +424,20 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.generate_button = btn_gen
         from starccm_unified_ui import install
         install(self, main_lay, lbl_header)
+        self.rb_turb_srh.setChecked(True)
+        self.simulation_mode.setCurrentIndex(self.simulation_mode.findData('unsteady'))
+        self.turbulence_choice.setCurrentIndex(self.turbulence_choice.findData('hybrid_srh'))
         self.restrict_prepared_controls()
+        # Keep internal indices stable for profile/navigation compatibility while
+        # presenting setup as one page.
+        target=self.tabs.widget(0).widget().layout();source=self.tabs.widget(1).widget().layout()
+        while source.count():
+            item=source.takeAt(0)
+            if item.widget():target.addWidget(item.widget())
+            elif item.layout():
+                child=item.layout();child.setParent(None);target.addLayout(child)
+        self.tabs.setTabVisible(1,False)
+        for index,title in ((0,'1. Сетка и физика'),(2,'2. Производные части'),(3,'3. Отчёты'),(4,'4. Среднее по времени'),(5,'5. Качество сетки'),(6,'6. TDC'),(7,'7. Сводка')):self.tabs.setTabText(index,title)
 
     def restrict_prepared_controls(self):
         if getattr(self.mesh_result,'physical_plan',None) is not None:
@@ -445,6 +458,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.chk_thermal.setEnabled(not self.rb_eos_iapws.isChecked())
         self.chk_thermal.setToolTip("IAPWS требует энергии независимо от сохранённого положения флажка.")
         self.report_checkboxes['thermal'].setEnabled(thermal)
+        if hasattr(self,'_report_gates'):self._report_gates()
         for key in ('temperature','wall_heat_flux'): self.mean_checkboxes[key].setEnabled(thermal)
         self.mean_group.setEnabled(self.rb_turb_srh.isChecked() or (hasattr(self,'simulation_mode') and self.simulation_mode.currentData()=='unsteady'))
         text = f"Подканалы анализа: {selected}/{self.sub_count}. "
@@ -525,6 +539,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             "initialize_solution": self.chk_initialize.isChecked(),
             "create_mass_reports": self.chk_reports.isChecked(),
             "flow_monitors": self.chk_flow_monitors.isChecked(),
+            "balance_monitors": self.chk_balance_monitors.isChecked(),
             "thermal_monitors": self.chk_thermal_monitors.isChecked(),
             "create_quality_scene": workflow["quality_enabled"] and self.chk_scene.isChecked(),
             "create_quality_histograms": workflow["quality_enabled"] and self.chk_histograms.isChecked(),
@@ -540,7 +555,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             "create_summary": self.chk_summary.isChecked(),
             "create_field_functions": self.chk_field_functions.isChecked(),
             "field_functions": [k for k, cb in self.field_checkboxes.items() if cb.isChecked()],
-            "subchannel_reports": [k for k, cb in self.report_checkboxes.items() if cb.isChecked()],
+            "subchannel_reports": [k for k, cb in self.report_checkboxes.items() if cb.isChecked() and cb.isEnabled() and k!='wall'],
             "time_mean_fields": [k for k, cb in self.mean_checkboxes.items() if cb.isChecked() and k not in ('velocity','wall_shear')],
             "mean_start_step": self.spin_mean_start.value(),
             "time_step": self.field_time_step.value() if workflow["run_mode"]=="unsteady" or self.rb_turb_srh.isChecked() else self.field_time_step.model.raw,
@@ -556,7 +571,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         values = validate_options(options, self.sub_count)
         workflow=values['workflow']
         if values['export_mode']=='tmc_reference':
-            raise ValueError('Это старый эталонный профиль TMC. Новый TDC требует явных общих периодических пар и нагрева: настройте вкладки 1, 2, 5 и 7. Файл профиля сохранён без изменений.')
+            raise ValueError('Это старый эталонный профиль TMC. Новый TDC требует явных общих периодических пар и нагрева: настройте сетку и физику, усреднение и TDC. Файл профиля сохранён без изменений.')
         if workflow['boundary_conditions'] or workflow['boundary_pairs'] or workflow['disabled_internal_pairs'] or (workflow['heat_enabled'] and workflow['heat_values']):
             from starccm_surface_catalog import validate_surface_settings
             validate_surface_settings(self.mesh_result,self.bundle_model,values)
@@ -574,7 +589,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.on_topology_mode_changed()
         for key, attr in dict(initialize_solution='chk_initialize', import_mesh='chk_import', use_iapws='rb_eos_iapws',
             enable_thermal='chk_thermal', enable_gravity='chk_gravity', evaluate_solution_reports='chk_evaluate_solution', create_parameters='chk_params',
-            create_mass_reports='chk_reports', flow_monitors='chk_flow_monitors', thermal_monitors='chk_thermal_monitors', create_quality_scene='chk_scene',
+            create_mass_reports='chk_reports', flow_monitors='chk_flow_monitors', thermal_monitors='chk_thermal_monitors', balance_monitors='chk_balance_monitors', create_quality_scene='chk_scene',
             create_quality_histograms='chk_histograms', gap_sections='chk_gap_sections',
             key_planes='chk_g_key_planes', sub_planes='chk_sub_planes', axis_probes='chk_axis_probes',
             create_bad_cells='chk_bad_cells', group_objects='chk_group_objects',
@@ -610,6 +625,12 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.restrict_prepared_controls()
         self.update_dz_hint()
         self.update_dependencies()
+        if self.report_checkboxes['wall'].isChecked():
+            self.report_checkboxes['wall'].setChecked(False);self.report_checkboxes['hydraulics'].setChecked(True)
+        if self.chk_reports.isChecked():
+            self.chk_reports.setChecked(False);self.report_checkboxes['balance_mass'].setChecked(True)
+            if self.report_checkboxes['balance_energy'].isEnabled():self.report_checkboxes['balance_energy'].setChecked(True)
+            self.report_targets.item(0).setCheckState(Qt.Checked)
 
     def read_fluid(self):
         values=dict(self.fluid_props)

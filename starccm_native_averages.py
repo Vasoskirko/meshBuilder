@@ -91,11 +91,6 @@ def emit(options,plan):
            '        PhysicalTimeMonitor meanClock=averagingClock(sim);']
     lines.extend(['        List<NamedObject> meanVolumeParts=new ArrayList<>();',
                   '        for(Region r:subchannelRegions){meanVolumeParts.add(r);for(Object b:objects(r.getBoundaryManager()))if(b instanceof Boundary)meanVolumeParts.add((Boundary)b);}'])
-    for native in fields:
-        for base in ('Velocity','WallShearStress'):
-            if native.startswith(base+'_'):
-                axis='ijk'.index(native[-1]);dim='Dimensions.Builder().length(1).time(-1).build()' if base=='Velocity' else 'Dimensions.Builder().mass(1).length(-1).time(-2).build()'
-                lines.append(f'        getOrCreateFF(sim,"{native}","$${{{base}}}[{axis}]").setDimensions({dim});')
     for period in periods:
         name=period['name'];start='${t_statistic}'
         stop='${t_end}'
@@ -104,6 +99,8 @@ def emit(options,plan):
             lines.append('        mark(sim,window_AllTime,OWNER+".NativeGeneralSchedule");mark(sim,window_AllTime,OWNER+".NativeGeneralHash.'+schedule_signature(options,plan)+'");')
         for native in fields:
             parts='allRods' if native.startswith('WallShearStress') or native=='BoundaryHeatFlux' else 'meanVolumeParts'
-            lines.append(f'        scheduledMean(sim,"Mean_{name}_{native}",sim.getFieldFunctionManager().getFunction("{native}"),{parts},window_{name});')
+            base,_,component=native.rpartition('_')
+            function=f'sim.getFieldFunctionManager().getFunction("{base}").getComponentFunction({"ijk".index(component)})' if base in ('Velocity','WallShearStress') and component in 'ijk' else f'sim.getFieldFunctionManager().getFunction("{native}")'
+            lines.append(f'        scheduledMean(sim,"Mean_{name}_{native}",{function},{parts},window_{name});')
     lines.append('        sim.println("Native field means prepared: AllTime only; use the shared Time parameters.");')
     return lines

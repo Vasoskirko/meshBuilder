@@ -22,6 +22,7 @@ class CompactExportTests(unittest.TestCase):
     def dialog(self,parent=None):
         d=StarCcmExportDialog(parent,mesh_result=self.mesh,bundle_model=self.model,
             fluid_props=dict(density=747.339,dyn_vis=9.27e-5,cp=5225.,**{'lambda':.575},t_ref_c=290.,p_ref_mpa=16.2))
+        d.simulation_mode.setCurrentIndex(0);d.turbulence_choice.setCurrentIndex(d.turbulence_choice.findData('rst'))
         self.addCleanup(d.deleteLater);return d
     def macro(self,d):return generate_starccm_java_macro('mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,d.read_options())
     def test_recorded_iapws_transport_choices_are_exported_independently(self):
@@ -53,7 +54,7 @@ class CompactExportTests(unittest.TestCase):
             generate_starccm_java_macro('mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,options)
 
     def test_compact_iapws_visibility_and_gravity_row(self):
-        d=self.dialog();d.show();d.tabs.setCurrentIndex(1);self.app.processEvents()
+        d=self.dialog();d.show();d.tabs.setCurrentIndex(0);self.app.processEvents()
         self.assertTrue(d.constant_properties.isVisible());self.assertFalse(d.iapws_transport.isVisible())
         d.property_choice.setCurrentIndex(1);self.app.processEvents()
         self.assertFalse(d.constant_properties.isVisible());self.assertTrue(d.iapws_transport.isVisible())

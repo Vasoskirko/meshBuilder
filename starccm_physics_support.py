@@ -76,6 +76,6 @@ PHYSICS_SUPPORT = r'''
         } catch (Exception e) { warn(sim,"  [!] Initialization failed: " + e.getMessage()); }
     }
     private boolean meshOnlyReport(String name) {
-        return name.startsWith("Quality_") || name.matches("Sub[0-9]+_(Area_In|Area_Out|Volume|RodArea|ShellArea|WettedPerimeter|HydraulicDiameter)");
+        return name.startsWith("Quality_") || name.matches("(?:Sub[0-9]+|All)_(Area_In|Area_Out|Volume|RodArea|ShellArea|WettedPerimeter|HydraulicDiameter)");
     }
 '''

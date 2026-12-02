@@ -44,7 +44,7 @@ class TimeAverageTests(unittest.TestCase):
                 self.assertAlmostEqual(after['block'],before['block'])
                 self.assertAlmostEqual(after['end'],before['end'])
     def test_tab_enabled_for_unsteady_rst_or_hybrid_only(self):
-        d=self.dialog();self.assertEqual(d.tabs.tabText(4),'5. Среднее по времени');self.assertEqual(d.tabs.tabText(5),'6. Качество сетки')
+        d=self.dialog();self.assertEqual(d.tabs.tabText(4),'4. Среднее по времени');self.assertEqual(d.tabs.tabText(5),'5. Качество сетки')
         self.assertFalse(d.tabs.isTabEnabled(4));d.simulation_mode.setCurrentIndex(1);self.assertTrue(d.tabs.isTabEnabled(4))
         d.turbulence_choice.setCurrentIndex(1);self.assertTrue(d.tabs.isTabEnabled(4));d.simulation_mode.setCurrentIndex(0);self.assertFalse(d.tabs.isTabEnabled(4))
     def test_component_fields_have_units_and_distinct_sources(self):
@@ -55,8 +55,8 @@ class TimeAverageTests(unittest.TestCase):
         code=self.macro(d)
         for source,parts in (('Velocity','meanVolumeParts'),('WallShearStress','allRods')):
             for index,axis in enumerate(('i','j','k')):
-                self.assertIn(f'"$${{{source}}}[{index}]"',code)
-                self.assertIn(f'sim.getFieldFunctionManager().getFunction("{source}_{axis}"),{parts},window_AllTime)',code)
+                self.assertIn(f'getFunction("{source}").getComponentFunction({index})',code)
+                self.assertIn(f'sim.getFieldFunctionManager().getFunction("{source}").getComponentFunction({index}),{parts},window_AllTime)',code)
         self.assertIn('м/с',d.mean_checkboxes['velocity_i'].text());self.assertIn('Па',d.mean_checkboxes['wall_shear_i'].text())
         self.assertIn('Дж/кг',d.mean_checkboxes['enthalpy'].text());self.assertIn('Вт/м²',d.mean_checkboxes['wall_heat_flux'].text())
     def test_energy_and_iapws_gates_preserve_selected_fields(self):

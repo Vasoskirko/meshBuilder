@@ -3,7 +3,7 @@ import json
 
 
 def measured_heating(source,plan,fuse):
-    # Keep global q*S for the prescribed uniform sink. Balance uses the actual,
+    # Keep global q*S as a diagnostic; native TDC only measures the source. Balance uses the actual,
     # outward-signed wall flux, borrowing an identical managed integral if present.
     source='\n'.join(line for line in source.split('\n')
                      if not any('surface("HeatArea_'+s+'_' in line for s in 'AB'))

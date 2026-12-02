@@ -69,7 +69,7 @@ class BoundaryEditorTests(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_reference_fields_visibility_and_native_definitions(self):
-        d=self.dialog();d.show();d.tabs.setCurrentIndex(1);self.app.processEvents()
+        d=self.dialog();d.show();d.tabs.setCurrentIndex(0);self.app.processEvents()
         self.assertFalse(d.reference_density_row.isVisible())
         d.chk_gravity.setChecked(True);self.assertTrue(d.reference_density_row.isVisible())
         d.reference_density_auto.setChecked(False);d.reference_density.setText('700,25');d.minimum_wall_distance.setText('2.5e-8')

@@ -453,6 +453,6 @@ CI: [Regression audit](.github/workflows/regression.yml),
 
 Исходная версия до сокращения статистики сохранена Git-меткой
 `snapshot/pre-tdc-revision-2026-12-01` и веткой
-`archive/pre-tdc-revision-2026-12-01`. Новая ревизия — `shared-time-v7`.
+`archive/pre-tdc-revision-2026-12-01`. Новая ревизия — `scoped-setup-v8`.
 Формулы Darcy по ForceReport, реестр средних и ограничения:
 [docs/tdc_revision.md](docs/tdc_revision.md).

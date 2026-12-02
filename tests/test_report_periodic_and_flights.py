@@ -16,7 +16,7 @@ class ReportPlanningTests(unittest.TestCase):
     macro=fixture.CompactExportTests.macro
     def test_periodic_totals_use_distinct_interface_sides_and_clear_queries(self):
         for fuse in (False,True):
-            d=self.dialog();d.topology_choice.setCurrentIndex(int(fuse));d.boundary_selection_mode.setCurrentIndex(1)
+            d=self.dialog();d.chk_reports.setChecked(True);d.topology_choice.setCurrentIndex(int(fuse));d.boundary_selection_mode.setCurrentIndex(1)
             a,b=('Inlet','Outlet') if fuse else ('Inlet_s1','Outlet_s1')
             d.surface_a.setCurrentIndex(d.surface_a.findData(a));d.surface_b.setCurrentIndex(d.surface_b.findData(b));d.surface_condition.setCurrentIndex(d.surface_condition.findData('fully_developed'));d.add_surface_pair()
             code=self.macro(d)
@@ -30,7 +30,7 @@ class ReportPlanningTests(unittest.TestCase):
     def test_native_recorded_helpers_and_sync_execute(self):
         java=os.environ.get('TMC_JAVA') or shutil.which('java')
         if not java:self.skipTest('JDK unavailable')
-        d=self.dialog();d.topology_choice.setCurrentIndex(1);code=self.macro(d)
+        d=self.dialog();d.report_checkboxes['hydraulics'].setChecked(True);d.topology_choice.setCurrentIndex(1);code=self.macro(d)
         getff=code[code.index('    private UserFieldFunction getOrCreateFF'):code.index('    private void createParam')]
         mesh_only=PHYSICS_SUPPORT[PHYSICS_SUPPORT.index('    private boolean meshOnlyReport'):]
         definition=next(line for line in code.splitlines() if 'String gapVelocityDef1_2=' in line)
@@ -45,7 +45,7 @@ class ReportPlanningTests(unittest.TestCase):
         code=self.macro(d)
         for name in ('MB_X','MB_Y','MB_Z','MB_AxialVelocity'):self.assertNotIn('getOrCreateFF(sim,"'+name+'",',code);self.assertNotIn('getOrCreateFF(sim, "'+name+'",',code)
         self.assertIn('getFunction("Position").getComponentFunction(0)',code)
-        self.assertIn('getOrCreateFF(sim,"Velocity_k","$${Velocity}[2]")',code)
+        self.assertIn('analysisField(sim,"Velocity").getComponentFunction(2)',code)
         self.assertIn('frame.getXyPlane().setComponents(nx,ny,0.)',code)
         self.assertIn('"Gap_Sub1_Sub2_MassFluxMean"',code);self.assertIn('"Gap_Sub1_Sub2_AbsMassFluxMean"',code)
     def test_flight_counts_end_time_bound_and_single_native_window(self):

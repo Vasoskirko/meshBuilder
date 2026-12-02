@@ -33,6 +33,11 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         from copy import deepcopy
         from starccm_workflow import validate_workflow
         workflow=validate_workflow(options['workflow']);options=deepcopy(options)
+        if not options.get('enable_thermal',True) and not options.get('use_iapws'):
+            workflow['heat_enabled']=False
+            workflow['boundary_conditions']=[dict(bc,kind='wall',value=0.) if bc['kind']=='heat_flux' else bc for bc in workflow['boundary_conditions']]
+            for pair in workflow['boundary_pairs']:pair.pop('volume_sink',None)
+        options['workflow']=workflow
         fluid_props=dict(fluid_props,**workflow['fluid'])
         if not workflow['quality_enabled']:
             options.update(create_quality_scene=False,create_quality_histograms=False,create_bad_cells=False)
@@ -115,7 +120,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     create_summary = options.get("create_summary", True)
     create_field_functions = options.get("create_field_functions", True)
     field_choices = options.get("field_functions", list(FIELD_CHOICES)) if create_field_functions else []
-    analysis_choices = options.get("subchannel_reports", [])
+    analysis_choices = list(options.get("subchannel_reports", []))
+    if workflow and not (workflow['heat_enabled'] and any(workflow['heat_values'].values()) and (enable_thermal or use_iapws)):
+        analysis_choices=[k for k in analysis_choices if k not in ('thermal','balance_energy')]
     is_unsteady=turbulence_model=="hybrid_srh" or (workflow is not None and workflow["run_mode"]=="unsteady")
     if workflow and workflow["run_mode"]=="steady" and turbulence_model=="hybrid_srh":raise ValueError("Hybrid SRH–SST требует нестационарного режима")
     mean_choices = options.get("time_mean_fields", []) if is_unsteady else []
@@ -625,6 +632,8 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 c.append(f'        transportMaterial.getMaterialProperties().getMaterialProperty({prop}.class).setMethod({method}.class);')
     c.append('        physicalValuesConfigured = configurePhysicalValues(sim,setupPhysics,subchannelRegions,' + str(use_iapws).lower() + ',' + str(enable_thermal or use_iapws).lower() + transport_flags + ');')
     c.append('        }')
+    if workflow and (enable_thermal or use_iapws):
+        c.append('        if(!reuse)for(Region r:subchannelRegions){r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);r.getValues().get(VolumetricHeatSourceProfile.class).getMethod(ConstantScalarProfileMethod.class).getQuantity().setValue(0.0);}')
     if custom_surfaces and (workflow['boundary_pairs'] or workflow['boundary_conditions']):
         c.append('        if (!reuse) {')
         c.append('        if (!physicalValuesConfigured) throw new IllegalStateException("Boundary setup skipped because physical values failed; see [!] Physical values. After correction use a fresh simulation, not the partially configured import.");')
@@ -657,12 +666,15 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 else:
                     definition=f'{pair["mass_flow"]:.16e}'
                 c.append(f'        selectedPair{i}.getValues().get(FullyDevelopedMassFlowRate.class).getFullyDevelopedMassFlowRate().setDefinition("{definition}");')
+            if pair.get('volume_sink',0):
+                c.append(f'        pairA{i}.getRegion().getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);')
+                c.append(f'        pairA{i}.getRegion().getValues().get(VolumetricHeatSourceProfile.class).getMethod(ConstantScalarProfileMethod.class).getQuantity().setValue({-pair["volume_sink"]:.17g});')
             c.append(f'        for(GapCandidate candidate:gapCandidates) if(candidate.bnd==pairA{i}||candidate.bnd==pairB{i})candidate.paired=true;')
             c.append(f'        pairCount++; pairedNames.add("SelectedInterface_{i}");')
         for i,bc in enumerate(workflow['boundary_conditions'],1):
             kind=bc['kind'];key=json.dumps(bc['surface']);value=bc['value']
             c.append(f'        Boundary assignedBoundary{i}=selectedSurfaces.get({key}); if(assignedBoundary{i}==null)throw new IllegalStateException("Boundary missing: "+{key});')
-            boundary_type={'wall':'WallBoundary','symmetry':'SymmetryBoundary','mass_flow_inlet':'MassFlowBoundary','pressure_outlet':'PressureBoundary'}[kind]
+            boundary_type={'wall':'WallBoundary','heat_flux':'WallBoundary','symmetry':'SymmetryBoundary','mass_flow_inlet':'MassFlowBoundary','pressure_outlet':'PressureBoundary'}[kind]
             c.append(f'        assignedBoundary{i}.setBoundaryType({boundary_type}.class);')
             if kind in ('mass_flow_inlet','pressure_outlet'):
                 profile='MassFlowRateProfile' if kind=='mass_flow_inlet' else 'StaticPressureProfile'
@@ -782,7 +794,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
             name = plane_label("Section_Global" if reuse else f"Subchannel_{number}_Section", pos, lz_m)
             if not reuse:
                 c.append(f'            createPlaneSection(sim, labCoord, uLen, sourceParts.get({number-1}), "{name}", lz * {pos:.16e}); planesCreated++;')
-            if create_reports and not periodic_source and (not workflow or number in report_selected) and pos in (0., 1.) and not (number in report_selected and any(k in analysis_choices for k in ('hydraulics','wall'))):
+            if create_reports and not periodic_source and (not workflow or number in report_selected) and pos in (0., 1.) and not (number in report_selected and any(k in analysis_choices for k in ('hydraulics','wall','balance_mass','balance_energy'))):
                 side = 'In' if pos == 0 else 'Out'
                 c.append(f'            createMassFlowReport(sim, "MassFlow_{side}_Sub{number}", Collections.singletonList((PlaneSection) sim.getPartManager().getObject("{name}")), reportCounts);')
         report_in=report_out=None
@@ -793,7 +805,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 report_in=f'reportIn{number}';report_out=f'reportOut{number}'
             else:
                 report_in=f'reportInlets.get({number-1})';report_out=f'reportOutlets.get({number-1})'
-            if create_reports and not any(k in analysis_choices for k in ('hydraulics','wall')):
+            if create_reports and not any(k in analysis_choices for k in ('hydraulics','wall','balance_mass','balance_energy')):
                 c.append(f'            createMassFlowReport(sim,"MassFlow_In_Sub{number}",Collections.singletonList({report_in}),reportCounts);')
                 c.append(f'            createMassFlowReport(sim,"MassFlow_Out_Sub{number}",Collections.singletonList({report_out}),reportCounts);')
         if analysis_choices and number in report_selected:
@@ -830,33 +842,55 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
                 c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},{geometry_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},{str(not use_iapws).lower()},reportCounts);')
             else:
                 c.append(f'            createSubchannelAnalysis(sim,{number},sourceParts.get({number-1}),{walls},{shell_walls},{inlet_arg},{outlet_arg},lz,Arrays.asList({categories}),{str(enable_thermal or use_iapws).lower()},{str(not use_iapws).lower()},reportCounts);')
+    if analysis_choices and 0 in report_selected:
+        c.append('        List<NamedObject> modelShells=new ArrayList<>(),modelRods=new ArrayList<>();for(Region r:subchannelRegions)modelShells.addAll(shellBoundaries(r));for(Boundary b:allRods)if(isPhysicalWall(b))modelRods.add(b);')
+        if any(k in analysis_choices for k in ('geometry','hydraulics','wall')):
+            c.append(f'        createPlaneSection(sim,sim.getCoordinateSystemManager().getLabCoordinateSystem(),sim.getUnitsManager().getObject("m"),subchannelRegions,"Reports_All_Section",{lz_m/2:.17g});PlaneSection modelSection=(PlaneSection)sim.getPartManager().getObject("Reports_All_Section");')
+        else:c.append('        PlaneSection modelSection=null;')
+        c.append(f'        createSubchannelAnalysis(sim,0,subchannelRegions,modelRods,modelShells,reportInlets,reportOutlets,modelSection,{lz_m:.17g},Arrays.asList('+','.join(json.dumps(k) for k in analysis_choices)+f'),{str(enable_thermal or use_iapws).lower()},{str(not use_iapws).lower()},reportCounts);')
+    if 'thermal' in analysis_choices and catalog:
+        for number in report_selected:
+            groups=[r for r in catalog['rods'] if r['kind']=='fuel' and (number==0 or number in r['sources'])]
+            if len(groups)<2:continue
+            for index,row in enumerate(groups):
+                variable=f'heatReportParts{number}_{index}'
+                region_filter=f' && b.getRegion()==subchannelRegions.get({number-1})' if number and not inter_fuse else ''
+                c.append(f'        List<Boundary> {variable}=new ArrayList<>();for(Boundary b:allRods)if(isPhysicalWall(b) && tagged(b,"meshBuilder.HeatGroup.{row["id"]}"){region_filter}){variable}.add(b);')
+                parts=variable
+                if number and inter_fuse and len(row['sources'])>1:
+                    parts=f'Collections.singletonList(threshold(sim,{variable},sim.getFieldFunctionManager().getFunction("MB_WallMask_Sub{number}"),"Reports_Sub{number}_Heat_{row["id"]}"))'
+                prefix='All_' if number==0 else f'Sub{number}_'
+                c.append(f'        createHeatReport(sim,"{prefix}HeatPower_{row["id"]}",{parts},reportCounts);')
     if gap_sections:
         for gap in shared_gap_sections(domains):
             a, b = gap['a'], gap['b']
             x, y = gap['origin']; nx, ny = gap['normal']
             c.append(f'            CartesianCoordinateSystem gapFrame{a}_{b}=gapCoordinateSystem(sim,labCoord,uLen,"Normal_Gap_Sub{a}_to_Sub{b}",new double[] {{{x:.16e},{y:.16e},lz/2}},{nx:.16e},{ny:.16e});')
             c.append(f'            createOrientedPlaneSection(sim,gapFrame{a}_{b},uLen,sourceParts.get({a-1}),"Gap_Sub{a}_Sub{b}",new double[] {{0,0,0}},new double[] {{0,1,0}});planesCreated++;')
-            if create_reports:
-                c.append(f'            createMassFlowReport(sim, "MassFlow_Gap_Sub{a}_Sub{b}", Collections.singletonList((PlaneSection) sim.getPartManager().getObject("Gap_Sub{a}_Sub{b}")), reportCounts);')
-            if workflow and (create_reports or analysis_choices):
-                prefix=f'Gap_Sub{a}_Sub{b}'
-                parts=f'Collections.singletonList((PlaneSection)sim.getPartManager().getObject("{prefix}"))'
-                velocity_start=json.dumps('$${Velocity}(@CoordinateSystem("')
-                velocity_end=json.dumps('"))[1]')
+            scope_active=create_reports or not workflow or 0 in report_selected or a in report_selected or b in report_selected
+            if not scope_active:continue
+            hydro=create_reports or any(k in analysis_choices for k in ('hydraulics','wall'))
+            heat=('thermal' in analysis_choices) and (enable_thermal or use_iapws)
+            prefix=f'Gap_Sub{a}_Sub{b}'
+            parts=f'Collections.singletonList((PlaneSection)sim.getPartManager().getObject("{prefix}"))'
+            if hydro:
+                c.append(f'            createMassFlowReport(sim,"MassFlow_Gap_Sub{a}_Sub{b}",{parts},reportCounts);')
+            if workflow and (hydro or heat):
+                velocity_start=json.dumps('$${Velocity}(@CoordinateSystem("');velocity_end=json.dumps('"))[1]')
                 c.append(f'            String gapVelocityDef{a}_{b}={velocity_start}+labCoord.getPresentationName()+"."+gapFrame{a}_{b}.getPresentationName()+{velocity_end};')
-                c.append(f'            UserFieldFunction gapVelocity{a}_{b}=getOrCreateFF(sim,"{prefix}_NormalVelocity",gapVelocityDef{a}_{b});')
-                c.append(f'            gapVelocity{a}_{b}.setDimensions(Dimensions.Builder().length(1).time(-1).build());')
-                c.append(f'            scalarReport(sim,"area","{prefix}_NormalVelocityMean",{parts},gapVelocity{a}_{b},reportCounts);')
-                c.append(f'            UserFieldFunction gapMassFlux{a}_{b}=getOrCreateFF(sim,"{prefix}_MassFlux","${{Density}}*${{{prefix}_NormalVelocity}}");gapMassFlux{a}_{b}.setDimensions(Dimensions.Builder().mass(1).length(-2).time(-1).build());')
-                c.append(f'            scalarReport(sim,"area","{prefix}_MassFluxMean",{parts},gapMassFlux{a}_{b},reportCounts);')
-                c.append(f'            UserFieldFunction gapAbsMassFlux{a}_{b}=getOrCreateFF(sim,"{prefix}_AbsMassFlux","abs(${{{prefix}_MassFlux}})");gapAbsMassFlux{a}_{b}.setDimensions(Dimensions.Builder().mass(1).length(-2).time(-1).build());')
-                c.append(f'            scalarReport(sim,"area","{prefix}_AbsMassFluxMean",{parts},gapAbsMassFlux{a}_{b},reportCounts);')
-                c.append(f'            scalarReport(sim,"surface","{prefix}_Area",{parts},getOrCreateFF(sim,"MB_One","1.0"),reportCounts);')
-                if enable_thermal or use_iapws:
+                c.append(f'            UserFieldFunction gapVelocity{a}_{b}=getOrCreateFF(sim,"{prefix}_NormalVelocity",gapVelocityDef{a}_{b});gapVelocity{a}_{b}.setDimensions(Dimensions.Builder().length(1).time(-1).build());')
+                if hydro:
+                    c.append(f'            scalarReport(sim,"area","{prefix}_NormalVelocityMean",{parts},gapVelocity{a}_{b},reportCounts);')
+                    c.append(f'            UserFieldFunction gapMassFlux{a}_{b}=getOrCreateFF(sim,"{prefix}_MassFlux","${{Density}}*${{{prefix}_NormalVelocity}}");gapMassFlux{a}_{b}.setDimensions(Dimensions.Builder().mass(1).length(-2).time(-1).build());')
+                    c.append(f'            scalarReport(sim,"area","{prefix}_MassFluxMean",{parts},gapMassFlux{a}_{b},reportCounts);')
+                    c.append(f'            UserFieldFunction gapAbsMassFlux{a}_{b}=getOrCreateFF(sim,"{prefix}_AbsMassFlux","abs(${{{prefix}_MassFlux}})");gapAbsMassFlux{a}_{b}.setDimensions(Dimensions.Builder().mass(1).length(-2).time(-1).build());')
+                    c.append(f'            scalarReport(sim,"area","{prefix}_AbsMassFluxMean",{parts},gapAbsMassFlux{a}_{b},reportCounts);')
+                if heat:
                     c.append(f'            scalarReport(sim,"area","{prefix}_TemperatureMean",{parts},analysisField(sim,"Temperature"),reportCounts);')
-                    c.append(f'            UserFieldFunction gapEnergy{a}_{b}=getOrCreateFF(sim,"{prefix}_EnthalpyFlux","${{Density}} * ${{TotalEnthalpy}} * ${{{prefix}_NormalVelocity}}");')
-                    c.append(f'            gapEnergy{a}_{b}.setDimensions(Dimensions.Builder().mass(1).time(-3).build());')
+                    c.append(f'            UserFieldFunction gapEnergy{a}_{b}=getOrCreateFF(sim,"{prefix}_EnthalpyFlux","${{Density}} * ${{TotalEnthalpy}} * ${{{prefix}_NormalVelocity}}");gapEnergy{a}_{b}.setDimensions(Dimensions.Builder().mass(1).time(-3).build());')
                     c.append(f'            scalarReport(sim,"surface","{prefix}_EnthalpyFlow",{parts},gapEnergy{a}_{b},reportCounts);')
+            if workflow and (hydro or 'geometry' in analysis_choices):
+                c.append(f'            scalarReport(sim,"surface","{prefix}_Area",{parts},getOrCreateFF(sim,"MB_One","1.0"),reportCounts);')
     if axis_probes:
         for idx, (xc, yc) in enumerate(sub_centers):
             if idx + 1 in selected_subchannels:
@@ -900,7 +934,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
         if component:
             base,axis,index=component;source='Velocity' if base=='velocity' else 'WallShearStress';native=source+'_'+axis
             dims='Dimensions.Builder().length(1).time(-1).build()' if base=='velocity' else 'Dimensions.Builder().mass(1).length(-1).time(-2).build()'
-            c.append(f'        getOrCreateFF(sim,"{native}","$${{{source}}}[{index}]").setDimensions({dims});')
+            pass  # Native components are selected by the averaging generator.
             parts='allRods' if base=='wall_shear' else 'subchannelRegions'
         else:
             native = dict(enthalpy='TotalEnthalpy',velocity='Velocity',pressure='Pressure',temperature='Temperature',density='Density',viscosity='DynamicViscosity',wall_shear='WallShearStress',wall_heat_flux='BoundaryHeatFlux')[key]
@@ -1074,7 +1108,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
             FieldFunction flux = sim.getFieldFunctionManager().getFunction("BoundaryHeatFlux");
             if (flux == null) throw new IllegalStateException("Недоступно поле BoundaryHeatFlux");
             SurfaceIntegralReport report = ownedReport(sim,name,SurfaceIntegralReport.class);
-            report.setPresentationName(name); report.setFieldFunction(flux); report.getParts().setObjects(parts);
+            report.setPresentationName(name); report.setFieldFunction(flux); report.getParts().setQuery(null); report.getParts().setObjects(parts);
             registerReport(sim, report, counts);
         } catch (Exception e) { sim.println("  [!] Отчет " + name + ": " + e.getMessage()); }
     }
@@ -1203,8 +1237,9 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
     c.append('}')
     code = "\n".join(c) + "\n"
     code=code.replace('    @Override',
-        '    private final boolean flowMonitors='+str(options.get('flow_monitors',False)).lower()+';\n'
-        '    private final boolean thermalMonitors='+str(options.get('thermal_monitors',False)).lower()+';\n\n    @Override',1)
+        '    private final boolean flowMonitors='+str(options.get('flow_monitors',False) and any(k in analysis_choices for k in ('hydraulics','wall'))).lower()+';\n'
+        '    private final boolean thermalMonitors='+str(options.get('thermal_monitors',False) and ('thermal' in analysis_choices or create_reports)).lower()+';\n'
+        '    private final boolean balanceMonitors='+str(options.get('balance_monitors',False)).lower()+';\n\n    @Override',1)
     if options.get('export_mode')=='tdc':
         # This original diagnostic has no volume-source/storage terms. Do not
         # present it as the energy conservation residual of the TDC problem.

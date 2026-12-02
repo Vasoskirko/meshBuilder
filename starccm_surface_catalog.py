@@ -105,7 +105,6 @@ def validate_surface_settings(result,model,options):
     if workflow.get('heat_enabled'):
         groups={r['id'] for r in catalog['rods'] if r['kind']=='fuel'}
         if not groups or set(workflow['heat_values'])!=groups:raise ValueError('Состав нагреваемых стенок изменился. Проверьте q для каждой группы ТВЭЛ')
-        if not options.get('enable_thermal') and not options.get('use_iapws'):raise ValueError('Для нагрева ТВЭЛ включите уравнение энергии')
     disabled=workflow.get('disabled_internal_pairs',[])
     valid_internal={row['pair_id'] for row in catalog['sides'] if row['shared']}
     if len(disabled)!=len(set(disabled)) or set(disabled)-valid_internal:raise ValueError('Список внутренних интерфейсов не соответствует текущей сетке')
@@ -117,7 +116,9 @@ def validate_surface_settings(result,model,options):
         key=bc['surface']
         if key not in available or key in assigned or key in paired:raise ValueError('Граница недоступна, повторяется или входит в пару')
         assigned.add(key)
-        if workflow.get('heat_enabled') and key in {r['id'] for r in catalog['rods'] if r['kind']=='fuel'}:raise ValueError('Нагреваемые ТВЭЛ нельзя переопределять в редакторе границ')
+        if bc['kind']=='heat_flux':
+            if key not in {r['id'] for r in catalog['rods'] if r['kind']=='fuel'}:raise ValueError('Heat Flux доступен только для групп ТВЭЛ')
+            if not workflow.get('heat_enabled') and bc['value']>0:raise ValueError('Включите нагрев и уравнение энергии')
     if options.get('export_mode')=='tmc_reference' and workflow.get('boundary_conditions'):raise ValueError('Граничные условия эталона TDC назначаются контроллером')
     if options.get('export_mode')=='tmc_reference' and workflow.get('boundary_pairs'):raise ValueError('Боковые пары эталона TDC задаются контроллером. Удалите дополнительные пары')
     return catalog

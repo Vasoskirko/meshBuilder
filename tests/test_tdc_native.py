@@ -30,7 +30,7 @@ class NativeTdcTests(unittest.TestCase):
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertIn('report("CFL_Max",MaxReport.class)',code)
         self.assertIn('average("CFL_VolumeMean",modelRegions,cfl,true,true)',code)
-        self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
+        self.assertIn('sim.getFieldFunctionManager().getFunction("WallShearStress").getComponentFunction(2)',code)
         self.assertNotIn('"t_block5"',code)
         self.assertNotIn('"t_block6"',code)
     def test_explicit_no_field_profile_keeps_required_scalar_windows(self):

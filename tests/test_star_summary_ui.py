@@ -16,7 +16,7 @@ class SummaryUiTests(unittest.TestCase):
         self.assertTrue(d.summary_tab.isAncestorOf(d.chk_initialize));self.assertIn('не создаются',d.summary_cards['quality'].text())
         self.assertNotIn('TDC_Hybrid.java',d.summary_files.text())
         d.summary_details_toggle.setChecked(True);self.assertTrue(d.summary_text.isVisible())
-        d.summary_edit_buttons['physics'].click();self.assertEqual(d.tabs.currentIndex(),1)
+        d.summary_edit_buttons['physics'].click();self.assertEqual(d.tabs.currentIndex(),0)
         d.rb_turb_srh.setChecked(True);d.tabs.setCurrentIndex(7);self.assertIn('Δt',d.summary_cards['time'].text())
         self.assertIn('Одно общее усреднение AllTime',d.summary_cards['time'].text())
         self.assertNotIn('блок',d.summary_cards['time'].text().lower())

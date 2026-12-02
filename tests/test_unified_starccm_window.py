@@ -128,6 +128,8 @@ class UnifiedWindowTests(unittest.TestCase):
 
     def test_gap_reports_have_oriented_velocity_temperature_and_enthalpy(self):
         d=self.dialog();d.rb_inter_fuse.setChecked(True);d.chk_gap_sections.setChecked(True)
+        next(iter(d._heat_fields.values())).setValue(10000.);d.heat_enabled.setChecked(True)
+        d.report_checkboxes['hydraulics'].setChecked(True);d.report_checkboxes['thermal'].setChecked(True)
         code=self.macro(d)
         for name in ('Gap_Sub1_Sub2_NormalVelocity','Gap_Sub1_Sub2_TemperatureMean','Gap_Sub1_Sub2_EnthalpyFlow'):
             self.assertIn(name,code)

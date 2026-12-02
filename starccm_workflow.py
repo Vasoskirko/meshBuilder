@@ -47,8 +47,10 @@ def validate_workflow(data):
         if not isinstance(key,str) or not key or type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=1e12:raise ValueError('Некорректный тепловой поток группы')
     if any(not isinstance(key,str) for key in result['disabled_internal_pairs']):raise ValueError('Неверный список внутренних интерфейсов')
     for pair in result['boundary_pairs']:
-        if not isinstance(pair,dict) or set(pair) not in ({'first','second','kind'},{'first','second','kind','mass_flow'},{'first','second','kind','mass_flow','mass_flow_auto'}) or any(not isinstance(pair.get(k),str) for k in ('first','second','kind')) or pair['kind'] not in ('periodic_translation','periodic','fully_developed','internal'):raise ValueError('Неизвестная настройка интерфейса')
-    if result['report_subchannels']!=[-1] and (any(type(n) is not int or n<1 for n in result['report_subchannels']) or len(set(result['report_subchannels']))!=len(result['report_subchannels'])):raise ValueError('Неверный список подканалов отчётов')
+        required={'first','second','kind'};optional={'mass_flow','mass_flow_auto','volume_sink'}
+        if not isinstance(pair,dict) or not required<=set(pair) or set(pair)-required-optional or any(not isinstance(pair.get(k),str) for k in required) or pair['kind'] not in ('periodic_translation','periodic','fully_developed','internal'):raise ValueError('Неизвестная настройка интерфейса')
+        if 'volume_sink' in pair and (pair['kind']!='fully_developed' or type(pair['volume_sink']) not in (int,float) or not math.isfinite(pair['volume_sink']) or pair['volume_sink']<0):raise ValueError('Объёмный сток: неотрицательное число Вт/м³ для Fully Developed')
+    if result['report_subchannels']!=[-1] and (any(type(n) is not int or n<0 for n in result['report_subchannels']) or len(set(result['report_subchannels']))!=len(result['report_subchannels'])):raise ValueError('Неверный список подканалов отчётов')
     if result['reference_density']<0 or result['minimum_wall_distance']<=0:raise ValueError('Некорректные опорные значения')
     for pair in result['boundary_pairs']:
         if 'mass_flow_auto' in pair and (type(pair['mass_flow_auto']) is not bool or pair['kind']!='fully_developed'):raise ValueError('Неверный источник расхода пары')
@@ -57,9 +59,9 @@ def validate_workflow(data):
             if type(v) not in (int,float) or not math.isfinite(v) or v<=0:raise ValueError('Задайте положительный массовый расход пары')
         elif 'mass_flow' in pair:raise ValueError('Массовый расход задаётся только для Fully Developed')
     for bc in result['boundary_conditions']:
-        if not isinstance(bc,dict) or set(bc)!={'surface','kind','value'} or not isinstance(bc['surface'],str) or bc['kind'] not in ('wall','symmetry','mass_flow_inlet','pressure_outlet'):raise ValueError('Неизвестное граничное условие')
+        if not isinstance(bc,dict) or set(bc)!={'surface','kind','value'} or not isinstance(bc['surface'],str) or bc['kind'] not in ('wall','heat_flux','symmetry','mass_flow_inlet','pressure_outlet'):raise ValueError('Неизвестное граничное условие')
         v=bc['value']
-        if type(v) not in (int,float) or not math.isfinite(v) or (bc['kind']=='mass_flow_inlet' and v<=0):raise ValueError('Некорректное значение граничного условия')
+        if type(v) not in (int,float) or not math.isfinite(v) or (bc['kind']=='mass_flow_inlet' and v<=0) or (bc['kind']=='heat_flux' and v<0):raise ValueError('Некорректное значение граничного условия')
     if result['initial_velocity'] not in ('theory','zero','seed'):raise ValueError('Неизвестная начальная скорость')
     if result['initial_velocity']=='seed' and not result['velocity_seed']:raise ValueError('VelocitySeed требует создания начальных функций')
     if result['initial_temperature']<=0:raise ValueError('Начальная температура должна быть выше абсолютного нуля')

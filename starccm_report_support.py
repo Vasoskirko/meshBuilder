@@ -12,6 +12,10 @@ REPORT_SUPPORT = r'''
         return found;
     }
     private boolean reportNeedsMonitor(String name) {
+        if(name.matches("MassFlow_Gap_.*|Gap_.*_AbsMassFluxMean"))return flowMonitors;
+        if(name.matches("(?:Sub[0-9]+|All)_(EnergyFlow_(In|Out)|TotalEnthalpy_(In|Out)|VolumeSource)"))return false;
+        if(name.contains("Imbalance") || name.endsWith("EnergyFluxResidual"))return balanceMonitors;
+        if(name.matches("(?:Sub[0-9]+|All)_(MassFlow_(In|Out)|BulkAxialVelocity_(In|Out)|Pressure_(In|Out)|PressureDrop|Reynolds_(In|Out)|Darcy_(Wall|Shell)|ShearForce_(Wall|Shell))"))return flowMonitors;
         if(meshOnlyReport(name) || name.endsWith("_Area"))return false;
         if(name.matches("Sub[0-9]+_(BulkAxialVelocity_(In|Out)|PressureDrop|Reynolds_(In|Out))"))return flowMonitors;
         if(name.matches("Gap_.*_(NormalVelocityMean|MassFluxMean)"))return false;

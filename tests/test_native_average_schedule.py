@@ -19,7 +19,7 @@ class NativeAverageScheduleTests(unittest.TestCase):
         self.assertNotIn('"${t_block5}+${duration_block}"',code)
         self.assertNotIn('createParam(sim,meanParameters',code)
         self.assertNotIn('t_block',code)
-        self.assertIn('getOrCreateFF(sim,"WallShearStress_j","$${WallShearStress}[1]")',code)
+        self.assertIn('sim.getFieldFunctionManager().getFunction("WallShearStress").getComponentFunction(1)',code)
         self.assertIn('"Mean_AllTime_TotalEnthalpy"',code)
         self.assertNotIn('Action',code.replace('no Action controller',''))
     def test_actual_recorded_java_helpers_reuse_means_and_bind_event(self):

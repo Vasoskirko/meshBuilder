@@ -19,6 +19,10 @@ def render_native_controller(plan,options):
     source=render_legacy_template(plan,options)
     source='\n'.join(line for line in source.split('\n') if not any('volume("'+side+'_SensibleEnergy"' in line for side in 'AB'))
     source=measured_heating(source,plan,options['inter_fuse'])
+    source='\n'.join(line for line in source.split('\n') if 'expression("qvSource",' not in line)
+    for index,side in enumerate('AB'):
+        old=next(line for line in source.split('\n') if f'expression("{side}_VolumeSource",' in line)
+        source=source.replace(old,f'        volume("{side}_VolumeSource",Collections.singletonList(domains.get({index})),field("UserSpecifiedEnergySource"),false);')
     source=source.replace('|| name.equals(P+"DeltaT_BulkLength")','|| name.endsWith("_TemperatureBulkLength") || name.equals(P+"DeltaT_BulkLength")',1)
     source=source.replace('        UserFieldFunction fluxZ=', '        sensibleEnergyField=energy;\n        UserFieldFunction fluxZ=',1)
     # Keep ordinary curve monitoring separate from the small set of scalar means.
@@ -47,7 +51,7 @@ def render_native_controller(plan,options):
     source=source.replace('for(Report r:sampled.values()) {','for(Report r:new ArrayList<>(reportCache.values())) {')
     source=source.replace('if(name.contains("Mean_")', 'if(name.contains("CFL"))return "Numerics";\n        if(name.contains("Mean_")',1)
     source=source[:source.index('    // Pure Java numerical kernel,')]+ '\n}'
-    remove=('execute','setup','defaults','requireSetup','bindReports','manifestReportNames','phase','startSeries','collectBlocks','runUntil','exportSummary','derived','derivedKeys','appendBlock','publish','createFieldMeans','status','fingerprint','writeManifest','writeUnits','seriesDirectory','ensureContinuation','pauseFieldMeans','enableFieldMeans','setEnergyFrozen','setTimeStep','validateConstants','validateSample','loadTotal','writeCumulative','cumulativePlot','parameterOr','setValue','param','value','integer')
+    remove=('execute','setup','defaults','configureSource','verifyUniformSource','requireSetup','bindReports','manifestReportNames','phase','startSeries','collectBlocks','runUntil','exportSummary','derived','derivedKeys','appendBlock','publish','createFieldMeans','status','fingerprint','writeManifest','writeUnits','seriesDirectory','ensureContinuation','pauseFieldMeans','enableFieldMeans','setEnergyFrozen','setTimeStep','validateConstants','validateSample','loadTotal','writeCumulative','cumulativePlot','parameterOr','setValue','param','value','integer')
     for name in remove:
         if re.search(r'    private [^\n]*\b'+name+r'\(',source):source=replace_method(source,name,'')
     start=source.index('    @Override public void execute()')
@@ -77,8 +81,6 @@ def render_native_controller(plan,options):
         '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
         '        for(String name:new String[]{"N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end"})required(sim.get(GlobalParameterManager.class),name,ScalarGlobalParameter.class);',
         '        preflightGeometry();configureReports();auditGeometry();',
-        '        for(Region r:modelRegions)r.getConditions().get(EnergyUserVolumeSourceOption.class).setSelected(EnergyUserVolumeSourceOption.Type.VOLUMETRIC_HEAT_SOURCE);',
-        '        configureSource();',
         '        List<NamedObject> meanWalls=new ArrayList<>();for(List<Boundary> row:walls)for(Boundary b:row)if(!meanWalls.contains(b))meanWalls.add(b);',
         '        if(meanWalls.isEmpty())throw new IllegalStateException("Native scalar means require a nonempty rod boundary");',
         '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup

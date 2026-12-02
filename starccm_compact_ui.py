@@ -62,6 +62,7 @@ def install_compact(d):
     form=QFormLayout();pl.addLayout(form)
     form.addRow('Выбор',d.boundary_selection_mode);form.addRow('Первая',d.surface_a);form.addRow('Вторая',d.surface_b);form.addRow(label_help('Условие','Условия назначаются физическим границам. Periodic сохраняет стандартное Rotational + Translational STAR; трансформацию нужно проверить. Fully Developed соединяет вход и выход одного региона. Давление — избыточное относительно опорного. Для Mass Flow Inlet используется начальная температура; входную турбулентность проверьте в STAR.'),d.surface_condition)
     form.addRow(d.boundary_value_label,d.boundary_value);pl.addWidget(d.boundary_flow_auto)
+    d.boundary_sink_enabled=QCheckBox('Объёмный тепловой сток региона');d.boundary_sink=NumberField(0.,minimum=0.);d.boundary_sink.setToolTip('Неотрицательная величина Вт/м³. В регион назначается источник с отрицательным знаком.');pl.addWidget(d.boundary_sink_enabled);d.boundary_sink_label=QLabel('Сток, Вт/м³');form.addRow(d.boundary_sink_label,d.boundary_sink)
     add=QPushButton('Применить условие');pl.addWidget(add)
     d.surface_pairs_table=QTableWidget(0,3);d.surface_pairs_table.setHorizontalHeaderLabels(['Поверхность A','B / значение','Условие']);d.surface_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
     d.surface_pairs_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.surface_pairs_table.setMaximumHeight(170);pl.addWidget(d.surface_pairs_table)
@@ -123,7 +124,7 @@ def install_compact(d):
     d.seed_functions.setChecked(True);d.seed_functions.hide();d.field_checkboxes['z_fraction'].setChecked(True)
     if isinstance(d.field_checkboxes['z_fraction'].parentWidget(),QGroupBox):d.field_checkboxes['z_fraction'].parentWidget().hide()
     ll.addStretch();rl.addStretch()
-    heat,hl=box('Тепловой поток на ТВЭЛ');physics.addWidget(heat)
+    heat,hl=box('Нагрев · совместимость прежних профилей');heat.setParent(d._compact_stash);heat.hide()
     d.heat_enabled=QCheckBox('Задать тепловой поток');hl.addWidget(d.heat_enabled)
     d.heat_table=QTableWidget(0,3);d.heat_table.setHorizontalHeaderLabels(['Функция поля','Группа стенок','q, Вт/м²']);d.heat_table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch);d.heat_table.setMaximumHeight(240);hl.addWidget(d.heat_table)
     hl.addWidget(label_help('Соответствие q и стенок','Список следует группировке на вкладке «Сетка». Создаются скалярные функции поля qN с размерностью Вт/м² (кг/с³), без глобальных параметров qN. В нагрев входят только ТВЭЛ, НК и ИК исключены. Положительный q нагревает жидкость. TDC использует заданный q каждой поверхности без дополнительного ввода.'))
@@ -183,7 +184,7 @@ def install_compact(d):
         current={key:field.model.raw for key,field in getattr(d,'_heat_fields',{}).items()}
         d._heat_cache.update(current);d._heat_fields={};d.heat_table.setRowCount(0)
         for i,row in enumerate(r for r in d._surface_catalog['rods'] if r['kind']=='fuel'):
-            key=row['id'];default=10000.
+            key=row['id'];default=0.
             value=d._heat_cache.get(key,default)
             field=NumberField(value,minimum=0)
             if key in d._heat_drafts:field.setText(d._heat_drafts[key])
@@ -204,16 +205,17 @@ def install_compact(d):
     def update_condition_choices():
         previous=d.surface_condition.currentData();pair=d.boundary_selection_mode.currentData()=='pair'
         d.surface_b.setEnabled(pair);d.surface_condition.clear()
-        choices=(('Internal','internal'),('Internal + Periodic','periodic'),('Fully Developed + Periodic','fully_developed')) if pair else (('Wall','wall'),('Mass Flow Inlet','mass_flow_inlet'),('Pressure Outlet','pressure_outlet'),('Symmetry','symmetry'))
+        choices=(('Internal','internal'),('Internal + Periodic','periodic'),('Fully Developed + Periodic','fully_developed')) if pair else (('Wall','wall'),('Heat Flux · ТВЭЛ','heat_flux'),('Mass Flow Inlet','mass_flow_inlet'),('Pressure Outlet','pressure_outlet'),('Symmetry','symmetry'))
         for text,key in choices:d.surface_condition.addItem(text,key)
         index=d.surface_condition.findData(previous)
         if index>=0:d.surface_condition.setCurrentIndex(index)
         update_boundary_value()
     def update_boundary_value():
-        kind=d.surface_condition.currentData();active=kind in ('mass_flow_inlet','pressure_outlet','fully_developed')
+        kind=d.surface_condition.currentData();active=kind in ('mass_flow_inlet','pressure_outlet','fully_developed','heat_flux')
         d.boundary_value.setVisible(active);d.boundary_value_label.setVisible(active)
-        d.boundary_value_label.setText('Давление, Па' if kind=='pressure_outlet' else 'Расход, кг/с')
+        d.boundary_value_label.setText('Давление, Па' if kind=='pressure_outlet' else 'Heat Flux, Вт/м²' if kind=='heat_flux' else 'Расход, кг/с')
         flow=kind=='fully_developed';d.boundary_flow_auto.setVisible(flow)
+        d.boundary_sink_enabled.setVisible(flow);d.boundary_sink.setVisible(flow);d.boundary_sink_label.setVisible(flow);d.boundary_sink_enabled.setEnabled(d.chk_thermal.isChecked());d.boundary_sink.setEnabled(d.chk_thermal.isChecked() and d.boundary_sink_enabled.isChecked())
         d.boundary_value.setEnabled(not flow or not d.boundary_flow_auto.isChecked())
         if flow and d.boundary_flow_auto.isChecked():
             try:
@@ -222,6 +224,8 @@ def install_compact(d):
             except (ValueError,KeyError,TypeError):pass
     d.boundary_selection_mode.currentIndexChanged.connect(update_condition_choices);d.surface_condition.currentIndexChanged.connect(update_boundary_value)
     d.boundary_flow_auto.toggled.connect(lambda *_:update_boundary_value())
+    d.boundary_sink_enabled.toggled.connect(lambda *_:update_boundary_value())
+    d.chk_thermal.toggled.connect(lambda *_:update_boundary_value())
     d.surface_a.currentIndexChanged.connect(lambda *_:update_boundary_value())
     d.update_boundary_flow=update_boundary_value
     for key in ('dyn_vis','density'):d.fluid_fields[key].editingFinished.connect(update_boundary_value)
@@ -237,19 +241,37 @@ def install_compact(d):
                 pair=dict(first=first,second=d.surface_b.currentData(),kind=kind)
                 if kind=='fully_developed':
                     pair['mass_flow']=d.boundary_value.value();pair['mass_flow_auto']=d.boundary_flow_auto.isChecked()
+                    if d.boundary_sink_enabled.isChecked():pair['volume_sink']=d.boundary_sink.value()
                 pairs=[p for p in pairs if {p['first'],p['second']}!={pair['first'],pair['second']}]
                 pairs.append(pair)
             else:
                 conditions=[bc for bc in conditions if bc['surface']!=first]
-                conditions.append(dict(surface=first,kind=kind,value=d.boundary_value.value() if kind in ('mass_flow_inlet','pressure_outlet') else 0.))
-            workflow=validate_workflow(dict(boundary_pairs=pairs,boundary_conditions=conditions,tdc_enabled=d.tdc_enabled.isChecked()))
-            validate_surface_settings(d.mesh_result,d.bundle_model,dict(workflow=workflow,inter_fuse=d.rb_inter_fuse.isChecked(),rod_wall_mode=d.rod_choice.currentData()))
+                conditions.append(dict(surface=first,kind=kind,value=d.boundary_value.value() if kind in ('mass_flow_inlet','pressure_outlet','heat_flux') else 0.))
+            heat_values={key:field.value() for key,field in d._heat_fields.items()}
+            heat_enabled=d.heat_enabled.isChecked()
+            if kind=='heat_flux':
+                if first not in d._heat_fields:raise ValueError('Heat Flux назначается только группам ТВЭЛ')
+                if not d.chk_thermal.isChecked():raise ValueError('Включите уравнение энергии')
+                heat_values={key:value if key in d._edited_heat_keys else 0. for key,value in heat_values.items()}
+                heat_values[first]=d.boundary_value.value();heat_enabled=True
+            elif kind=='wall' and first in heat_values and any(bc['surface']==first and bc['kind']=='heat_flux' for bc in d._conditions):
+                heat_values[first]=0.;heat_enabled=any(heat_values.values())
+            workflow=validate_workflow(dict(boundary_pairs=pairs,boundary_conditions=conditions,tdc_enabled=d.tdc_enabled.isChecked(),heat_enabled=heat_enabled,heat_values=heat_values))
+            validate_surface_settings(d.mesh_result,d.bundle_model,dict(workflow=workflow,inter_fuse=d.rb_inter_fuse.isChecked(),rod_wall_mode=d.rod_choice.currentData(),enable_thermal=d.chk_thermal.isChecked(),use_iapws=d.rb_eos_iapws.isChecked()))
         except (ValueError,TypeError) as exc:d.surface_status.setText(str(exc));return
-        d._pairs=pairs;d._conditions=conditions;refresh_pairs();d.rebuild_surface_tree();d.surface_status.setText('Назначение сохранено. Проверьте условия и преобразование интерфейса в STAR перед расчётом.')
+        for key,value in heat_values.items():d._heat_fields[key].setValue(value)
+        if kind=='heat_flux':d._edited_heat_keys.add(first)
+        d.heat_enabled.setChecked(heat_enabled)
+        d._pairs=pairs;d._conditions=conditions;refresh_pairs();d.rebuild_surface_tree();
+        if hasattr(d,'_report_gates'):d._report_gates()
+        d.surface_status.setText('Назначение сохранено. Проверьте условия и преобразование интерфейса в STAR перед расчётом.')
     def remove_pair():
         i=d.surface_pairs_table.currentRow()
         if 0<=i<len(d._pairs):d._pairs.pop(i)
-        elif 0<=i-len(d._pairs)<len(d._conditions):d._conditions.pop(i-len(d._pairs))
+        elif 0<=i-len(d._pairs)<len(d._conditions):
+            old=d._conditions.pop(i-len(d._pairs))
+            if old['kind']=='heat_flux' and old['surface'] in d._heat_fields:d._heat_fields[old['surface']].setValue(0.)
+            d.heat_enabled.setChecked(any(f.model.raw>0 for f in d._heat_fields.values()))
         refresh_pairs();d.rebuild_surface_tree()
     add.clicked.connect(add_pair);remove.clicked.connect(remove_pair)
     d.add_surface_pair=add_pair
@@ -308,7 +330,7 @@ def install_compact(d):
         from starccm_flow_defaults import calculator_mass_flow
         for pair in pairs:
             if pair.get('mass_flow_auto'):pair['mass_flow']=calculator_mass_flow(d._surface_catalog,d.read_fluid(),d.yplus_data,pair['first'])
-        return dict(reference_density=0. if d.reference_density_auto.isChecked() else (d.reference_density.value() if d.chk_gravity.isChecked() else d.reference_density.model.raw),minimum_wall_distance=d.minimum_wall_distance.value(),boundary_conditions=deepcopy(d._conditions),run_mode=d.simulation_mode.currentData(),heat_enabled=d.heat_enabled.isChecked() and d.chk_thermal.isChecked(),heat_values=values,boundary_pairs=pairs,disabled_internal_pairs=[key for key,combo in d._internal_combos.items() if combo.currentData()=='wall'] if not d.rb_inter_fuse.isChecked() else [],velocity_seed=True)
+        return dict(reference_density=0. if d.reference_density_auto.isChecked() else (d.reference_density.value() if d.chk_gravity.isChecked() else d.reference_density.model.raw),minimum_wall_distance=d.minimum_wall_distance.value(),boundary_conditions=deepcopy(d._conditions),run_mode=d.simulation_mode.currentData(),heat_enabled=d.heat_enabled.isChecked(),heat_values=values,boundary_pairs=pairs,disabled_internal_pairs=[key for key,combo in d._internal_combos.items() if combo.currentData()=='wall'] if not d.rb_inter_fuse.isChecked() else [],velocity_seed=True)
     def apply_compact(values):
         d._heat_fields={};d._heat_cache=dict(values.get('heat_values',{}));d._heat_drafts={};d._edited_heat_keys=set(d._heat_cache)
         d._internal_choices={key:'wall' for key in values.get('disabled_internal_pairs',[])};d._internal_combos={}

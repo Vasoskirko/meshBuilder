@@ -60,19 +60,34 @@ def install(d):
     remove_point.clicked.connect(lambda:d.point_table.removeRow(d.point_table.currentRow()))
     d._add_custom_point=append_point
     reports.addWidget(label_help('Отчёты по мгновенным значениям · не средним по времени','Все отчёты этой вкладки используют текущие поля решения. В Hybrid это мгновенные значения; в стационарном расчёте — значения текущей итерации. Средние поля по времени включаются во вкладке «Статистика» и не подставляются в мгновенные балансы.'))
-    general,gl=box('Вся модель');reports.addWidget(general);d.chk_reports.setText('Расходы входа/выхода и балансы');gl.addWidget(d.chk_reports)
-    gl.addWidget(label_help('Состав общих отчётов','Массовые расходы на входе и выходе и их невязка. При включённой энергии — также тепловые мощности и баланс энергии. Входной расход ориентирован наружной нормалью и обычно отрицательный. Это потоковые балансы; в нестационарном расчёте они не включают накопление массы/энергии.'))
-    sources,sl=box('Отчёты по подканалам');reports.addWidget(sources)
-    d.report_targets=QListWidget();d.report_targets.setSelectionMode(QAbstractItemView.NoSelection);d.report_targets.setMaximumHeight(150);sl.addWidget(d.report_targets)
-    for n in range(1,d.sub_count+1):
-        item=QListWidgetItem(f'Подканал {n}',d.report_targets);item.setData(Qt.UserRole,n);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Checked)
-    fit_list(d.report_targets,180)
-    for key,checkbox in d.report_checkboxes.items():sl.addWidget(checkbox)
-    monitors,ml=box('Мониторы текущих значений');reports.addWidget(monitors)
-    d.chk_flow_monitors=QCheckBox('Создать мониторы по гидравлике (Flow)');ml.addWidget(d.chk_flow_monitors)
-    d.chk_thermal_monitors=QCheckBox('Создать тепловые мониторы (Thermal)');ml.addWidget(d.chk_thermal_monitors)
-    ml.addWidget(label_help('Что включают переключатели','Flow: осевые скорости, перепад давления и Re. Thermal: температуры и мощности. Выключение не удаляет отчёты-зависимости, не отключает балансы, Darcy, контроль перетока через зазор и обязательную статистику TDC. Геометрия не требует мониторов.'))
-    sl.addWidget(label_help('Что измеряется','Геометрия: площадь, объём, смоченный периметр, гидравлический диаметр. Гидравлика: расход, средняя по площади осевая скорость, давление, перепад, Re. Трение: знаковая осевая сила SHEAR, Cf и Darcy по её модулю; средний модуль напряжения — отдельная диагностика. Это ещё не полный КГС. Тепло: среднемассовая температура, температура стенки и тепловая мощность. Здесь «среднее» означает усреднение по поверхности, не по времени.'))
+    d.chk_reports.setChecked(False);d.chk_reports.setParent(d._parts_stash);d.chk_reports.hide()
+    sources,sl=box('Области построения отчётов');reports.addWidget(sources)
+    d.report_targets=QListWidget();d.report_targets.setSelectionMode(QAbstractItemView.NoSelection)
+    for n in range(d.sub_count+1):
+        item=QListWidgetItem('Вся модель' if n==0 else f'Подканал {n}',d.report_targets)
+        item.setData(Qt.UserRole,n);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
+    fit_list(d.report_targets,200);sl.addWidget(d.report_targets)
+    groups,gl=box('Какие отчёты создавать');reports.addWidget(groups)
+    d.chk_flow_monitors=QCheckBox('Мониторы');d.chk_thermal_monitors=QCheckBox('Мониторы');d.chk_balance_monitors=QCheckBox('Мониторы')
+    titles={'geometry':'Геометрия','hydraulics':'Гидравлика и трение Darcy','thermal':'Тепло','balance_mass':'Баланс массы','balance_energy':'Баланс энергии'}
+    for key in ('geometry','hydraulics','thermal'):
+        row=QHBoxLayout();cb=d.report_checkboxes[key];cb.setText(titles[key]);row.addWidget(cb);row.addStretch()
+        if key!='geometry':row.addWidget(d.chk_flow_monitors if key=='hydraulics' else d.chk_thermal_monitors)
+        gl.addLayout(row)
+    d.report_checkboxes['wall'].hide()
+    balance,bl=box('Балансы');gl.addWidget(balance)
+    bl.addWidget(d.report_checkboxes['balance_mass']);bl.addWidget(d.report_checkboxes['balance_energy']);bl.addWidget(d.chk_balance_monitors)
+    gl.addWidget(label_help('Зависимости','Гидравлика создаёт необходимую геометрию, расходы, средние по площади осевые скорости, давления, Re и Darcy по Force/SHEAR. При постоянных свойствах используются Parameters. Балансы переиспользуют расходы и мощности; если они не выбраны отдельно, создаются только нужные зависимости.'))
+    gl.addWidget(label_help('Тепло и энергия','Доступны только при включённом уравнении энергии и назначенном ненулевом Heat Flux на ТВЭЛ. Мощности измеряются по BoundaryHeatFlux, а не вычисляются как q*S. Остатки по входу/выходу не включают накопление и боковой перенос через зазоры подканала; это потоковая диагностика, не полный нестационарный баланс.'))
+    def report_gates():
+        thermal=(d.chk_thermal.isChecked() or d.rb_eos_iapws.isChecked()) and d.heat_enabled.isChecked() and any(f.model.raw>0 for f in d._heat_fields.values())
+        for key in ('thermal','balance_energy'):d.report_checkboxes[key].setEnabled(thermal)
+        d.chk_thermal_monitors.setEnabled(thermal)
+        d.chk_flow_monitors.setEnabled(d.report_checkboxes['hydraulics'].isChecked())
+        d.chk_balance_monitors.setEnabled(d.report_checkboxes['balance_mass'].isChecked() or thermal and d.report_checkboxes['balance_energy'].isChecked())
+    d._report_gates=report_gates
+    for w in (d.chk_thermal,d.rb_eos_iapws,d.heat_enabled,*d.report_checkboxes.values()):w.toggled.connect(lambda *_:report_gates())
+    report_gates()
     layout.addStretch();reports.addStretch();busy=[False]
     def checked(widget):return [widget.item(i).data(Qt.UserRole) for i in range(widget.count()) if widget.item(i).checkState()==Qt.Checked]
     def update():
@@ -102,7 +117,7 @@ def install(d):
                 selected=(d.chk_g_n_planes.isChecked() or d.chk_g_key_planes.isChecked()) if n==0 else d.sub_checkboxes[n-1].isChecked()
                 item.setCheckState(Qt.Checked if selected else Qt.Unchecked)
             report_ids=values.get('report_subchannels',[-1]);report_ids=checked(d.parts_targets) if report_ids==[-1] else report_ids
-            for i in range(d.report_targets.count()):d.report_targets.item(i).setCheckState(Qt.Checked if i+1 in report_ids else Qt.Unchecked)
+            for i in range(d.report_targets.count()):d.report_targets.item(i).setCheckState(Qt.Checked if d.report_targets.item(i).data(Qt.UserRole) in report_ids else Qt.Unchecked)
             d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('')
         finally:busy[0]=False
     d.parts_targets.itemChanged.connect(lambda *_:update());d.plane_scheme.currentIndexChanged.connect(lambda *_:update());d.plane_count.valueChanged.connect(lambda *_:update())

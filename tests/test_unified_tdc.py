@@ -12,6 +12,7 @@ from starccm_export_profile import validate_options
 
 def enable_tdc(d):
     d.rb_inter_fuse.setChecked(True);d.rb_wall_60.setChecked(True);d.rb_turb_srh.setChecked(True)
+    for field in d._heat_fields.values():field.setValue(10000.)
     d.heat_enabled.setChecked(True);d.tdc_enabled.setChecked(True)
     d._pairs=[dict(first='Inlet',second='Outlet',kind='fully_developed',mass_flow=.1,mass_flow_auto=True)]
     return d
@@ -62,7 +63,7 @@ class UnifiedTdcTests(unittest.TestCase):
             self.assertEqual(len(paths),5);source=paths[1].read_text();control=paths[2].read_text()
             self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"Subchannel_1_InletSide")',source)
             self.assertNotIn('createTimeMean(sim,subchannelRegions,"Temperature"',source)
-            self.assertIn('setDefinition(rr("qvSource"))',control);self.assertIn('scalarMean(',control)
+            self.assertNotIn('setDefinition(rr("qvSource"))',control);self.assertIn('field("UserSpecifiedEnergySource")',control);self.assertIn('scalarMean(',control)
             self.assertIn('TDC_TotalHeatExchange',control);self.assertIn('AllTime_ResultValid',control);self.assertNotIn('param("Action"',control)
             java_test.write_stubs(root);(root/'macro').mkdir();shutil.copy(paths[2],root/'macro'/paths[2].name)
             r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java') if p not in paths],capture_output=True,text=True,timeout=60)

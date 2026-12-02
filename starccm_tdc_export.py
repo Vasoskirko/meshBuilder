@@ -352,7 +352,7 @@ AllTime_Exchange_A_W=mean(A_Exchange_NoStorage)-mean(A_OtherOut), для B пр�
 Вклады: TDC_MeanFlow, TDC_Resolved, TDC_Molecular, TDC_Modeled; BalanceRemainder — проверка незамыкания, не механизм.
 Итог читать после Result_AllTime; физический ResultValid должен быть 1. Временных if/else в отчётах нет.
 ReportSignal_* — служебные поля для осреднения мгновенных скалярных отчётов; каждый сигнал переиспользуется.
-Heating_All_Theory — заданное q*S для стока, измеренный нагрев баланса — минус интеграл BoundaryHeatFlux.
+Heating_All_Theory — диагностическое q*S; измеренный нагрев баланса — минус интеграл BoundaryHeatFlux. Сток задаётся только первым макросом; TDC измеряет UserSpecifiedEnergySource и не изменяет источник.
 Volume_All находится в Geometry вне TDC, если не переиспользован существующий совпадающий объём.
 Шаг timeStep постоянный; временные границы, физику и источники после начала сбора не менять.
 Первый макрос создаёт N_prolet_start, N_prolet_stat, t_prolet, t_statistic и t_end. TDC использует эти параметры. N_prolet_stat — абсолютный конец, не длительность сбора.

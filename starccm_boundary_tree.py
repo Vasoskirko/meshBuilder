@@ -18,6 +18,7 @@ def install_tree(d,layout):
                 for row in rows:
                     if row.get('shared') and d.rb_inter_fuse.isChecked():continue
                     key=row['id'];description=''
+                    if key in getattr(d,'_heat_fields',{}) and d.heat_enabled.isChecked() and d._heat_fields[key].model.raw>0:description=f'Heat Flux · {d._heat_fields[key].text()} Вт/м²'
                     if row.get('shared'):
                         combo=getattr(d,'_internal_combos',{}).get(row['pair_id'])
                         description='Wall · не соединять' if combo and combo.currentData()=='wall' else 'Internal · соседние подканалы'
@@ -42,13 +43,15 @@ def install_tree(d,layout):
             existing=next((bc for bc in d._conditions if bc['surface']==keys[0]),None)
             if existing:
                 d.surface_condition.setCurrentIndex(d.surface_condition.findData('periodic' if existing['kind']=='periodic_translation' else existing['kind']));d.boundary_value.setValue(existing['value'])
+            elif keys[0] in d._heat_fields and d.heat_enabled.isChecked():
+                d.surface_condition.setCurrentIndex(d.surface_condition.findData('heat_flux'));d.boundary_value.setValue(d._heat_fields[keys[0]].model.raw)
         else:
             existing=next((p for p in d._pairs if set(keys)=={p['first'],p['second']}),None)
             if existing:
                 for combo,key in zip((d.surface_a,d.surface_b),(existing['first'],existing['second'])):combo.setCurrentIndex(combo.findData(key))
                 d.surface_condition.setCurrentIndex(d.surface_condition.findData('periodic' if existing['kind']=='periodic_translation' else existing['kind']))
                 if 'mass_flow' in existing:
-                    d.boundary_flow_auto.setChecked(existing.get('mass_flow_auto',False));d.boundary_value.setValue(existing['mass_flow'])
+                    d.boundary_sink_enabled.setChecked(existing.get('volume_sink',0)>0);d.boundary_sink.setValue(existing.get('volume_sink',0));d.boundary_flow_auto.setChecked(existing.get('mass_flow_auto',False));d.boundary_value.setValue(existing['mass_flow'])
                     if existing.get('mass_flow_auto'):d.update_boundary_flow()
         d.surface_preview.highlight(keys);d.preview_view.setCurrentIndex(d.preview_view.findData(d.surface_preview.view_mode));d.preview_selection.setText(' ↔ '.join(keys))
         if len(keys)==1 and keys[0] in d._heat_fields:d.heat_table.selectRow(list(d._heat_fields).index(keys[0]))
