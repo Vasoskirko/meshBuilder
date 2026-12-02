@@ -1,7 +1,7 @@
 """Separate derived geometry from instantaneous report configuration."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QGroupBox,
-    QListWidget,QListWidgetItem,QComboBox,QSpinBox,QScrollArea,QLabel,QAbstractItemView,QCheckBox,QPushButton,QTableWidget,QHeaderView)
+    QListWidget,QListWidgetItem,QComboBox,QSpinBox,QScrollArea,QLabel,QAbstractItemView,QCheckBox,QPushButton,QTableWidget,QHeaderView,QGridLayout)
 from starccm_compact_ui import label_help,box
 from number_field import NumberField
 
@@ -59,6 +59,8 @@ def install(d):
     add_point.clicked.connect(lambda:append_point([0.,0.,d.lz_m/2]))
     remove_point.clicked.connect(lambda:d.point_table.removeRow(d.point_table.currentRow()))
     d._add_custom_point=append_point
+    d.tabs.widget(3).widget().setMaximumWidth(620)
+    reports.setSpacing(6)
     reports.addWidget(label_help('Отчёты по мгновенным значениям · не средним по времени','Все отчёты этой вкладки используют текущие поля решения. В Hybrid это мгновенные значения; в стационарном расчёте — значения текущей итерации. Средние поля по времени включаются во вкладке «Статистика» и не подставляются в мгновенные балансы.'))
     d.chk_reports.setChecked(False);d.chk_reports.setParent(d._parts_stash);d.chk_reports.hide()
     sources,sl=box('Области построения отчётов');reports.addWidget(sources)
@@ -70,13 +72,19 @@ def install(d):
     groups,gl=box('Какие отчёты создавать');reports.addWidget(groups)
     d.chk_flow_monitors=QCheckBox('Мониторы');d.chk_thermal_monitors=QCheckBox('Мониторы');d.chk_balance_monitors=QCheckBox('Мониторы')
     titles={'geometry':'Геометрия','hydraulics':'Гидравлика и трение Darcy','thermal':'Тепло','balance_mass':'Баланс массы','balance_energy':'Баланс энергии'}
-    for key in ('geometry','hydraulics','thermal'):
-        row=QHBoxLayout();cb=d.report_checkboxes[key];cb.setText(titles[key]);row.addWidget(cb);row.addStretch()
-        if key!='geometry':row.addWidget(d.chk_flow_monitors if key=='hydraulics' else d.chk_thermal_monitors)
-        gl.addLayout(row)
+    choices=QGridLayout();choices.setHorizontalSpacing(20);choices.setVerticalSpacing(6)
+    for row,key in enumerate(('geometry','hydraulics','thermal')):
+        cb=d.report_checkboxes[key];cb.setText(titles[key]);choices.addWidget(cb,row,0)
+        if key!='geometry':choices.addWidget(d.chk_flow_monitors if key=='hydraulics' else d.chk_thermal_monitors,row,1,Qt.AlignLeft)
+    choices.setColumnStretch(2,1);gl.addLayout(choices)
     d.report_checkboxes['wall'].hide()
     balance,bl=box('Балансы');gl.addWidget(balance)
-    bl.addWidget(d.report_checkboxes['balance_mass']);bl.addWidget(d.report_checkboxes['balance_energy']);bl.addWidget(d.chk_balance_monitors)
+    balance_choices=QGridLayout();balance_choices.setHorizontalSpacing(20);balance_choices.setVerticalSpacing(6)
+    balance_choices.addWidget(d.report_checkboxes['balance_mass'],0,0)
+    balance_choices.addWidget(d.report_checkboxes['balance_energy'],1,0)
+    balance_choices.addWidget(d.chk_balance_monitors,0,1,2,1,Qt.AlignLeft|Qt.AlignVCenter)
+    balance_choices.setColumnMinimumWidth(0,d.report_checkboxes['hydraulics'].sizeHint().width()-20)
+    balance_choices.setColumnStretch(2,1);bl.addLayout(balance_choices)
     gl.addWidget(label_help('Зависимости','Гидравлика создаёт необходимую геометрию, расходы, средние по площади осевые скорости, давления, Re и Darcy по Force/SHEAR. При постоянных свойствах используются Parameters. Балансы переиспользуют расходы и мощности; если они не выбраны отдельно, создаются только нужные зависимости.'))
     gl.addWidget(label_help('Тепло и энергия','Доступны только при включённом уравнении энергии и назначенном ненулевом Heat Flux на ТВЭЛ. Мощности измеряются по BoundaryHeatFlux, а не вычисляются как q*S. Остатки по входу/выходу не включают накопление и боковой перенос через зазоры подканала; это потоковая диагностика, не полный нестационарный баланс.'))
     def report_gates():
