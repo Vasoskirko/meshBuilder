@@ -18,7 +18,8 @@ class SummaryUiTests(unittest.TestCase):
         d.summary_details_toggle.setChecked(True);self.assertTrue(d.summary_text.isVisible())
         d.summary_edit_buttons['physics'].click();self.assertEqual(d.tabs.currentIndex(),1)
         d.rb_turb_srh.setChecked(True);d.tabs.setCurrentIndex(7);self.assertIn('Δt',d.summary_cards['time'].text())
-        self.assertIn('Общее окно AllTime',d.summary_cards['time'].text())
+        self.assertIn('Одно общее усреднение AllTime',d.summary_cards['time'].text())
+        self.assertNotIn('блок',d.summary_cards['time'].text().lower())
     def test_tdc_bundle_and_error_are_distinct_from_mesh_acceptance(self):
         d=enable_tdc(self.dialog());before=d.read_options();d.tabs.setCurrentIndex(7)
         self.assertIn('TDC_Hybrid.java',d.summary_files.text());self.assertIn('Initialize вручную',d.summary_steps.text())

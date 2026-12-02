@@ -112,7 +112,7 @@ class PhysicsRevisionTests(unittest.TestCase):
     def test_signed_contributions_sum_to_candidate_and_reverse_consistently(self):
         code,d=self.code();e=expressions(code);area=self.plan(d)['area']
         for sign in (1.,-1.):
-            v={'Time':4.,'t_end':3.,'timeStep':.1,'Cp':2.,
+            v={'TDC_TargetGapArea':area,'Time':4.,'t_end':3.,'timeStep':.1,'Cp':2.,
                'TDC_AllTime_ResultValidReport':1.,'TDC_AllTime_MassFluxRefReport':5.,
                'TDC_AllTime_DeltaT_BulkLengthReport':sign*2.,
                'TDC_AllTime_Exchange_A_WReport':sign*15.,

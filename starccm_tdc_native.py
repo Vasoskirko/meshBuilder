@@ -70,6 +70,7 @@ def render_native_controller(plan,options):
         setup.append(line.replace('subchannelRegions','modelRegions').replace('allRods','meanWalls'))
         if 'LogicUpdateEvent window_AllTime=' in line:
             setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
+    setup.append(f'        createParam(sim,meanParameters,null,"TDC_TargetGapArea",{plan["area"]:.17g},"m^2",Dimensions.Builder().length(2).build(),null);')
     setup.append('        createParam(sim,meanParameters,null,"t_finalize",0,"s",Dimensions.Builder().time(1).build(),"${t_end}+${timeStep}");')
     execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
         '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; AllTime only. AllTime only; storage correction disabled (stationary mean assumed). No Action controller.");',
@@ -124,14 +125,14 @@ def render_native_controller(plan,options):
             expr='max('+','.join(closures)+')'
             execute.append(f'        expression("{key}_TargetClosureRelative",{json.dumps(expr)},dim(),false);')
             target_check=f' && {rr(key+"_TargetClosureRelative")}<={plan["settings"]["balance_tolerance"]:.17g}'
-        valid=f'(abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
+        valid=f'(${{TDC_TargetGapArea}}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
         execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
-        ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+        ratio=f'{qa}/(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
         execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
         execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(qa+"-"+qb)},dim(1,2,-3,0),false);')
         if plan['settings']['target_components']:
             execute.extend(component_results(key,options['inter_fuse']))
-            denominator=f'({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+            denominator=f'(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 expr=rr(key+'_Target_'+effect+'_A_W')+'/'+denominator
                 execute.append(f'        expression("{key}_TDC_{effect}",{json.dumps(guarded(expr,rr(key+"_ResultValid")+">=1"))},dim(),false);')
@@ -149,8 +150,8 @@ def render_native_controller(plan,options):
         execute.append(f'        acceptedCandidateMonitor("{key}_TDC_TotalHeatExchange","{key}_ResultValid",result_{key});')
     # Same running AllTime means; stationarity is assumed, no storage snapshots.
     qa='${TDC_AllTime_Exchange_A_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
-    expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-    condition=f'abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
+    expr=f'{qa}/(${{TDC_TargetGapArea}}*${{Cp}}*{g}*{delta})'
+    condition=f'${{TDC_TargetGapArea}}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
     execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
     execute.append('        scheduledReportMonitor("Live_TDC_Provisional",window_AllTime);')
     execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("${t_finalize}");stop.setIsUsed(true);',
