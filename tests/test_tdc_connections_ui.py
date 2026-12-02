@@ -15,7 +15,10 @@ class ConnectionUiTests(unittest.TestCase):
         t=d.tdc_connections;self.assertEqual(t.rowCount(),3)
         self.assertEqual(t.item(0,0).text(),'Целевой зазор');self.assertEqual(len(t.item(0,0).data(Qt.UserRole)),2)
         self.assertIn('A = Подканал 2; B = Подканал 1',d.tdc_mapping.text())
-        self.assertEqual(t.item(1,2).text(),'Internal + Periodic');self.assertIn('не соединены',t.item(2,0).text())
+        self.assertEqual(t.columnCount(),3);self.assertEqual(t.item(1,0).text(),'Боковая периодическая пара')
+        self.assertEqual(t.item(1,2).text(),'Измеряется автоматически');self.assertIn('Стороны симметрии',t.item(2,0).text())
+        self.assertEqual(t.item(2,2).text(),'Нет переноса по граничному условию')
+        self.assertIn('Internal + Periodic',t.item(1,0).toolTip())
         self.assertFalse(d.tdc_details_panel.isVisible());d.tdc_details_toggle.setChecked(True);self.app.processEvents()
         self.assertTrue(d.tdc_paths_table.isVisible());self.assertEqual(d.tdc_paths_table.rowCount(),6)
         t.selectRow(1);self.assertIn('Side_s',d.tdc_connection_details.text())
@@ -30,4 +33,4 @@ class ConnectionUiTests(unittest.TestCase):
                 name='Power_'+str(p['source']);d.tdc_paths_table.cellWidget(i,4).setText(name);names[p['id']]=name
         before=d.read_options();d._tdc_refresh();self.assertEqual(d.read_options(),before)
         self.assertEqual(before['workflow']['tdc_settings']['path_reports'],names)
-        self.assertIn('Отчёты мощности',d.tdc_connections.item(1,3).text())
+        self.assertIn('отчёты мощности',d.tdc_connections.item(1,2).text())

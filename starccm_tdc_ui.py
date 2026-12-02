@@ -38,9 +38,9 @@ def install(d):
     d.tdc_target=QComboBox();form.addRow(label_help('Зазор между ними','Для него определяется остаток баланса. При нескольких соединениях A–B выбирается одно; остальные измеряются отдельно. Эквивалентность зазоров не предполагается.'),d.tdc_target)
     d.tdc_area_hint=QLabel();gl.addWidget(d.tdc_area_hint)
     preview=QPushButton('Показать целевой зазор в «Сетке»');gl.addWidget(preview)
-    paths,pl=box('Теплообмен через боковые стороны');body.addWidget(paths)
+    paths,pl=box('Другие пути теплообмена');body.addWidget(paths)
     d.tdc_mapping=QLabel();d.tdc_mapping.setWordWrap(True);pl.addWidget(d.tdc_mapping)
-    d.tdc_connections=QTableWidget(0,4);d.tdc_connections.setHorizontalHeaderLabels(['Что учитываем','Подканалы','Условие','Роль в балансе'])
+    d.tdc_connections=QTableWidget(0,3);d.tdc_connections.setHorizontalHeaderLabels(['Соединение','Где находится','Как учитывается'])
     d.tdc_connections.setSelectionBehavior(QAbstractItemView.SelectRows);d.tdc_connections.setSelectionMode(QAbstractItemView.SingleSelection);d.tdc_connections.setMaximumHeight(280);pl.addWidget(d.tdc_connections)
     d.tdc_connection_details=QLabel();d.tdc_connection_details.setWordWrap(True);d.tdc_connection_details.setTextFormat(Qt.PlainText)
     show_side=QPushButton('Показать выбранное соединение в «Сетке»');pl.addWidget(show_side)
@@ -55,8 +55,8 @@ def install(d):
     d.tdc_reconstruction=QCheckBox('Для реконструкции: подтверждаю скалярное замыкание диффузии и проверку баланса')
     d.tdc_reconstruction.setToolTip('Используется EffectiveConductivity·grad(T), не Boundary Heat Flux на сечении. Это постобработочная реконструкция, а не точный численный поток по граням.');details_layout.addWidget(d.tdc_reconstruction)
     d.tdc_components=QCheckBox('Разложение переноса через целевой зазор');d.tdc_components.setChecked(True)
-    d.tdc_components.setToolTip('Средний переток: ∫mean(e)mean(u_n)dS; разрешённые пульсации: mean(∫e*u_n dS) минус средний переток. Молекулярный: −λ∫grad(T)·n dS; модельный: эффективная минус молекулярная диффузия. Незамыкание баланса отдельно. Два дополнительных средних поля на каждой независимой стороне зазора и каждом окне; требуется EffectiveConductivity.');pl.addWidget(d.tdc_components)
-    method,ml=box('Определение и усреднение');body.addWidget(method);mf=QFormLayout();ml.addLayout(mf)
+    d.tdc_components.setToolTip('Средний переток: ∫mean(e)mean(u_n)dS; разрешённые пульсации: mean(∫e*u_n dS) минус средний переток. Молекулярный: −λ∫grad(T)·n dS; модельный: эффективная минус молекулярная диффузия. Незамыкание баланса отдельно. Два дополнительных средних поля на каждой независимой стороне зазора и каждом окне; требуется EffectiveConductivity.')
+    method,ml=box('Определение и усреднение');body.addWidget(method);ml.addWidget(d.tdc_components);mf=QFormLayout();ml.addLayout(mf)
     mf.addRow(label_help('Температурная разность','На шаге: T_b=∫ρu_zT/∫ρu_z, затем трапецеидальное усреднение по длине и среднее по времени. Более высокий q не гарантирует, что A горячее: проверь фактическую ΔT после разгона.'),QLabel('ΔT = T_A − T_B; потоковые, средние по длине'))
     d.tdc_sections_hint=QLabel();mf.addRow('Сечения',d.tdc_sections_hint)
     parts=QPushButton('Настроить сечения');parts.clicked.connect(lambda:d.tabs.setCurrentIndex(2));mf.addRow('',parts)
@@ -84,7 +84,7 @@ def install(d):
         unresolved=[p['id'] for i,p in enumerate(d._tdc_rows) if d.tdc_paths_table.cellWidget(i,3) is not None and d.tdc_paths_table.cellWidget(i,3).currentData()=='unmeasured']
         if d._tdc_rows:
             stash_paths();fill_overview(d,d._tdc_rows,d.tdc_a.currentData(),d.tdc_b.currentData(),d._tdc_target_id)
-        d.tdc_status.setText(f'Не задано измерение для {len(unresolved)} сторон. Откройте «Подробности» и выберите способ учёта.' if unresolved else 'Целевой поток определяется отдельно. Перед сбором проверь доступность боковых потоков и фактическую ΔT.')
+        d.tdc_status.setText(f'Не задано измерение для {len(unresolved)} сторон. Откройте «Подробности» и выберите способ учёта.' if unresolved else 'Способы учёта боковых сторон заданы. Перед сбором проверьте доступность полей и фактическую разность температур.')
     def refresh():
         if d._tdc_busy:return
         d._tdc_busy=True
