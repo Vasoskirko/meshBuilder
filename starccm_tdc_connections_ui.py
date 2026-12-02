@@ -21,13 +21,12 @@ def fill_overview(d,paths,a,b,target):
         title='Целевой зазор' if is_target else (f'Адиабатические стенки: {len(ps)}' if p['kind']=='wall' else f'Стороны симметрии: {len(ps)}') if closed else 'Боковая периодическая пара' if p['kind']=='periodic' else 'Другой боковой обмен'
         roles=[];details=[]
         for side in ps:
-            role='A' if side['source']==a else 'B'
-            label=f'{role} · Подканал {side["source"]}'
+            label=f'Sub{side["source"]}'
             if label not in roles:roles.append(label)
             details.append(f'{label}: {side["id"]}')
         for side in ps:
             if side['neighbor'] and side['neighbor'] not in (a,b):
-                label=f'сосед · Подканал {side["neighbor"]}'
+                label=f'сосед · Sub{side["neighbor"]}'
                 if label not in roles:roles.append(label)
         rule='Искомый теплообмен' if is_target else 'Нет переноса по граничному условию' if closed else 'Измеряется автоматически'
         if not is_target:
@@ -38,7 +37,7 @@ def fill_overview(d,paths,a,b,target):
         detail='\n'.join(details)+'\nУсловие: '+KINDS[p['kind']]+'\n'+rule
         if closed:detail+='\nОбъединены только для отображения: между ними нет интерфейса.'
         if not closed and not is_target:detail+='\nМощность каждой стороны учитывается в балансе своего подканала; две стороны не суммируются в один поток.'
-        if is_target:detail+='\nОдин обмен, две стороны. Мощность проверяется по A и B независимо.'
+        if is_target:detail+='\nОдин обмен, две стороны. Мощность проверяется по обоим подканалам независимо.'
         for j,text in enumerate((title,'; '.join(roles),rule)):
             item=QTableWidgetItem(text);item.setFlags(item.flags()&~Qt.ItemIsEditable);item.setToolTip(detail)
             item.setData(Qt.UserRole,[s['id'] for s in ps]);table.setItem(i,j,item)

@@ -1,7 +1,8 @@
 """Select one target and explicitly account for every other lateral energy path."""
 from copy import deepcopy
 import re
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QComboBox,QLabel,QCheckBox,QPushButton,QTableWidget,QTableWidgetItem,QLineEdit,QHeaderView,QAbstractItemView
+from pathlib import Path
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QComboBox,QLabel,QCheckBox,QPushButton,QTableWidget,QTableWidgetItem,QLineEdit,QHeaderView,QAbstractItemView,QTextBrowser
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from starccm_compact_ui import box,label_help
@@ -18,7 +19,7 @@ def install(d):
     while layout.count():
         item=layout.takeAt(0)
         if item.widget():item.widget().setParent(stash)
-    d.tdc_parts_required=QLabel('TDC: сечения выбранных A/B обязательны; внутренние плоскости общие, вход/выход — стороны интерфейса.')
+    d.tdc_parts_required=QLabel('TDC: сечения выбранных подканалов обязательны; внутренние плоскости общие, вход/выход — стороны интерфейса.')
     d.tdc_parts_required.setWordWrap(True);d.tabs.widget(2).widget().layout().insertWidget(0,d.tdc_parts_required)
     d.tdc_reports_required=QLabel('TDC: нагрев, сток, запас энергии, осевые и боковые потоки создаются обязательно. Средние выбранных дополнительных отчётов сохраняются вместе с ними.')
     d.tdc_reports_required.setWordWrap(True);d.tabs.widget(3).widget().layout().insertWidget(0,d.tdc_reports_required)
@@ -28,9 +29,9 @@ def install(d):
     group,gl=box('Между какими подканалами определять перемешивание');body.addWidget(group);form=QFormLayout();gl.addLayout(form)
     d.tdc_a=QComboBox();d.tdc_b=QComboBox()
     for n in range(1,d.sub_count+1):
-        for combo in (d.tdc_a,d.tdc_b):combo.addItem(f'Подканал {n}',n)
+        for combo in (d.tdc_a,d.tdc_b):combo.addItem(f'Sub{n}',n)
     for combo in (d.tdc_a,d.tdc_b):combo.setMaximumWidth(480)
-    d.tdc_b.setCurrentIndex(min(1,d.sub_count-1));form.addRow(label_help('Подканал A','Выберите подканал, от которого ожидается передача тепла. Направление задаёт знак; фактическую разность температур нужно проверить после разгона.'),d.tdc_a);form.addRow('Подканал B',d.tdc_b)
+    d.tdc_b.setCurrentIndex(min(1,d.sub_count-1));form.addRow(label_help('Откуда: подканал','Выберите подканал, от которого ожидается передача тепла. Направление задаёт знак; фактическую разность температур нужно проверить после разгона.'),d.tdc_a);form.addRow('Куда: подканал',d.tdc_b)
     d.tdc_composition=QLabel();d.tdc_composition.setWordWrap(True)
     composition_toggle=QCheckBox('Подробности: состав стержней и нагрев');gl.addWidget(composition_toggle)
     gl.addWidget(d.tdc_composition);d.tdc_composition.hide()
@@ -57,17 +58,23 @@ def install(d):
     d.tdc_components=QCheckBox('Разложение переноса через целевой зазор');d.tdc_components.setChecked(True)
     d.tdc_components.setToolTip('Средний переток: ∫mean(e)mean(u_n)dS; разрешённые пульсации: mean(∫e*u_n dS) минус средний переток. Молекулярный: −λ∫grad(T)·n dS; модельный: эффективная минус молекулярная диффузия. Незамыкание баланса отдельно. Два дополнительных средних поля на каждой независимой стороне зазора и каждом окне; требуется EffectiveConductivity.')
     method,ml=box('Определение и усреднение');body.addWidget(method);ml.addWidget(d.tdc_components);mf=QFormLayout();ml.addLayout(mf)
-    mf.addRow(label_help('Температурная разность','На шаге: T_b=∫ρu_zT/∫ρu_z, затем трапецеидальное усреднение по длине и среднее по времени. Более высокий q не гарантирует, что A горячее: проверь фактическую ΔT после разгона.'),QLabel('ΔT = T_A − T_B; потоковые, средние по длине'))
+    d.tdc_delta_definition=QLabel()
+    mf.addRow(label_help('Температурная разность','На шаге: T_b=∫ρu_zT/∫ρu_z, затем трапецеидальное усреднение по длине и среднее по времени. Более высокий q не гарантирует, что первый выбранный подканал горячее: проверь фактическую ΔT после разгона.'),d.tdc_delta_definition)
     d.tdc_sections_hint=QLabel();mf.addRow('Сечения',d.tdc_sections_hint)
     parts=QPushButton('Настроить сечения');parts.clicked.connect(lambda:d.tabs.setCurrentIndex(2));mf.addRow('',parts)
     d.tdc_g_ref=QLabel();mf.addRow(label_help('Опорный массовый поток','Общий номинальный массовый поток ρU_b по Re и исходной геометрии. Фактические скорости в подканалах измеряются отдельно.'),d.tdc_g_ref)
     mf.addRow(label_help('Минимальная |ΔT|, K','Ниже порога коэффициент не публикуется; средние и исходные данные сохраняются.'),d.tmc_fields['min_delta_t']);d.tmc_fields['min_delta_t'].show()
     d.tdc_balance_tol=NumberField(.05,minimum=1e-12,maximum=1.);d.tdc_balance_tol.setMaximumWidth(120)
-    mf.addRow(label_help('Допуск баланса, доля','Проверяются согласование энергетических остатков A/B, оконные массовые остатки относительно номинальных сквозных расходов, парные интерфейсы; при разложении — также прямой поток зазора против балансового. Это не статистическая погрешность.'),d.tdc_balance_tol)
+    mf.addRow(label_help('Допуск баланса, доля','Проверяются согласование энергетических остатков двух подканалов, оконные массовые остатки относительно номинальных сквозных расходов, парные интерфейсы; при разложении — также прямой поток зазора против балансового. Это не статистическая погрешность.'),d.tdc_balance_tol)
     d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(False);d.tdc_blocks.setToolTip('Блочная статистика приостановлена; создаётся только AllTime.');d.tdc_blocks.hide()
     d.tdc_time_hint=QLabel('Время сбора задаётся во вкладке «Среднее по времени». Предполагается установившийся средний тепловой режим: накопление энергии не учитывается. Отчёты и средние создаются до запуска расчёта. Коэффициент вычисляется как отношение средних величин. Результат используйте только при успешных проверках баланса и разности температур (ResultValid = 1).');d.tdc_time_hint.setWordWrap(True);ml.addWidget(d.tdc_time_hint)
     timing=QPushButton('Настроить средние поля и время');timing.clicked.connect(lambda:d.tabs.setCurrentIndex(4));ml.addWidget(timing)
     explanation=QLabel('Q_целевой = Q_нагрев + Q_сток − Q_осевой − ΣQ_прочих\nTDC = Q̄_целевой / (A_целевой · Cp · G · ΔT̄)\nНагрев и компенсационный сток — общие настройки. Общий коэффициент безразмерный и включает все учтённые механизмы теплообмена. При включённом разложении отдельно оцениваются средний переток, разрешённые пульсации, молекулярный и модельный перенос; незамыкание баланса показывается отдельно.');explanation.setWordWrap(True);ml.addWidget(explanation)
+    help_toggle=QCheckBox('Как определяется TDC: формулы, механизмы и необходимые измерения');body.addWidget(help_toggle)
+    d.tdc_help=QTextBrowser();d.tdc_help.setOpenExternalLinks(False)
+    d.tdc_help.setMarkdown(Path(__file__).with_name('docs').joinpath('tdc_measurements.md').read_text(encoding='utf-8'))
+    d.tdc_help.setMinimumHeight(380);d.tdc_help.setMaximumHeight(560);body.addWidget(d.tdc_help);d.tdc_help.hide()
+    help_toggle.toggled.connect(d.tdc_help.setVisible)
     d.tdc_status.setParent(None);body.addWidget(d.tdc_status);d.tdc_status.show();body.addStretch()
     d._tdc_rows=[];d._tdc_methods={};d._tdc_reports={};d._tdc_target_id='';d._tdc_busy=False
     def stash_paths():
@@ -92,23 +99,24 @@ def install(d):
             stash_paths();d.tdc_parts_required.setVisible(d.tdc_enabled.isChecked());d.tdc_reports_required.setVisible(d.tdc_enabled.isChecked())
             if not hasattr(d,'_surface_catalog'):return
             cat=d._surface_catalog;a,b=d.tdc_a.currentData(),d.tdc_b.currentData()
-            d.tdc_mapping.setText(f'A = Подканал {a}; B = Подканал {b}. Один открытый обмен — одна строка. Вход/выход учитываются отдельно в осевом балансе.')
+            d.tdc_delta_definition.setText(f'ΔT = Tb(Sub{a}) − Tb(Sub{b}); потоковые, средние по длине')
+            d.tdc_mapping.setText(f'Sub{a} → Sub{b}. Каждое боковое соединение учитывается отдельно. Вход и выход — в осевом балансе.')
             heat={k:f.model.raw for k,f in getattr(d,'_heat_fields',{}).items()}
             if d.mesh_result is not None and d.bundle_model is not None and hasattr(d.mesh_result,'instances_map'):
                 info=channel_labels(d.mesh_result,d.bundle_model,cat,heat)
                 for n,data in info.items():
-                    for combo in (d.tdc_a,d.tdc_b):combo.setItemText(combo.findData(n),data['title'])
-                d.tdc_composition.setText('A: '+info.get(a,{}).get('details','')+'\nB: '+info.get(b,{}).get('details',''))
+                    for combo in (d.tdc_a,d.tdc_b):combo.setItemText(combo.findData(n),data['title'].replace(f'Подканал {n}',f'Sub{n}',1))
+                d.tdc_composition.setText(f'Sub{a}: '+info.get(a,{}).get('details','')+f'\nSub{b}: '+info.get(b,{}).get('details',''))
             workflow=dict(d._workflow,boundary_pairs=getattr(d,'_pairs',[]),boundary_conditions=getattr(d,'_conditions',[]),disabled_internal_pairs=[k for k,c in getattr(d,'_internal_combos',{}).items() if c.currentData()=='wall'])
             allpaths=side_paths(cat,workflow);candidates=target_connections(allpaths,a,b)
             d.tdc_target.clear()
             for p in candidates:
                 rods='–'.join('R'+n for n in re.findall(r'R(\d+)',p['id']))
-                d.tdc_target.addItem(f'{KINDS[p["kind"]]} · Подканал {a} ↔ Подканал {b} · {rods}',p['connection'])
+                d.tdc_target.addItem(f'{KINDS[p["kind"]]} · Sub{a} ↔ Sub{b} · {rods}',p['connection'])
                 d.tdc_target.setItemData(d.tdc_target.count()-1,p['connection'],Qt.ToolTipRole)
             index=d.tdc_target.findData(d._tdc_target_id);d.tdc_target.setCurrentIndex(index if index>=0 else (0 if candidates else -1));d._tdc_target_id=d.tdc_target.currentData() or ''
             chosen=next((p for p in candidates if p['connection']==d._tdc_target_id),None)
-            d.tdc_area_hint.setText(f'Площадь целевого соединения: {chosen["area"]:.6g} м² · нормаль из A' if chosen else 'Нет открытого соединения между выбранными A и B')
+            d.tdc_area_hint.setText(f'Площадь целевого соединения: {chosen["area"]:.6g} м² · нормаль из Sub{a}' if chosen else 'Нет открытого соединения между выбранными подканалами')
             for i in range(d.tdc_paths_table.rowCount()):
                 for j in (3,4):
                     old=d.tdc_paths_table.cellWidget(i,j)

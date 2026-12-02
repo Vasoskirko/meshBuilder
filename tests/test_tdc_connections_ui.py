@@ -14,7 +14,7 @@ class ConnectionUiTests(unittest.TestCase):
         before=d.read_options();d.show();d.tabs.setCurrentIndex(6);self.app.processEvents()
         t=d.tdc_connections;self.assertEqual(t.rowCount(),3)
         self.assertEqual(t.item(0,0).text(),'Целевой зазор');self.assertEqual(len(t.item(0,0).data(Qt.UserRole)),2)
-        self.assertIn('A = Подканал 2; B = Подканал 1',d.tdc_mapping.text())
+        self.assertIn('Sub2 → Sub1',d.tdc_mapping.text())
         self.assertEqual(t.columnCount(),3);self.assertEqual(t.item(1,0).text(),'Боковая периодическая пара')
         self.assertEqual(t.item(1,2).text(),'Измеряется автоматически');self.assertIn('Стороны симметрии',t.item(2,0).text())
         self.assertEqual(t.item(2,2).text(),'Нет переноса по граничному условию')
