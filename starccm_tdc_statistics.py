@@ -2,11 +2,11 @@
 
 One registry is used by Java generation, metadata and regression checks.
 Constants, energy inventories and unrelated import-macro reports are not means.
-Energy inventories are sampled separately at each window boundary.
+Only one AllTime window is collected; storage correction is deliberately omitted.
 """
 from collections import defaultdict
 
-SCHEMA = 'event-only-v4'
+SCHEMA = 'alltime-stationary-v5'
 
 
 def scalar_signals(plan, fuse):
@@ -33,14 +33,12 @@ def scalar_signals(plan, fuse):
 
 def statistics_manifest(plan, options):
     signals = scalar_signals(plan, options['inter_fuse'])
-    count=options['workflow']['blocks_per_run']
-    blocks=options['workflow']['tdc_settings']['blocks']
-    windows = count + 1 if blocks else 1
+    windows = 1
     from starccm_native_averages import selected_fields
     fields = len(selected_fields(options)) * windows
     target_fields = (2 if options['inter_fuse'] else 4) * windows if plan['settings']['target_components'] else 0
-    snapshots = 2 * (count + 1) if blocks else 4
-    return dict(schema=SCHEMA, scalar_signals=list(signals), windows=windows,
+    snapshots = 0
+    return dict(storage_correction=False,stationary_mean_assumed=True,schema=SCHEMA, scalar_signals=list(signals), windows=windows,
                 scalar_means=len(signals) * windows, field_means=fields,
                 target_field_means=target_fields,
                 energy_snapshots=snapshots,

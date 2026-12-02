@@ -27,7 +27,7 @@ class NativeExportEntrypointTests(unittest.TestCase):
             self.assertFalse(list(Path(tmp).iterdir()))
     def test_gui_button_writes_five_block_events_and_formulas_from_old_profile(self):
         d=self.configured();values=d.read_options();values['workflow']['tdc_settings']['blocks']=True
-        d.apply_options(values);self.assertTrue(d.read_options()['workflow']['tdc_settings']['blocks'])
+        d.apply_options(values);self.assertFalse(d.read_options()['workflow']['tdc_settings']['blocks'])
         def sync(parent,title,compute,success,failure):
             try:success(compute(lambda *a:None))
             except Exception as exc:failure(exc)
@@ -41,14 +41,13 @@ class NativeExportEntrypointTests(unittest.TestCase):
                 critical.assert_not_called();accepted.assert_called_once();info.assert_called_once()
             code=(root/'TDC_Hybrid.java').read_text();verify_native_export(code,d.read_options())
             self.assertTrue(code.startswith('// meshBuilder generator: '+GENERATOR_ID))
-            for i in range(1,6):
-                self.assertIn(f'LogicUpdateEvent window_Block_{i:02d}=',code)
-                self.assertIn(f'"t_block{i}"',code)
-                self.assertIn(f'carrier,window_Block_{i:02d});',code)
-            for expr in ('${ExportHeight}/${U_b}','ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}','ceil(${N_t_prolet_in_block}*${t_prolet}/${timeStep})*${timeStep}'):
+            self.assertIn('LogicUpdateEvent window_AllTime=',code)
+            self.assertNotIn('LogicUpdateEvent window_Block_',code)
+            self.assertNotIn('LogicUpdateEvent snapshot',code)
+            for expr in ('${ExportHeight}/${U_b}','ceil(${N_runup}*${t_prolet}/${timeStep})*${timeStep}','ceil(${N_collect_unit}*${t_prolet}/${timeStep})*${timeStep}'):
                 self.assertIn(expr,code)
             metadata=json.loads((root/'TDC_export.json').read_text())
-            self.assertEqual(metadata['generator'],GENERATOR_ID);self.assertEqual(metadata['blocks'],[1,2,3,4,5])
+            self.assertEqual(metadata['generator'],GENERATOR_ID);self.assertEqual(metadata['blocks'],[])
             from starccm_tdc_statistics import statistics_manifest
             self.assertEqual(metadata['statistics'],statistics_manifest(self.plan(d),d.read_options()))
     def test_publication_rejects_legacy_renderer_without_overwriting_old_files(self):
@@ -61,5 +60,5 @@ class NativeExportEntrypointTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'старые параметры'):verify_native_export('// meshBuilder generator: '+GENERATOR_ID+'\n'+legacy,options)
     def test_contract_detects_missing_block_before_publication(self):
         d=self.configured();options=d.read_options();code=render_controller(self.plan(d),options)
-        with self.assertRaisesRegex(ValueError,'блока 3'):
-            verify_native_export(code.replace('LogicUpdateEvent window_Block_03=','LogicUpdateEvent missing='),options)
+        with self.assertRaisesRegex(ValueError,'AllTime'):
+            verify_native_export(code.replace('LogicUpdateEvent window_AllTime=','LogicUpdateEvent missing='),options)

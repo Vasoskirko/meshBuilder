@@ -34,14 +34,14 @@ class CompactStatisticsTests(unittest.TestCase):
         self.assertNotIn('surface("Target_B_Advective"',code)
         self.assertIn('surface("Target_AbsMassFlow"',code)
         self.assertIn('"AllTime_MassFluxRef","${TDC_MassFluxRefReport}"',code)
-        self.assertIn('"Mean_Block_05_Velocity_k"',code)
+        self.assertIn('"Mean_AllTime_Velocity_k"',code)
         self.assertLess(code.index('if(name.contains("CFL"))return "Numerics";'),code.index('if(name.contains("Mean_")'))
         manifest=statistics_manifest(p,o)
-        self.assertEqual(manifest['scalar_means'],96)
-        self.assertEqual(manifest['energy_snapshots'],12)
-        self.assertEqual(manifest['field_means'],60)
-        self.assertEqual(manifest['target_field_means'],12)
-        self.assertEqual(manifest['total_field_mean_monitors'],180)
+        self.assertEqual(manifest['scalar_means'],16)
+        self.assertEqual(manifest['energy_snapshots'],0)
+        self.assertEqual(manifest['field_means'],10)
+        self.assertEqual(manifest['target_field_means'],2)
+        self.assertEqual(manifest['total_field_mean_monitors'],28)
 
     def test_zero_sides_are_direct_constants_and_not_sampled(self):
         d=self.configured(False);p=self.plan(d);o=d.read_options()
@@ -57,13 +57,13 @@ class CompactStatisticsTests(unittest.TestCase):
         d=self.configured();p=self.plan(d);o=d.read_options()
         code=render_native_controller(p,o)
         expressions={n:json.loads('"'+v+'"') for n,v in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
-        for key in ('AllTime','Block_01','Block_05'):
+        for key in ('AllTime',):
             qa=expressions[key+'_Exchange_A_W']
             self.assertIn('${TDC_'+key+'_A_Exchange_NoStorageReport}',qa)
             self.assertIn('${TDC_'+key+'_A_OtherOutReport}',qa)
-            self.assertIn('Energy_',qa)
+            self.assertNotIn('Energy_',qa)
         r=[20-2+3-4,20-2+9-8,20-2+4-7]
-        other=[1,2,3];duration=2.;energy_change=4.
+        other=[1,2,3];duration=2.;energy_change=0.
         before=sum(x-y for x,y in zip(r,other))/len(r)-energy_change/duration
         after=sum(r)/len(r)-sum(other)/len(other)-energy_change/duration
         self.assertAlmostEqual(before,after)

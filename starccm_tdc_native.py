@@ -15,8 +15,11 @@ def render_native_controller(plan,options):
     from copy import deepcopy
     from starccm_export_contract import GENERATOR_ID,LEGACY_CONTROLS
     plan=deepcopy(plan);options=deepcopy(options)
+    plan['settings']['blocks']=False;options['workflow']['tdc_settings']['blocks']=False
     source=render_legacy_template(plan,options)
+    source='\n'.join(line for line in source.split('\n') if not any('volume("'+side+'_SensibleEnergy"' in line for side in 'AB'))
     source=measured_heating(source,plan,options['inter_fuse'])
+    source=source.replace('|| name.equals(P+"DeltaT_BulkLength")','|| name.endsWith("_TemperatureBulkLength") || name.equals(P+"DeltaT_BulkLength")',1)
     source=source.replace('        UserFieldFunction fluxZ=', '        sensibleEnergyField=energy;\n        UserFieldFunction fluxZ=',1)
     # Keep ordinary curve monitoring separate from the small set of scalar means.
     signals=scalar_signals(plan,options['inter_fuse'])
@@ -69,7 +72,7 @@ def render_native_controller(plan,options):
             setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
     setup.append('        createParam(sim,meanParameters,null,"t_finalize",0,"s",Dimensions.Builder().time(1).build(),"${t_end}+${timeStep}");')
     execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
-        '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; blocks='+str(count)+'. No Action controller.");',
+        '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; AllTime only. AllTime only; storage correction disabled (stationary mean assumed). No Action controller.");',
         '        for(Object p:objects(sim.get(GlobalParameterManager.class)))if(p instanceof NamedObject && Arrays.asList(new String[]{'+','.join(json.dumps('TDC_'+name) for name in sorted(LEGACY_CONTROLS))+'}).contains(((NamedObject)p).getPresentationName()))throw new IllegalStateException("Existing legacy controls found. This native macro did not create them. Use a new test simulation; existing data were retained.");',
         '        if(time()!=0.)throw new IllegalStateException("Install native means before advancing physical time. Existing statistics are not reset.");',
         '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
@@ -79,17 +82,8 @@ def render_native_controller(plan,options):
         '        List<NamedObject> meanWalls=new ArrayList<>();for(List<Boundary> row:walls)for(Boundary b:row)if(!meanWalls.contains(b))meanWalls.add(b);',
         '        if(meanWalls.isEmpty())throw new IllegalStateException("Native scalar means require a nonempty rod boundary");',
         '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup
-    # Single-sample scalar energy snapshots at each boundary, shared by adjacent blocks.
-    indices=range(1,count+1) if plan['settings']['blocks'] else [count]
-    bounds=([('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in indices]) if plan['settings']['blocks'] else [('Start','${t_statistic}'),('End','${t_end}')]
-    for label,definition in bounds:
-        execute.append(f'        LogicUpdateEvent snapshot{label}=averagingWindow(sim,meanClock,"Energy_{label}",{json.dumps(definition+"-0.25*${timeStep}")},{json.dumps(definition+"+0.25*${timeStep}")});')
-        for side in 'AB':execute.append(f'        scalarMean("Energy_{label}_{side}",(Report)required(sim.getReportManager(),P+"{side}_SensibleEnergy",Report.class),carrier,snapshot{label});')
     for period in periods:
-        key=period['name'];index=0 if key=='AllTime' else int(key.split('_')[1]);first='Start' if index in (0,1) else 'End'+str(index-1);last='End'+str(count if index==0 else index)
-        if not plan['settings']['blocks']:last='End'
-        start='${t_statistic}' if index in (0,1) else '${t_block'+str(index-1)+'}'
-        stop='${t_end}' if index==0 else '${t_block'+str(index)+'}'
+        key=period['name'];stop='${t_end}'
         execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+(signal.getPresentationName().startsWith(P)?signal.getPresentationName().substring(P.length()):signal.getPresentationName()),signal,carrier,window_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
         # Preserve readable window names without averaging fixed reference values
@@ -98,10 +92,9 @@ def render_native_controller(plan,options):
             if name not in signals:
                 dims='dim(1,-2,-1,0)' if name=='MassFluxRef' else 'dim(1,2,-3,0)'
                 execute.append(f'        expression("{key}_{name}",{json.dumps(rr(name))},{dims},false);')
-        duration=f'({stop}-{start})'
         for side in 'AB':
             # B candidate is oriented A -> B, as in the original balance.
-            expr=rr(key+'_'+side+'_Exchange_NoStorage')+'-'+rr(key+'_'+side+'_OtherOut')+'-('+rr('Energy_'+last+'_'+side)+'-'+rr('Energy_'+first+'_'+side)+')/'+duration
+            expr=rr(key+'_'+side+'_Exchange_NoStorage')+'-'+rr(key+'_'+side+'_OtherOut')
             if side=='B':expr='-('+expr+')'
             execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
         qa,qb=rr(key+'_Exchange_A_W'),rr(key+'_Exchange_B_W');delta=rr(key+'_DeltaT_BulkLength');g=rr(key+'_MassFluxRef')
@@ -154,24 +147,15 @@ def render_native_controller(plan,options):
             execute.append(f'        expression("{key}_TDC_FluctuatingMixing",{json.dumps(mixing)},dim(),false);')
             execute.append(f'        scheduledReportMonitor("{key}_TDC_FluctuatingMixing",result_{key});')
         execute.append(f'        acceptedCandidateMonitor("{key}_TDC_TotalHeatExchange","{key}_ResultValid",result_{key});')
-    # Running total uses current E, so it is available during the collection,
-    # while final window results use the stored end snapshots.
-    start='${t_statistic}';elapsed='($Time-'+start+')'
-    for side in 'AB':
-        expr='${TDC_AllTime_'+side+'_Exchange_NoStorageReport}-${TDC_AllTime_'+side+'_OtherOutReport}-(${TDC_'+side+'_SensibleEnergyReport}-${TDC_Energy_Start_'+side+'Report})/'+elapsed
-        if side=='B':expr='-('+expr+')'
-        execute.append(f'        expression("Live_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
-    qa='${TDC_Live_Exchange_A_WReport}';qb='${TDC_Live_Exchange_B_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
-    expr='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
-    execute.append(f'        expression("Live_BalanceRelative",{json.dumps(expr)},dim(),false);')
+    # Same running AllTime means; stationarity is assumed, no storage snapshots.
+    qa='${TDC_AllTime_Exchange_A_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
     expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
     condition=f'abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
     execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
-    for name in ('Live_Exchange_A_W','Live_BalanceRelative','Live_TDC_Provisional'):
-        execute.append(f'        scheduledReportMonitor("{name}",window_AllTime);')
+    execute.append('        scheduledReportMonitor("Live_TDC_Provisional",window_AllTime);')
     execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("${t_finalize}");stop.setIsUsed(true);',
         '        groupManaged();groupNativeMeans();',
-        '        sim.println("[TDC] Native AllTime/block means and energy snapshots prepared. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. Accept each candidate only with ResultValid=1.");','    }']
+        '        sim.println("[TDC] AllTime means prepared; stationary mean assumed, no storage correction. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. Accept each candidate only with ResultValid=1.");','    }']
     source=source.replace('\n    private ', '\n'+'\n'.join(execute)+'\n    private ',1)
     # Cut unused manually controlled scalar fields, not just the user parameters.
     source=source.replace('    private int actionSteps=0;','').replace('    private WeightedWindow cumulative;','')
@@ -232,7 +216,7 @@ SUPPORT=r'''
             Object groups=call(sim.getMonitorManager(),"getGroupsManager");Object root=nativeFolder(groups,"Mean");
             Map<String,List<NamedObject>> buckets=new TreeMap<>();
             for(Object o:objects(sim.getMonitorManager()))if(o instanceof FieldMeanMonitor && tagged((NamedObject)o,OWNER)) {
-                String name=((NamedObject)o).getPresentationName();String key=name.contains("Block_")?name.substring(name.indexOf("Block_"),name.indexOf("Block_")+8):name.contains("Energy_")?"EnergySnapshots":"AllTime";
+                String name=((NamedObject)o).getPresentationName();String key="AllTime";
                 buckets.computeIfAbsent(key,k->new ArrayList<>()).add((NamedObject)o);
             }
             List<NamedObject> all=new ArrayList<>();for(List<NamedObject> members:buckets.values())all.addAll(members);moveGroup(root,"Mean",all);

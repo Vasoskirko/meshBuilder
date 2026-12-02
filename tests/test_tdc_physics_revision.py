@@ -42,13 +42,14 @@ class PhysicsRevisionTests(unittest.TestCase):
         self.assertIn('surface("A_AxialDiffusiveOut",',code)
         self.assertIn('+" - "+rr("A_AxialDiffusiveOut")',code)
 
-    def test_zero_runup_cannot_leave_initial_energy_snapshot_unsampled(self):
-        _,d=self.code();v=d.read_options()
-        v['workflow'].update(time_input_mode='seconds',warmup_duration=0.)
-        from starccm_tdc_plan import build_plan
-        with self.assertRaisesRegex(ValueError,'снимка начальной энергии'):
-            build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data)
-
+    def test_stationary_mode_has_no_storage_reports_or_snapshots(self):
+        code,d=self.code()
+        self.assertNotIn('LogicUpdateEvent snapshot',code)
+        self.assertNotIn('volume("A_SensibleEnergy"',code)
+        self.assertNotIn('TDC_Energy_Start_AReport',code)
+        self.assertNotIn('Live_Exchange_A_W',code)
+        self.assertNotIn('LogicUpdateEvent window_Block_',code)
+        self.assertIn('stationary mean assumed',code)
     def test_unheated_control_volume_does_not_create_empty_heat_integral(self):
         from starccm_tdc_physics import measured_heating
         from starccm_tdc_export import render_legacy_template
@@ -76,12 +77,12 @@ class PhysicsRevisionTests(unittest.TestCase):
         code,_=self.code();e=expressions(code)
         self.assertIn('"t_finalize",0,"s",Dimensions.Builder().time(1).build(),"${t_end}+${timeStep}"',code)
         self.assertIn('setDefinition("${t_finalize}")',code)
-        self.assertIn('"Result_Block_01","${t_block1}+0.75*${timeStep}","${t_block1}+1.25*${timeStep}"',code)
+        self.assertIn('"Result_AllTime","${t_end}+0.75*${timeStep}","${t_end}+1.25*${timeStep}"',code)
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertNotIn('Live_BalanceReady',e)
         for name,definition in e.items():
             self.assertNotRegex(definition,r'\$Time\s*[<>!=]')
-        for key in ('AllTime','Block_01','Block_05'):
+        for key in ('AllTime',):
             self.assertIn('ResultValidReport}',e[key+'_TDC_TotalHeatExchange'])
             self.assertEqual(evaluate(e[key+'_TDC_TotalHeatExchange'],{'Time':0,'TDC_'+key+'_ResultValidReport':0}),0)
 

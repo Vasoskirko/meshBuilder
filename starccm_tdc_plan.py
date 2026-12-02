@@ -58,8 +58,6 @@ def build_plan(result,model,options,fluid,yplus=None):
     if not w['heat_enabled'] or not w['heat_values']:raise ValueError('Задайте нагрев во вкладке «Физика»')
     time=schedule(w,cat,fluid,yplus or {},result.params.z_len,options['time_step'])
     dt=options['time_step'];time['warmup']=math.ceil(time['warmup']/dt-1e-12)*dt;time['block']=math.ceil(time['block']/dt-1e-12)*dt
-    if time['warmup']<dt:
-        raise ValueError('TDC: разгон должен быть не меньше одного timeStep для снимка начальной энергии')
     minimum=time['warmup']+w['blocks_per_run']*time['block']
     if w['end_time'] and w['end_time']+dt*1e-8<minimum:raise ValueError(f'TDC: после округления этапов окончание должно быть не меньше {minimum:.12g} с')
     time['end']=math.ceil((w['end_time'] or minimum)/dt-1e-12)*dt;time['minimum']=minimum

@@ -17,7 +17,7 @@ class CleanupTests(unittest.TestCase):
     plan=fixture.UnifiedTdcTests.plan
 
     def test_alltime_only_profile_survives_ui_and_export_preparation(self):
-        d=fixture.enable_tdc(self.dialog());self.assertFalse(d.tdc_blocks.isHidden())
+        d=fixture.enable_tdc(self.dialog());self.assertTrue(d.tdc_blocks.isHidden())
         d.tdc_blocks.setChecked(False);v=d.read_options()
         other=self.dialog();other.apply_options(v)
         self.assertFalse(other.tdc_blocks.isChecked())
@@ -26,10 +26,10 @@ class CleanupTests(unittest.TestCase):
         self.assertNotIn('LogicUpdateEvent window_Block_',code)
         self.assertNotIn('"t_block1"',code)
         self.assertNotIn('expression("Block_01_',code)
-        self.assertIn('snapshotStart=',code);self.assertIn('snapshotEnd=',code)
-        self.assertIn('"Energy_End_A"',code)
+        self.assertNotIn('LogicUpdateEvent snapshot',code)
+        self.assertNotIn('Energy_End_A',code)
         stats=statistics_manifest(p,v)
-        self.assertEqual(stats['windows'],1);self.assertEqual(stats['energy_snapshots'],4)
+        self.assertEqual(stats['windows'],1);self.assertEqual(stats['energy_snapshots'],0)
         self.assertEqual(stats['target_field_means'],2)
 
     def test_public_names_and_shared_signal_are_explicit(self):

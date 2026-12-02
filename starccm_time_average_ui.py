@@ -1,7 +1,7 @@
 """Compact transient averaging controls, with physical-time based default start."""
 import math
 from PySide6.QtCore import QSignalBlocker
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QCheckBox,QLabel,QGridLayout,QSpinBox,QComboBox,QHBoxLayout,QPushButton
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QCheckBox,QLabel,QGridLayout,QSpinBox,QComboBox,QHBoxLayout,QPushButton,QToolButton
 from starccm_compact_ui import box,label_help
 from starccm_time_schedule import schedule
 from number_field import NumberField
@@ -30,6 +30,10 @@ def install(d):
     form.addRow(label_help('Разгон · пролёты','t_f=L/U_b, T_runup=N_runup·t_f. Для начального планирования можно взять 10–20 пролётов. Продолжайте до отсутствия дрейфа расхода, перепада давления, температур и балансов; число пролётов не доказывает стационарность.'),d.runup_time_row)
     form.addRow(label_help('Блок · пролёты','T_block=N_block·t_f. Предварительный ориентир — 5–10 пролётов. Блок должен быть длиннее времени корреляции; длительность нужно проверять увеличением окна и сравнением статистики.'),d.block_time_row)
     form.addRow(label_help('Планируемых блоков','Каждый блок и весь участок имеют отдельные штатные Field Mean. Все объекты создаются заранее; сбор включается и останавливается временными событиями. Память растёт с числом блоков и выбранных полей.'),d.blocks_per_run)
+    d._collection_time_help=form.labelForField(d.block_time_row)
+    d._collection_count_help=form.labelForField(d.blocks_per_run)
+    d._collection_time_label=d._collection_time_help.findChild(QLabel)
+    d._collection_count_label=d._collection_count_help.findChild(QLabel)
     d.end_time_auto=QCheckBox('По разгону и сбору');d.end_time_auto.setChecked(True)
     d.end_time=NumberField(1.,minimum=1e-15);d.end_time.setMaximumWidth(145)
     end_row=QWidget();el=QHBoxLayout(end_row);el.setContentsMargins(0,0,0,0);el.addWidget(d.end_time);el.addWidget(d.end_time_auto);el.addStretch()
@@ -72,6 +76,13 @@ def install(d):
             if key in ('density','viscosity'):cb.setEnabled(iapws);cb.setVisible(iapws)
             if key in ('enthalpy','temperature','wall_heat_flux'):cb.setEnabled(thermal)
         tdc=d.tdc_enabled.isChecked()
+        d._collection_time_label.setText('Единица длительности сбора' if tdc else 'Блок · пролёты')
+        d._collection_count_label.setText('Множитель длительности сбора' if tdc else 'Планируемых блоков')
+        for label in (d._collection_time_help,d._collection_count_help):
+            label.setToolTip('Длительность общего сбора планируется как единица × множитель; статистика только AllTime.' if tdc else '')
+            for button in label.findChildren(QToolButton):button.setVisible(not tdc)
+        if tdc:
+            d.time_minimum_hint.setText(d.time_minimum_hint.text()+'; статистика только AllTime, без блоков')
         if tdc and not forced[0]:
             drafts.update({key:cb.isChecked() for key,cb in d.mean_checkboxes.items()})
             if not tdc_drafts:recommend()
@@ -101,6 +112,13 @@ def install(d):
             if d.end_time_auto.isChecked():d.end_time.setValue(plan['minimum'])
         except (ValueError,KeyError,StopIteration):d.time_minimum_hint.setText('Проверьте время, Re, свойства и геометрию')
         tdc=d.tdc_enabled.isChecked()
+        d._collection_time_label.setText('Единица длительности сбора' if tdc else 'Блок · пролёты')
+        d._collection_count_label.setText('Множитель длительности сбора' if tdc else 'Планируемых блоков')
+        for label in (d._collection_time_help,d._collection_count_help):
+            label.setToolTip('Длительность общего сбора планируется как единица × множитель; статистика только AllTime.' if tdc else '')
+            for button in label.findChildren(QToolButton):button.setVisible(not tdc)
+        if tdc:
+            d.time_minimum_hint.setText(d.time_minimum_hint.text()+'; статистика только AllTime, без блоков')
         d.end_time_auto.setEnabled(True)
         d.end_time.setEnabled(not d.end_time_auto.isChecked())
         d.end_time.setToolTip('Окончание не меньше разгона и планируемого сбора.')

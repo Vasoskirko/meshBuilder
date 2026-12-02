@@ -20,7 +20,7 @@ class NativeTdcTests(unittest.TestCase):
         verify_native_export(code,d.read_options())
         for old in ('param("Action"','step(1)','setEnergyFrozen','runUntil('):self.assertNotIn(old,code)
         self.assertIn('if(time()!=0.)',code)
-        for name in ('AllTime','Block_01','Block_05'):
+        for name in ('AllTime',):
             self.assertIn('Mean_'+name+'_TotalEnthalpy',code)
             self.assertIn(name+'_TDC_TotalHeatExchange',code)
             self.assertIn(name+'_ResultValid',code)
@@ -31,7 +31,7 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('report("CFL_Max",MaxReport.class)',code)
         self.assertIn('average("CFL_VolumeMean",modelRegions,cfl,true,true)',code)
         self.assertIn('getOrCreateFF(sim,"WallShearStress_k","$${WallShearStress}[2]")',code)
-        self.assertIn('"t_block5",0,"s",Dimensions.Builder().time(1).build(),"${t_end}"',code)
+        self.assertNotIn('"t_block5"',code)
         self.assertNotIn('"t_block6"',code)
     def test_explicit_no_field_profile_keeps_required_scalar_windows(self):
         code,d=self.code();self.assertTrue(d.mean_checkboxes['temperature'].isChecked())
@@ -50,12 +50,12 @@ class NativeTdcTests(unittest.TestCase):
         code=render_native_controller(plan,values)
         self.assertNotIn('window_Block_01=',code)
         self.assertNotIn('LogicUpdateEvent snapshotEnd1=',code)
-        self.assertIn('LogicUpdateEvent snapshotEnd=',code)
-    def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
+        self.assertNotIn('LogicUpdateEvent snapshot',code)
+    def test_actual_generated_stationary_algebra_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)
         expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
         values={'t_statistic':1.,'t_end':3.,'timeStep':.1,'Cp':2.,'Time':3.1,
-            'TDC_AllTime_A_Exchange_NoStorageReport':12.,'TDC_AllTime_B_Exchange_NoStorageReport':-11.,
+            'TDC_AllTime_A_Exchange_NoStorageReport':10.,'TDC_AllTime_B_Exchange_NoStorageReport':-10.,
             'TDC_AllTime_A_OtherOutReport':0.,'TDC_AllTime_B_OtherOutReport':0.,
             'TDC_Energy_Start_AReport':0.,'TDC_Energy_End5_AReport':4.,
             'TDC_Energy_Start_BReport':2.,'TDC_Energy_End5_BReport':0.,
@@ -85,7 +85,7 @@ class NativeTdcTests(unittest.TestCase):
         evaluate('AllTime_TargetClosureRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
         values['TDC_AllTime_Target_A_DiffusiveReport']=2.
         evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_ResultValid')
-        evaluate('Live_Exchange_A_W');evaluate('Live_Exchange_B_W');evaluate('Live_BalanceRelative')
+        self.assertAlmostEqual(evaluate('Live_TDC_Provisional'),evaluate('AllTime_TDC_TotalHeatExchange'))
         self.assertNotIn('$Time',expressions['AllTime_ResultValid'])
         self.assertNotIn('Live_BalanceReady',expressions)
         values['TDC_AllTime_B_Exchange_NoStorageReport']=0.

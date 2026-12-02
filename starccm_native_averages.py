@@ -91,7 +91,7 @@ def emit(options,plan):
     def param(name,value,definition=None,time=True):
         lines.append(f'        createParam(sim,meanParameters,null,"{name}",{value:.17g},{json.dumps("s" if time else "")},'+('Dimensions.Builder().time(1).build()' if time else 'null')+','+(json.dumps(definition) if definition else 'null')+');')
     param('t_prolet',plan['flight'] or 0,'${ExportHeight}/${U_b}')
-    param('numBlocks',count if block_enabled else 0,time=False)
+    if block_enabled:param('numBlocks',count,time=False)
     if workflow['time_input_mode']=='passes':
         param('N_runup',workflow['runup_passes'],time=False)
         param('N_t_prolet_in_block',workflow['block_passes'],time=False)
@@ -127,7 +127,10 @@ def emit(options,plan):
         for native in fields:
             parts='allRods' if native.startswith('WallShearStress') or native=='BoundaryHeatFlux' else 'meanVolumeParts'
             lines.append(f'        scheduledMean(sim,"Mean_{name}_{native}",sim.getFieldFunctionManager().getFunction("{native}"),{parts},window_{name});')
-    lines.append('        sim.println("Native field means prepared: AllTime and separate blocks. Sampling follows Physical Time events; start Run normally. Keep timeStep constant.");')
+    scope='AllTime and separate blocks' if block_enabled else 'AllTime only'
+    lines.append(f'        sim.println("Native field means prepared: {scope}. Sampling follows Physical Time events; start Run normally. Keep timeStep constant.");')
+    if not block_enabled:
+        lines=[line.replace('duration_block','collect_unit_duration').replace('block_seconds','collect_unit_seconds').replace('N_t_prolet_in_block','N_collect_unit') for line in lines]
     return lines
 
 
