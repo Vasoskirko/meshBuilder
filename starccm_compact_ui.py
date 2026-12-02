@@ -39,14 +39,15 @@ def install_compact(d):
             item=layout.takeAt(0)
             if item.widget():item.widget().setParent(d._compact_stash)
     mesh=d.tabs.widget(0).widget().layout();physics=d.tabs.widget(1).widget().layout()
+    d.tabs.widget(0).widget().setObjectName('CompactSetup');mesh.setSpacing(6);physics.setSpacing(6)
     d.setWindowTitle('Подготовка расчёта · STAR-CCM+');d.resize(1080,850)
     d.chk_group_objects.setText('Папки объектов');d.chk_group_objects.show()
     files=QHBoxLayout();files.addWidget(QLabel('Plot3D'));d.edit_xyz.setMaximumWidth(250);files.addWidget(d.edit_xyz)
     files.addWidget(d.file_size_label);files.addStretch();files.addWidget(d.chk_group_objects);mesh.addLayout(files)
     d.file_size_label.setText(d.file_size_label.text().split('\n')[0]);d.file_size_label.setWordWrap(False);d.file_size_label.setToolTip('Оценка объёма ASCII-файла на диске, не оперативной памяти. Общие узлы записываются для каждого блока отдельно.')
-    d.chk_import.show();mesh.addWidget(d.chk_import)
+    d.chk_import.setToolTip(d.chk_import.text());d.chk_import.setText('Импорт Plot3D');d.chk_import.show();files.insertWidget(4,d.chk_import)
     splitter=QSplitter(Qt.Horizontal);mesh.addWidget(splitter,1)
-    controls=QWidget();cl=QVBoxLayout(controls);cl.setContentsMargins(0,0,6,0);splitter.addWidget(controls)
+    controls=QWidget();cl=QVBoxLayout(controls);cl.setContentsMargins(0,0,6,0);cl.setSpacing(6);controls.setMaximumWidth(390);splitter.addWidget(controls)
     topology,tl=box('Топология');cl.addWidget(topology)
     form=QFormLayout();tl.addLayout(form)
     d.topology_choice=QComboBox();d.topology_choice.addItem('Отдельные регионы · интерфейсы','interfaces');d.topology_choice.addItem('Fuse · один регион','fuse')
@@ -61,6 +62,7 @@ def install_compact(d):
     d.boundary_value=NumberField(1.,minimum=-1e12);d.boundary_value_label=QLabel('Расход, кг/с');d.boundary_flow_auto=QCheckBox('Номинальный расход · G_subchannel');d.boundary_flow_auto.setChecked(True);d.boundary_flow_auto.setToolTip('В интерфейс передаётся ссылка на G_subchannel. Расход задаётся по геометрии исходной модели. Для отдельного региона используется его доля номинальной площади; изменения Re и свойств в STAR пересчитывают расход автоматически. Без флажка — ручное значение.')
     form=QFormLayout();pl.addLayout(form)
     form.addRow('Выбор',d.boundary_selection_mode);form.addRow('Первая',d.surface_a);form.addRow('Вторая',d.surface_b);form.addRow(label_help('Условие','Условия назначаются физическим границам. Periodic сохраняет стандартное Rotational + Translational STAR; трансформацию нужно проверить. Fully Developed соединяет вход и выход одного региона. Давление — избыточное относительно опорного. Для Mass Flow Inlet используется начальная температура; входную турбулентность проверьте в STAR.'),d.surface_condition)
+    d.boundary_second_label=form.labelForField(d.surface_b)
     form.addRow(d.boundary_value_label,d.boundary_value);pl.addWidget(d.boundary_flow_auto)
     d.boundary_sink_enabled=QCheckBox('Объёмный тепловой сток региона');d.boundary_sink=NumberField(0.,minimum=0.);d.boundary_sink.setToolTip('Неотрицательная величина Вт/м³. В регион назначается источник с отрицательным знаком.');pl.addWidget(d.boundary_sink_enabled);d.boundary_sink_label=QLabel('Сток, Вт/м³');form.addRow(d.boundary_sink_label,d.boundary_sink)
     add=QPushButton('Применить условие');pl.addWidget(add)
@@ -69,7 +71,7 @@ def install_compact(d):
     remove=QPushButton('Удалить выбранное назначение');pl.addWidget(remove)
     d.internal_table=QTableWidget(0,2);d.internal_table.setHorizontalHeaderLabels(['Соседние подканалы','Условие']);d.internal_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.internal_table.setMaximumHeight(130);pl.addWidget(d.internal_table)
     d.surface_status=QLabel();d.surface_status.setWordWrap(True);pl.addWidget(d.surface_status);cl.addStretch()
-    preview=QWidget();pv=QVBoxLayout(preview);pv.setContentsMargins(0,0,0,0);splitter.addWidget(preview)
+    preview=QWidget();pv=QVBoxLayout(preview);pv.setContentsMargins(0,0,0,0);pv.setSpacing(6);splitter.addWidget(preview)
     pv.addWidget(label_help('Разбиение модели · вид вдоль Z','Нажмите на стенку: её группа выделится в таблице нагрева. Вход, выход и боковые границы показаны на одной модели; вид переключается над схемой или выбором в дереве. Для пары выберите две границы в дереве с Ctrl. Пунктир после Fuse — исходный стык, не граничная поверхность.'))
     view_row=QHBoxLayout();pv.addLayout(view_row,1)
     preview_column=QVBoxLayout();view_row.addLayout(preview_column,2)
@@ -80,7 +82,11 @@ def install_compact(d):
     from starccm_boundary_tree import install_tree
     install_tree(d,view_row)
     d.preview_selection=QLabel('Выберите поверхность на схеме');d.preview_selection.setWordWrap(True);pv.addWidget(d.preview_selection)
-    splitter.setSizes([420,620])
+    d.surface_preview.setMaximumHeight(320);d.surface_tree.setMaximumHeight(350)
+    for widget in (d.surface_pairs_table,remove,d.internal_table):pl.removeWidget(widget)
+    pv.addWidget(label_help('Назначенные условия','Выберите строку для удаления. Выбор поверхности и пары выполняется на схеме или в дереве.'))
+    pv.addWidget(d.surface_pairs_table);pv.addWidget(remove);pv.addWidget(d.internal_table)
+    splitter.setSizes([380,650])
     # Physics in two compact columns; long text is available through ?.
     columns=QHBoxLayout();physics.addLayout(columns)
     left=QWidget();ll=QVBoxLayout(left);ll.setContentsMargins(0,0,0,0);columns.addWidget(left,1)
@@ -100,8 +106,8 @@ def install_compact(d):
     it.addRow(label_help('Вязкость','При константе используется μ из калькулятора y+. Метод IAPWS зависит от локального состояния воды.'),d.viscosity_method)
     it.addRow(label_help('Теплопроводность','При константе используется λ из калькулятора y+.'),d.conductivity_method)
     d.viscosity_method.show();d.conductivity_method.show()
-    d.sync_fluid_button=QPushButton('Обновить из y+');fl.addWidget(d.sync_fluid_button)
-    d.chk_thermal.setText('Уравнение энергии');d.chk_thermal.show();energy_row=QHBoxLayout();energy_row.addWidget(d.chk_thermal);energy_row.addWidget(help_button('Segregated Fluid Temperature. При IAPWS энергия обязательна. Для задания ненулевого теплового потока включите энергию.'));energy_row.addStretch();fl.addLayout(energy_row)
+    d.sync_fluid_button=QPushButton('Обновить из y+');d.sync_fluid_button.setMaximumWidth(180)
+    d.chk_thermal.setText('Уравнение энергии');d.chk_thermal.show();energy_row=QHBoxLayout();energy_row.addWidget(d.chk_thermal);energy_row.addWidget(help_button('Segregated Fluid Temperature. При IAPWS энергия обязательна. Для задания ненулевого теплового потока включите энергию.'));energy_row.addWidget(d.sync_fluid_button);energy_row.addStretch();fl.addLayout(energy_row)
     for w in (d.rb_eos_const,d.rb_eos_iapws):w.hide()
     ref,rfl=box('Опорные значения');rl.addWidget(ref);form=QFormLayout();rfl.addLayout(form)
     form.addRow('Давление, МПа',compact_field(d.fluid_fields['p_ref_mpa']));form.addRow('Температура, °C',compact_field(d.fluid_fields['t_ref_c']))
@@ -109,7 +115,7 @@ def install_compact(d):
     d.reference_density_auto=QCheckBox('Из y+');d.reference_density_auto.setChecked(True)
     d.reference_density=NumberField(float(d.fluid_props.get('density',725.553)),minimum=1e-15);d.reference_density.setEnabled(False);d.reference_density.setToolTip('0 — использовать плотность из калькулятора y+. Иначе отдельная опорная плотность для гравитации, кг/м³.')
     d.reference_density_row=QWidget();rd=QHBoxLayout(d.reference_density_row);rd.setContentsMargins(0,0,0,0);rd.addWidget(label_help('Опорная ρ, кг/м³','ReferenceDensity — опорная плотность для гравитации. Из y+ — использовать плотность из калькулятора, иначе задать отдельно.'));rd.addWidget(d.reference_density_auto);rd.addWidget(compact_field(d.reference_density));d.reference_density_auto.toggled.connect(lambda checked:d.reference_density.setEnabled(not checked));rfl.addWidget(d.reference_density_row)
-    d.minimum_wall_distance=NumberField(1e-7,minimum=1e-15);rfl.addWidget(label_help('Минимальная дистанция до стенки, м','Minimum Allowable Wall Distance — нижний предел расстояния в модели, не размер первой ячейки.'));rfl.addWidget(compact_field(d.minimum_wall_distance))
+    d.minimum_wall_distance=NumberField(1e-7,minimum=1e-15);form.addRow(label_help('Мин. дистанция до стенки, м','Minimum Allowable Wall Distance — нижний предел расстояния в модели, не размер первой ячейки.'),compact_field(d.minimum_wall_distance))
     d.chk_gravity.toggled.connect(d.reference_density_row.setVisible);d.reference_density_row.setVisible(d.chk_gravity.isChecked())
     def update_auto_density():
         if d.reference_density_auto.isChecked():
@@ -168,7 +174,7 @@ def install_compact(d):
             seen.add(key);i=d.internal_table.rowCount();d.internal_table.insertRow(i)
             item=QTableWidgetItem(f"Sub{row['source']} ↔ Sub{row['neighbor']}");item.setFlags(item.flags()&~Qt.ItemIsEditable);item.setToolTip(key);d.internal_table.setItem(i,0,item)
             choice=QComboBox();choice.addItem('Internal','internal');choice.addItem('Wall · не соединять','wall');choice.setCurrentIndex(1 if d._internal_choices.get(key)=='wall' else 0);d.internal_table.setCellWidget(i,1,choice);d._internal_combos[key]=choice;choice.currentIndexChanged.connect(lambda *_:d.rebuild_surface_tree())
-        d.internal_table.setVisible(not d.rb_inter_fuse.isChecked())
+        d.internal_table.setFixedHeight(min(115,35+26*d.internal_table.rowCount()));d.internal_table.setVisible(not d.rb_inter_fuse.isChecked() and d.internal_table.rowCount()>0)
         previous=(d.surface_a.currentData(),d.surface_b.currentData())
         for combo in (d.surface_a,d.surface_b):
             combo.clear()
@@ -196,6 +202,8 @@ def install_compact(d):
     def refresh_pairs():
         remove.setEnabled(bool(d._pairs or d._conditions))
         d.surface_pairs_table.setRowCount(len(d._pairs)+len(d._conditions))
+        d.surface_pairs_table.setFixedHeight(min(140,35+26*max(1,d.surface_pairs_table.rowCount())))
+        d.surface_pairs_table.setVisible(d.surface_pairs_table.rowCount()>0);remove.setVisible(d.surface_pairs_table.rowCount()>0)
         for i,row in enumerate(d._pairs):
             for j,key in enumerate(('first','second','kind')):
                 value={'internal':'Internal','periodic':'Internal + Periodic','periodic_translation':'Internal + Periodic','fully_developed':'Fully Developed + Periodic'}.get(row[key],row[key]) if key=='kind' else row[key]
@@ -204,7 +212,7 @@ def install_compact(d):
             for j,value in enumerate((row['surface'],str(row['value']),row['kind'])):d.surface_pairs_table.setItem(i,j,QTableWidgetItem(value))
     def update_condition_choices():
         previous=d.surface_condition.currentData();pair=d.boundary_selection_mode.currentData()=='pair'
-        d.surface_b.setEnabled(pair);d.surface_condition.clear()
+        d.surface_b.setEnabled(pair);d.surface_b.setVisible(pair);d.boundary_second_label.setVisible(pair);d.surface_condition.clear()
         choices=(('Internal','internal'),('Internal + Periodic','periodic'),('Fully Developed + Periodic','fully_developed')) if pair else (('Wall','wall'),('Heat Flux · ТВЭЛ','heat_flux'),('Mass Flow Inlet','mass_flow_inlet'),('Pressure Outlet','pressure_outlet'),('Symmetry','symmetry'))
         for text,key in choices:d.surface_condition.addItem(text,key)
         index=d.surface_condition.findData(previous)
@@ -347,5 +355,11 @@ def install_compact(d):
         QToolButton { border: 1px solid palette(mid); border-radius: 10px; color: palette(highlight); }
         QHeaderView::section { padding: 5px; }
     ''')
+    d.setStyleSheet(d.styleSheet()+'QWidget#CompactSetup QGroupBox { margin-top:8px; padding:6px; }')
+    for root in (d.tabs.widget(0).widget(),d.tabs.widget(1).widget()):
+        for form in root.findChildren(QFormLayout):
+            form.setVerticalSpacing(5);form.setHorizontalSpacing(8)
+            form.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
+    for combo in (d.surface_a,d.surface_b,d.surface_condition,d.boundary_selection_mode,d.topology_choice,d.rod_choice,d.initial_velocity):combo.setMaximumWidth(260)
     # Keep all numeric controls compact, including the remaining tabs.
     for field in d.findChildren(NumberField):field.setMaximumWidth(145)
