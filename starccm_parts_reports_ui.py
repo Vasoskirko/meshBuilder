@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QGroupBox,
     QListWidget,QListWidgetItem,QComboBox,QSpinBox,QScrollArea,QLabel,QAbstractItemView,QCheckBox,QPushButton,QTableWidget,QHeaderView,QGridLayout)
-from starccm_compact_ui import label_help,box
+from starccm_compact_ui import label_help,box,help_button
 from number_field import NumberField
 
 
@@ -16,6 +16,7 @@ def fit_list(widget,maximum):
 def install(d):
     d._parts_stash=QWidget(d);d._parts_stash.hide()
     page=d.tabs.widget(2).widget();layout=page.layout()
+    page.setMaximumWidth(620);layout.setSpacing(6)
     while layout.count():
         item=layout.takeAt(0)
         if item.widget():item.widget().setParent(d._parts_stash)
@@ -31,33 +32,41 @@ def install(d):
         item=QListWidgetItem(name,d.parts_targets);item.setData(Qt.UserRole,number);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
     fit_list(d.parts_targets,200)
     planes,pl=box('Поперечные плоскости');layout.addWidget(planes);form=QFormLayout();pl.addLayout(form)
+    form.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint);form.setVerticalSpacing(5);form.setHorizontalSpacing(8)
     d.plane_scheme=QComboBox()
     for text,key in (('Не создавать','none'),('Вход и выход · 2 плоскости','ends'),('Вход, середина, выход · 3 плоскости','three'),('Равномерно по высоте · N плоскостей','uniform')):d.plane_scheme.addItem(text,key)
-    d.plane_count=QSpinBox();d.plane_count.setRange(2,100);d.plane_count.setMaximumWidth(145)
+    d.plane_scheme.setMaximumWidth(310)
+    d.plane_count=QSpinBox();d.plane_count.setRange(2,100);d.plane_count.setMaximumWidth(80)
     form.addRow(label_help('Расположение','Плоскости перпендикулярны Z. Равномерная серия включает Z=0 и Z=L; число N — точное количество, без дополнительных плоскостей в середине. Технические сечения входа/выхода могут понадобиться выбранным отчётам независимо от этого списка.'),d.plane_scheme)
     count_label=QLabel('Количество N');form.addRow(count_label,d.plane_count)
-    d.plane_spacing=QLabel();pl.addWidget(d.plane_spacing)
+    d.plane_spacing=QLabel();d.plane_spacing.hide();pl.addWidget(d.plane_spacing)
     other,ol=box('Зазоры и зонды');layout.addWidget(other)
-    d.chk_gap_sections.setText('Плоскости зазоров между подканалами');ol.addWidget(d.chk_gap_sections)
-    ol.addWidget(label_help('Доступные зазоры','Одна продольная измерительная поверхность на каждую соседнюю пару. Она не создаёт стенку или интерфейс. В этом экспорте доступны для Fuse. Площадь измеряется отчётом в STAR, а не задаётся здесь.'))
+    d.chk_gap_sections.setText('Плоскости зазоров между подканалами');gap_row=QHBoxLayout();gap_row.addWidget(d.chk_gap_sections)
+    gap_row.addWidget(help_button('Одна продольная измерительная поверхность на каждую соседнюю пару. Она не создаёт стенку или интерфейс. В этом экспорте доступны для Fuse. Площадь измеряется отчётом в STAR, а не задаётся здесь.'));gap_row.addStretch();ol.addLayout(gap_row)
     d.gap_list=QListWidget();d.gap_list.setSelectionMode(QAbstractItemView.NoSelection);d.gap_list.setMaximumHeight(100);ol.addWidget(d.gap_list)
     for i in range(d.gap_table.rowCount()):
         name=d.gap_table.item(i,0).text();item=QListWidgetItem(name.replace('Gap_Sub','Подканал ').replace('_Sub',' ↔ Подканал '),d.gap_list);item.setToolTip(name)
     if not d.gap_list.count():QListWidgetItem('Соседних зазоров нет',d.gap_list)
     fit_list(d.gap_list,120)
-    d.chk_axis_probes.setText('Осевые зонды выбранных подканалов');ol.addWidget(d.chk_axis_probes)
-    ol.addWidget(label_help('Осевой зонд','Линия вдоль Z в центре живого сечения каждого выбранного подканала. Вся модель отдельно не создаёт дополнительный осевой зонд.'))
+    d.chk_axis_probes.setText('Осевые зонды выбранных подканалов');axis_row=QHBoxLayout();axis_row.addWidget(d.chk_axis_probes)
+    axis_row.addWidget(help_button('Линия вдоль Z в центре живого сечения каждого выбранного подканала. Вся модель отдельно не создаёт дополнительный осевой зонд.'));axis_row.addStretch();ol.addLayout(axis_row)
     points,pt=box('Точечные зонды');layout.addWidget(points)
     d.gap_points=QCheckBox('Три точки в центре каждого зазора · Z/L = ¼, ½, ¾');pt.addWidget(d.gap_points)
     pt.addWidget(label_help('Дополнительные точки XYZ, мм','Автоматические точки расположены в центре живого зазора, без входа и выхода. Кнопка + добавляет отдельную точку с абсолютными координатами. После импорта проверьте, что точка лежит в жидкости.'))
-    d.point_table=QTableWidget(0,3);d.point_table.setHorizontalHeaderLabels(['X, мм','Y, мм','Z, мм']);d.point_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.point_table.setMaximumHeight(150);pt.addWidget(d.point_table)
-    buttons=QHBoxLayout();pt.addLayout(buttons);add_point=QPushButton('+');add_point.setToolTip('Добавить точку XYZ');buttons.addWidget(add_point)
-    remove_point=QPushButton('Удалить выбранную точку');buttons.addWidget(remove_point);buttons.addStretch()
+    d.point_table=QTableWidget(0,3);d.point_table.setHorizontalHeaderLabels(['X, мм','Y, мм','Z, мм']);d.point_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.point_table.setMaximumWidth(500);pt.addWidget(d.point_table)
+    buttons=QHBoxLayout();pt.addLayout(buttons);add_point=QPushButton('+');add_point.setFixedWidth(32);add_point.setToolTip('Добавить точку XYZ');buttons.addWidget(add_point)
+    remove_point=QPushButton('Удалить выбранную точку');remove_point.setMaximumWidth(210);buttons.addWidget(remove_point);buttons.addStretch()
+    def fit_points():
+        header=max(24,d.point_table.horizontalHeader().height())
+        row=d.point_table.verticalHeader().defaultSectionSize()
+        d.point_table.setFixedHeight(min(150,header+row*d.point_table.rowCount()+4))
+    fit_points()
     def append_point(xyz):
         row=d.point_table.rowCount();d.point_table.insertRow(row)
         for axis,value in enumerate(xyz):d.point_table.setCellWidget(row,axis,NumberField(value*1000,minimum=-1e9))
+        fit_points()
     add_point.clicked.connect(lambda:append_point([0.,0.,d.lz_m/2]))
-    remove_point.clicked.connect(lambda:d.point_table.removeRow(d.point_table.currentRow()))
+    remove_point.clicked.connect(lambda:(d.point_table.removeRow(d.point_table.currentRow()),fit_points()))
     d._add_custom_point=append_point
     d.tabs.widget(3).widget().setMaximumWidth(620)
     reports.setSpacing(6)
@@ -108,12 +117,12 @@ def install(d):
             d.chk_sub_planes.setChecked(active and any(n>0 for n in targets));d.chk_sub_n_planes.setChecked(active)
             d.chk_g_n_planes.setChecked(active and 0 in targets);d.chk_g_key_planes.setChecked(False)
             d.spin_n_planes.setValue(n);d.spin_sub_n_planes.setValue(n)
-            d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('' if not active else f'Шаг по Z: {d.lz_m/(n-1)*1000:g} мм')
+            d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('' if not active else f'Шаг по Z: {d.lz_m/(n-1)*1000:g} мм');d.plane_spacing.setVisible(active)
         finally:busy[0]=False
     def apply(values):
         busy[0]=True
         try:
-            d.gap_points.setChecked(values.get('gap_points',True));d.point_table.setRowCount(0)
+            d.gap_points.setChecked(values.get('gap_points',True));d.point_table.setRowCount(0);fit_points()
             for xyz in values.get('custom_points',[]):append_point(xyz)
             scheme=values.get('plane_scheme','legacy');d._parts_saved_scheme=scheme
             if scheme=='legacy':
@@ -126,7 +135,7 @@ def install(d):
                 item.setCheckState(Qt.Checked if selected else Qt.Unchecked)
             report_ids=values.get('report_subchannels',[-1]);report_ids=checked(d.parts_targets) if report_ids==[-1] else report_ids
             for i in range(d.report_targets.count()):d.report_targets.item(i).setCheckState(Qt.Checked if d.report_targets.item(i).data(Qt.UserRole) in report_ids else Qt.Unchecked)
-            d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('')
+            d.plane_count.setEnabled(scheme=='uniform');d.plane_count.setVisible(scheme=='uniform');count_label.setVisible(scheme=='uniform');d.plane_spacing.setText('');d.plane_spacing.hide()
         finally:busy[0]=False
     d.parts_targets.itemChanged.connect(lambda *_:update());d.plane_scheme.currentIndexChanged.connect(lambda *_:update());d.plane_count.valueChanged.connect(lambda *_:update())
     d._parts_workflow=lambda:dict(report_subchannels=checked(d.report_targets),plane_scheme=d._parts_saved_scheme,gap_points=d.gap_points.isChecked(),custom_points=[[d.point_table.cellWidget(row,axis).value()/1000 for axis in range(3)] for row in range(d.point_table.rowCount())])
