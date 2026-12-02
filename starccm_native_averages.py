@@ -110,7 +110,7 @@ def emit(options,plan):
         end_expression='max(ceil(${end_seconds}/${timeStep})*${timeStep},'+minimum+')'
     else:end_expression=minimum
     param('t_end',plan['end'],end_expression)
-    for i in range(1,count+1):param(f't_block{i}',0,'${t_end}' if i==count else '${t_statistic}+'+str(i)+'*${duration_block}')
+    for i in (range(1,count+1) if block_enabled else []):param(f't_block{i}',0,'${t_end}' if i==count else '${t_statistic}+'+str(i)+'*${duration_block}')
     lines.extend(['        List<NamedObject> meanVolumeParts=new ArrayList<>();',
                   '        for(Region r:subchannelRegions){meanVolumeParts.add(r);for(Object b:objects(r.getBoundaryManager()))if(b instanceof Boundary)meanVolumeParts.add((Boundary)b);}'])
     for native in fields:

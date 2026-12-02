@@ -6,7 +6,7 @@ Energy inventories are sampled separately at each window boundary.
 """
 from collections import defaultdict
 
-SCHEMA = 'physical-mechanisms-v2'
+SCHEMA = 'optional-blocks-v3'
 
 
 def scalar_signals(plan, fuse):
@@ -33,11 +33,13 @@ def scalar_signals(plan, fuse):
 
 def statistics_manifest(plan, options):
     signals = scalar_signals(plan, options['inter_fuse'])
-    windows = options['workflow']['blocks_per_run'] + 1
+    count=options['workflow']['blocks_per_run']
+    blocks=options['workflow']['tdc_settings']['blocks']
+    windows = count + 1 if blocks else 1
     from starccm_native_averages import selected_fields
     fields = len(selected_fields(options)) * windows
     target_fields = (2 if options['inter_fuse'] else 4) * windows if plan['settings']['target_components'] else 0
-    snapshots = 2 * windows
+    snapshots = 2 * (count + 1) if blocks else 4
     return dict(schema=SCHEMA, scalar_signals=list(signals), windows=windows,
                 scalar_means=len(signals) * windows, field_means=fields,
                 target_field_means=target_fields,

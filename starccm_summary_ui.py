@@ -69,7 +69,7 @@ def refresh(d):
     runup=(f'{d.runup_passes.value()} пролётов '+d.runup_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.warmup_duration.text()+' с'
     block=(f'{d.block_passes.value()} пролётов '+d.block_seconds_hint.text()) if d.time_input_mode.currentData()=='passes' else d.block_duration.text()+' с'
     timing=f'Δt = {d.field_time_step.text()} с · внутренних итераций: {d.inner_iterations.value()}\nРазгон: {runup}\n'
-    timing+='Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n'
+    timing+=('Только AllTime, без блочных средних\n' if tdc and not d.tdc_blocks.isChecked() else 'Общее окно AllTime и '+f'{d.blocks_per_run.value()} блоков · блок: {block}\n')
     timing+=f'Окончание: {d.end_time.text()} с · средних полей: {mean_count}'
     if tdc:timing+='\nКонец сбора: t_end; остановка и итоги: t_end + Δt.'
     cards['time'].setText(timing if unsteady else 'Стационарный расчёт\nУсреднение по времени не создаётся.')
@@ -78,7 +78,7 @@ def refresh(d):
     files=[d.edit_xyz.text(),'setup_starccm_subchannels.java']
     if tdc:files+=['TDC_Hybrid.java','TDC_export.json','TDC_START.txt']
     d.summary_files.setText('\n'.join(files)+'\n\n'+d.file_size_label.text())
-    d.summary_steps.setText('Порядок: импорт → TDC_Hybrid → проверить условия → Initialize вручную → Run. Средние включаются по времени автоматически; принимать TDC_Candidate только при ResultValid=1.\nСоздание объектов само по себе не запускает расчёт.' if tdc else 'После импорта проверьте свойства и граничные условия. Инициализация выполняется вручную в STAR-CCM+.\nСоздание объектов не запускает расчёт.')
+    d.summary_steps.setText('Порядок: импорт → TDC_Hybrid → проверить условия → Initialize вручную → Run. Средние включаются по времени автоматически; принимать TDC_TotalHeatExchange только при ResultValid=1.\nСоздание объектов само по себе не запускает расчёт.' if tdc else 'После импорта проверьте свойства и граничные условия. Инициализация выполняется вручную в STAR-CCM+.\nСоздание объектов не запускает расчёт.')
     try:
         if tdc and (d.mesh_result is None or d.bundle_model is None):raise ValueError('Для проверки TDC нужна построенная сетка пучка.')
         d.read_options()

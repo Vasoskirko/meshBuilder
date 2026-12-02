@@ -80,8 +80,8 @@ class PhysicsRevisionTests(unittest.TestCase):
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertEqual(evaluate(e['Live_Exchange_A_W'],dict(Time=0,t_statistic=0,timeStep=.1)),0)
         for key in ('AllTime','Block_01','Block_05'):
-            self.assertIn('ResultValidReport}',e[key+'_TDC_Candidate'])
-            self.assertEqual(evaluate(e[key+'_TDC_Candidate'],{'Time':0,'TDC_'+key+'_ResultValidReport':0}),0)
+            self.assertIn('ResultValidReport}',e[key+'_TDC_TotalHeatExchange'])
+            self.assertEqual(evaluate(e[key+'_TDC_TotalHeatExchange'],{'Time':0,'TDC_'+key+'_ResultValidReport':0}),0)
 
     def test_mean_flow_and_covariance_are_field_products_not_scalar_products(self):
         code,_=self.code()
@@ -120,7 +120,7 @@ class PhysicsRevisionTests(unittest.TestCase):
             for name in ('Resolved','Modeled','BalanceRemainder'):
                 key='AllTime_Target_'+name+'_A_W';v['TDC_'+key+'Report']=evaluate(e[key],v)
             terms=[evaluate(e['AllTime_TDC_'+name],v) for name in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder')]
-            self.assertAlmostEqual(sum(terms),evaluate(e['AllTime_TDC_Candidate'],v))
+            self.assertAlmostEqual(sum(terms),evaluate(e['AllTime_TDC_TotalHeatExchange'],v))
             self.assertAlmostEqual(sum(terms),15/(area*2*5*2))
             v['TDC_AllTime_ResultValidReport']=0
             for name in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):

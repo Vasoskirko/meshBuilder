@@ -316,7 +316,6 @@ def render_controller(plan,options):
 def prepare_options(options):
     o=deepcopy(options)
     o.update(gap_sections=True,create_parameters=True)
-    o['workflow']['tdc_settings']['blocks']=True
     # Native field means belong to the series controller; setup only defines selected components.
     return o
 
@@ -346,19 +345,19 @@ CFL, постоянные источники/опорная массовая с�
 2. До продвижения времени: TDC_Hybrid.java. Все средние, снимки энергии и отчёты создаются заранее.
 3. Проверить физику, граничные условия и равномерный сток; инициализировать.
 4. Запустить обычной кнопкой Run. Энергия решается с самого начала. Никаких Action/AllowStatistics/SeriesId не требуется.
-5. В t_statistic начинается сбор; каждый блок и AllTime имеют отдельный FieldMeanMonitor и Update Event.
-   Обычный блок: duration_block; последний заканчивается t_end. Пять блоков — пять интервалов, не шесть.
+5. В t_statistic начинается сбор; AllTime всегда имеет FieldMeanMonitor и Update Event; отдельные блоки — только при включённом флажке.
+   Обычный блок: duration_block; последний заканчивается t_end. При выключенных блоках создаются только общее окно и снимки начала/конца.
    Итоги окна вычисляются на следующем шаге. Run останавливается в t_finalize=t_end+timeStep; этот дополнительный шаг не входит в средние.
 6. После остановки открыть отчёты TDC_AllTime_* и TDC_Block_NN_*.
-   Итоговая формула: TDC_*_TDC_Candidate. Принимать только при TDC_*_ResultValid=1.
+   Итоговая формула: TDC_*_TDC_TotalHeatExchange. Принимать только при TDC_*_ResultValid=1.
    Candidate — отношение средних за одно окно с поправкой изменения запаса энергии; не среднее мгновенных TDC.
    Нулевой Candidate при ResultValid=0 — не физический нулевой обмен. Live_TDC_Provisional — только предварительная текущая диагностика.
-   При включённой диагностике TDC_MeanFlow/Resolved/Molecular/Modeled/BalanceRemainder суммируются в TDC_Candidate.
+   При включённой диагностике TDC_MeanFlow/Resolved/Molecular/Modeled/BalanceRemainder суммируются в TDC_TotalHeatExchange.
    MassBalanceRelative проверяет оконные массовые остатки A/B относительно номинальных сквозных расходов с тем же BalanceTolerance.
 7. Средние поля: Mean/AllTime и Mean/Block_NN; энергия на границах: Mean/EnergySnapshots.
 Параметры времени: t_statistic (начало сбора), duration_block, t_block1..N, t_end (конец сбора), t_finalize (остановка); t_prolet=L/U_b.
 Времена — абсолютные от начала расчёта и должны совпадать с шагами постоянного timeStep.
-Число блоков задаётся в GUI до экспорта; изменение numBlocks само не создаёт новые объекты.
+Флажок блочных средних задаётся в TDC. Отключение блоков не меняет t_end; число и длительность планирования сбора сохраняются. Число блоков задаётся в GUI до экспорта; изменение numBlocks само не создаёт новые объекты.
 Не менять физику, источники, шаг времени, временные границы или число блоков после начала сбора.
 Повторная настройка при положительном физическом времени запрещена и не сбрасывает статистику.
 Прежние серии CSV/Action не продолжаются; новая схема использует штатные средние STAR.
@@ -367,7 +366,7 @@ CFL, постоянные источники/опорная массовая с�
 Нативные средние: один отсчёт на шаг после начала окна до его конца включительно, без пересечения блоков.
 Это арифметическое среднее при постоянном dt, не прежний трапецеидальный интегратор CSV.
 Снимки E_A/E_B — одношаговые FieldMean на границах; Q_A=mean(нагрев+сток−осевой перенос−прочие стороны)−(E_end−E_start)/duration.
-Нагрев баланса: минус знаковый интеграл BoundaryHeatFlux; Heating_All=q*S задаёт компенсационный сток. Не применять abs к тепловому потоку.
+Нагрев баланса: минус знаковый интеграл BoundaryHeatFlux; Heating_All_Theory=q*S задаёт компенсационный сток. Не применять abs к тепловому потоку.
 Осевой перенос включает адвекцию и сумму выходящих BoundaryConductionHeatFlux на обоих торцах; их компенсация не предполагается автоматически.
 Объёмный сток равномерен: qvSource*V_A/B корректно и в Fuse. Не менять назначенный профиль после настройки.
 Разложение требует EffectiveConductivity, постоянных rho/Cp/lambda и скалярной диффузионной модели. Modeled=(effective−molecular), не разрешённая турбулентность.
@@ -382,7 +381,7 @@ TDC_eff=Q_A/(A_gap*Cp*(rho*U_b)*mean(Tbulk_A−Tbulk_B)). Балансы A/B п�
 '''
     with tempfile.TemporaryDirectory(prefix='.tdc_',dir=target) as tmp:
         staging=Path(tmp)
-        for name,text in zip(names[1:],(setup,control,json.dumps(dict(generator=GENERATOR_ID,statistics=statistics,blocks=list(range(1,options['workflow']['blocks_per_run']+1)),options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
+        for name,text in zip(names[1:],(setup,control,json.dumps(dict(generator=GENERATOR_ID,statistics=statistics,blocks=list(range(1,options['workflow']['blocks_per_run']+1)) if plan['settings']['blocks'] else [],options=options,area=plan['area'],target=plan['target'],paths=plan['paths']),ensure_ascii=False,indent=2),guide)):
             (staging/name).write_text(text,encoding='utf-8')
         export_subchannel_plot3d(result,staging/xyz,progress_callback=progress)
         progress(95,'Публикация комплекта TDC')

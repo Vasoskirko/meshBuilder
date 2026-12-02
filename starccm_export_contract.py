@@ -1,7 +1,7 @@
 """Fail publication if the current TDC entry point returns legacy/incomplete Java."""
 import re
 
-GENERATOR_ID='native-events-v4'
+GENERATOR_ID='native-events-v5'
 LEGACY_CONTROLS=frozenset(('Action','AllowStatistic','AllowStatistics','SeriesId','Ready','Schema',
     'CompletedBlocks','BlocksToRun','PlannedBlocks','CreateFieldMeans','MaxStepsPerAction'))
 
@@ -15,7 +15,7 @@ def verify_native_export(source,options):
     for name in ('t_prolet','t_statistic','duration_block','t_end','t_finalize'):
         line=next((s for s in source.splitlines() if f'createParam(sim,meanParameters,null,"{name}"' in s),'')
         if '${' not in line:raise ValueError('TDC: нет формулы временного параметра '+name)
-    count=options['workflow']['blocks_per_run']
+    count=options['workflow']['blocks_per_run'] if options['workflow']['tdc_settings']['blocks'] else 0
     for i in range(1,count+1):
         if f'"t_block{i}"' not in source or f'LogicUpdateEvent window_Block_{i:02d}=' not in source:
             raise ValueError(f'TDC: не создано событие блока {i}')

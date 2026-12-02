@@ -63,7 +63,7 @@ class UnifiedTdcTests(unittest.TestCase):
             self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"Subchannel_1_InletSide")',source)
             self.assertNotIn('createTimeMean(sim,subchannelRegions,"Temperature"',source)
             self.assertIn('setDefinition(rr("qvSource"))',control);self.assertIn('scalarMean(',control)
-            self.assertIn('TDC_Candidate',control);self.assertIn('AllTime_ResultValid',control);self.assertNotIn('param("Action"',control)
+            self.assertIn('TDC_TotalHeatExchange',control);self.assertIn('AllTime_ResultValid',control);self.assertNotIn('param("Action"',control)
             java_test.write_stubs(root);(root/'macro').mkdir();shutil.copy(paths[2],root/'macro'/paths[2].name)
             r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java') if p not in paths],capture_output=True,text=True,timeout=60)
             self.assertEqual(r.returncode,0,r.stdout+r.stderr)

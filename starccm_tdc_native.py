@@ -15,7 +15,6 @@ def render_native_controller(plan,options):
     from copy import deepcopy
     from starccm_export_contract import GENERATOR_ID,LEGACY_CONTROLS
     plan=deepcopy(plan);options=deepcopy(options)
-    plan['settings']['blocks']=True;options['workflow']['tdc_settings']['blocks']=True
     source=render_legacy_template(plan,options)
     source=measured_heating(source,plan,options['inter_fuse'])
     source=source.replace('        UserFieldFunction fluxZ=', '        sensibleEnergyField=energy;\n        UserFieldFunction fluxZ=',1)
@@ -82,12 +81,13 @@ def render_native_controller(plan,options):
         '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup
     # Single-sample scalar energy snapshots at each boundary, shared by adjacent blocks.
     indices=range(1,count+1) if plan['settings']['blocks'] else [count]
-    bounds=[('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in indices]
+    bounds=([('Start','${t_statistic}')]+[(f'End{i}', '${t_block'+str(i)+'}') for i in indices]) if plan['settings']['blocks'] else [('Start','${t_statistic}'),('End','${t_end}')]
     for label,definition in bounds:
         execute.append(f'        LogicUpdateEvent snapshot{label}=averagingWindow(sim,meanClock,"Energy_{label}",{json.dumps(definition+"-0.25*${timeStep}")},{json.dumps(definition+"+0.25*${timeStep}")});')
         for side in 'AB':execute.append(f'        scalarMean("Energy_{label}_{side}",(Report)required(sim.getReportManager(),P+"{side}_SensibleEnergy",Report.class),carrier,snapshot{label});')
     for period in periods:
         key=period['name'];index=0 if key=='AllTime' else int(key.split('_')[1]);first='Start' if index in (0,1) else 'End'+str(index-1);last='End'+str(count if index==0 else index)
+        if not plan['settings']['blocks']:last='End'
         start='${t_statistic}' if index in (0,1) else '${t_block'+str(index-1)+'}'
         stop='${t_end}' if index==0 else '${t_block'+str(index)+'}'
         ready=f'$Time>={stop}+0.5*${{timeStep}}'
@@ -135,7 +135,7 @@ def render_native_controller(plan,options):
         valid=f'({ready} && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
         execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
         ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-        execute.append(f'        expression("{key}_TDC_Candidate",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
+        execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
         execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(guarded(qa+"-"+qb,ready))},dim(1,2,-3,0),false);')
         if plan['settings']['target_components']:
             execute.extend(component_results(key,options['inter_fuse'],ready))
@@ -150,7 +150,11 @@ def render_native_controller(plan,options):
             execute.append(f'        scheduledReportMonitor("{key}_TargetClosureRelative",result_{key});')
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 execute.append(f'        scheduledReportMonitor("{key}_TDC_{effect}",result_{key});')
-        execute.append(f'        acceptedCandidateMonitor("{key}_TDC_Candidate","{key}_ResultValid",result_{key});')
+        if plan['settings']['target_components']:
+            mixing=rr(key+'_TDC_Resolved')+' + '+rr(key+'_TDC_Modeled')
+            execute.append(f'        expression("{key}_TDC_FluctuatingMixing",{json.dumps(mixing)},dim(),false);')
+            execute.append(f'        scheduledReportMonitor("{key}_TDC_FluctuatingMixing",result_{key});')
+        execute.append(f'        acceptedCandidateMonitor("{key}_TDC_TotalHeatExchange","{key}_ResultValid",result_{key});')
     # Running total uses current E, so it is available during the collection,
     # while final window results use the stored end snapshots.
     start='${t_statistic}';elapsed='($Time-'+start+')'
@@ -177,6 +181,8 @@ def render_native_controller(plan,options):
     source=source.replace('if(name.contains("CFL")||name.contains("Reynolds"))', 'if(name.contains("CFL")||name.contains("Reynolds")||name.contains("Darcy")||name.contains("Cf")||name.contains("Imbalance"))')
     source=source.replace('NamedObject n=(NamedObject)o;all.add(n);','if(o instanceof FieldMeanMonitor || parameters && !((NamedObject)o).getPresentationName().startsWith(P))continue;NamedObject n=(NamedObject)o;all.add(n);')
     source=source.replace('name.contains("Action")||','').replace('name.contains("Series")||','').replace('name.contains("Ready")||','')
+    from starccm_tdc_cleanup import install
+    source=install(source,plan,replace_method)
     return '// meshBuilder generator: '+GENERATOR_ID+'\n'+source
 
 
@@ -201,7 +207,7 @@ SUPPORT=r'''
     }
     private void scalarMean(String name,Report input,List<NamedObject> carrier,LogicUpdateEvent event) {
         Dimensions dimensions=sampleDimensions(input.getPresentationName());
-        UserFieldFunction signal=ff("Scalar_"+name,"${"+input.getPresentationName()+"Report}",dimensions);
+        UserFieldFunction signal=ff("ReportSignal_"+input.getPresentationName(),"${"+input.getPresentationName()+"Report}",dimensions);
         String monitorName="Mean_"+P+name;
         scheduledMean(sim,monitorName,signal,carrier,event);
         AreaAverageReport result=report(name,AreaAverageReport.class);result.setFieldFunction(field(monitorName+"Monitor"));

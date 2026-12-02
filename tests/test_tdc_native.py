@@ -22,7 +22,7 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('if(time()!=0.)',code)
         for name in ('AllTime','Block_01','Block_05'):
             self.assertIn('Mean_'+name+'_TotalEnthalpy',code)
-            self.assertIn(name+'_TDC_Candidate',code)
+            self.assertIn(name+'_TDC_TotalHeatExchange',code)
             self.assertIn(name+'_ResultValid',code)
         self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
         self.assertIn('field(monitorName+"Monitor")',code)
@@ -43,14 +43,14 @@ class NativeTdcTests(unittest.TestCase):
         self.assertNotIn('scheduledMean(sim,"Mean_AllTime_Temperature"',code)
         self.assertIn('LogicUpdateEvent window_AllTime=',code)
         self.assertIn('scalarMean("AllTime_"+',code)
-        self.assertIn('AllTime_TDC_Candidate',code)
+        self.assertIn('AllTime_TDC_TotalHeatExchange',code)
         values=other.read_options();values['workflow']['tdc_settings']['blocks']=False
         from starccm_tdc_plan import build_plan
         plan=build_plan(other.mesh_result,other.bundle_model,values,other.read_fluid(),other.yplus_data)
         code=render_native_controller(plan,values)
-        self.assertIn('window_Block_01=',code)
-        self.assertIn('LogicUpdateEvent snapshotEnd1=',code)
-        self.assertIn('LogicUpdateEvent snapshotEnd5=',code)
+        self.assertNotIn('window_Block_01=',code)
+        self.assertNotIn('LogicUpdateEvent snapshotEnd1=',code)
+        self.assertIn('LogicUpdateEvent snapshotEnd=',code)
     def test_actual_generated_native_algebra_accounts_for_storage_and_invalid_balance(self):
         code,d=self.code();plan=self.plan(d)
         expressions={name:json.loads('"'+raw+'"') for name,raw in re.findall(r'expression\("([^"\n]+)","((?:\\.|[^"\\])*)",',code)}
@@ -71,14 +71,14 @@ class NativeTdcTests(unittest.TestCase):
         self.assertAlmostEqual(evaluate('AllTime_Exchange_B_W'),10.)
         evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative');evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_MassBalanceRelative')
         self.assertTrue(evaluate('AllTime_ResultValid'))
-        self.assertAlmostEqual(evaluate('AllTime_TDC_Candidate'),10/(plan['area']*2*5*2))
+        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),10/(plan['area']*2*5*2))
         values['TDC_AllTime_A_MassResidualReport']=1.
         evaluate('AllTime_MassBalanceRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
         values['TDC_AllTime_A_MassResidualReport']=0.
         evaluate('AllTime_MassBalanceRelative');evaluate('AllTime_ResultValid')
         values['TDC_AllTime_DeltaT_BulkLengthReport']=0.
         self.assertFalse(evaluate('AllTime_ResultValid'))
-        self.assertEqual(evaluate('AllTime_TDC_Candidate'),0.)
+        self.assertEqual(evaluate('AllTime_TDC_TotalHeatExchange'),0.)
         values['TDC_AllTime_DeltaT_BulkLengthReport']=2.
         evaluate('AllTime_ResultValid')
         values['TDC_AllTime_Target_A_DiffusiveReport']=7.
@@ -97,7 +97,7 @@ class NativeTdcTests(unittest.TestCase):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()
         if command is None:self.skipTest('JDK unavailable; compile contracts are not Siemens SDK')
-        for scenario in ("fuse","separate","scalars_only","max_blocks","no_components"):
+        for scenario in ("fuse","separate","scalars_only","max_blocks","no_components","alltime_only"):
             separate=scenario=="separate"
             with self.subTest(scenario=scenario),tempfile.TemporaryDirectory() as tmp:
                 code,d=self.code()
@@ -108,11 +108,12 @@ class NativeTdcTests(unittest.TestCase):
                     plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_native_controller(plan,v)
                 if scenario=="scalars_only":
                     v=d.read_options();v['time_mean_fields']=[];code=render_native_controller(self.plan(d),v)
-                if scenario in ('max_blocks','no_components'):
+                if scenario in ('max_blocks','no_components','alltime_only'):
                     from starccm_tdc_plan import build_plan
                     v=d.read_options()
                     if scenario=='max_blocks':v['workflow']['blocks_per_run']=32
-                    else:v['workflow']['tdc_settings']['target_components']=False
+                    elif scenario=='no_components':v['workflow']['tdc_settings']['target_components']=False
+                    else:v['workflow']['tdc_settings']['blocks']=False
                     p=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data)
                     code=render_native_controller(p,v)
                 root=Path(tmp);jt.write_stubs(root);(root/'macro').mkdir();(root/'macro/TDC_Hybrid.java').write_text(code)

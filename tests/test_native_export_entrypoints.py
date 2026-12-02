@@ -26,7 +26,7 @@ class NativeExportEntrypointTests(unittest.TestCase):
                 write_tmc_bundle(tmp,'mesh.xyz',d.mesh_result,d.bundle_model,TMC_DEFAULTS,lambda *a:None,unified_options=options)
             self.assertFalse(list(Path(tmp).iterdir()))
     def test_gui_button_writes_five_block_events_and_formulas_from_old_profile(self):
-        d=self.configured();values=d.read_options();values['workflow']['tdc_settings']['blocks']=False
+        d=self.configured();values=d.read_options();values['workflow']['tdc_settings']['blocks']=True
         d.apply_options(values);self.assertTrue(d.read_options()['workflow']['tdc_settings']['blocks'])
         def sync(parent,title,compute,success,failure):
             try:success(compute(lambda *a:None))
