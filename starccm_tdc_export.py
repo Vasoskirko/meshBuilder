@@ -338,19 +338,19 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
     from starccm_tdc_statistics import statistics_manifest
     statistics=statistics_manifest(plan,options)
     guide=f'''Генератор: {GENERATOR_ID}. STAR-CCM+ 2602, SRH TDC: одно общее окно AllTime.
-Пара A=Sub{plan['a']}, B=Sub{plan['b']}; зазор {plan['target']['connection']}; положительное направление A → B.
+Пара Sub{plan['a']} → Sub{plan['b']}; зазор {plan['target']['connection']}.
 1. Новый экспорт в новую .sim: выполнить setup_starccm_subchannels.java, затем TDC_Hybrid.java до продвижения времени.
 2. Проверить условия и источник, Initialize, затем обычный Run. Макросы сами не запускают решатель.
 3. Разгон до t_statistic; единый сбор до t_end. Остановка на шаг после ceil(t_end/timeStep)*timeStep нужна для чтения завершённых средних; отдельного параметра остановки нет.
 Блочная статистика приостановлена: нет блочных средних, результатов или событий.
 Предполагается установившийся средний тепловой режим. Поправка накопления энергии НЕ учитывается.
 Долгое усреднение уменьшает случайные колебания среднего, но не устраняет реальный температурный дрейф.
-Следите за существующими TDC_A/B_TemperatureBulkLength и балансами. ResultValid не доказывает стационарность.
+Следите за существующими TDC_A/B_TemperatureBulkLength и балансами. Сходимость и стационарность оцениваются отдельно; допуск баланса не блокирует коэффициенты.
 Скалярных средних: {statistics['scalar_means']}; выбранных полевых: {statistics['field_means']}; полей зазора: {statistics['target_field_means']}; снимков энергии: 0.
 AllTime_Exchange_A_W=mean(A_Exchange_NoStorage)-mean(A_OtherOut), для B применяется обратный знак.
 Итог: TDC_AllTime_TDC_TotalHeatExchange; сумма пульсационного переноса: TDC_AllTime_TDC_FluctuatingMixing (при разложении).
 Вклады: TDC_MeanFlow, TDC_Resolved, TDC_Molecular, TDC_Modeled; BalanceRemainder — проверка незамыкания, не механизм.
-Итог читать после Result_AllTime; физический ResultValid должен быть 1. Временных if/else в отчётах нет.
+Итог читать после Result_AllTime. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
 ReportSignal_* — служебные поля для осреднения мгновенных скалярных отчётов; каждый сигнал переиспользуется.
 Heating_All_Theory — диагностическое q*S; измеренный нагрев баланса — минус интеграл BoundaryHeatFlux. Сток задаётся только первым макросом; TDC измеряет UserSpecifiedEnergySource и не изменяет источник.
 Volume_All находится в Geometry вне TDC, если не переиспользован существующий совпадающий объём.

@@ -4,9 +4,8 @@ One registry is used by Java generation, metadata and regression checks.
 Constants, energy inventories and unrelated import-macro reports are not means.
 Only one AllTime window is collected; storage correction is deliberately omitted.
 """
-from collections import defaultdict
 
-SCHEMA = 'target-only-decomposition-v9'
+SCHEMA = 'automatic-basic-tdc-v10'
 
 
 def scalar_signals(plan, fuse):
@@ -15,13 +14,6 @@ def scalar_signals(plan, fuse):
     for side, number in (('A', plan['a']), ('B', plan['b'])):
         if any(p['source'] == number and p['method'] not in ('target', 'zero') for p in plan['paths']):
             signals.append(side + '_OtherOut')
-    pairs = defaultdict(list)
-    for path in plan['paths']:
-        if path['method'] == 'boundary':
-            pairs[path['connection']].append('Path_' + path['id'] + '_Out')
-    for members in pairs.values():
-        if len(members) == 2:
-            signals.extend(members)
     signals.extend(('Target_MassFlow', 'Target_AbsMassFlow'))
     if plan['settings']['target_components']:
         signals.extend(('Target_A_Advective', 'Target_A_Molecular', 'Target_A_Diffusive'))

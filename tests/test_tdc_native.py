@@ -23,7 +23,7 @@ class NativeTdcTests(unittest.TestCase):
         for name in ('AllTime',):
             self.assertIn('Mean_'+name+'_TotalEnthalpy',code)
             self.assertIn(name+'_TDC_TotalHeatExchange',code)
-            self.assertIn(name+'_ResultValid',code)
+            self.assertIn(name+'_CoefficientDefined',code)
         self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
         self.assertIn('field(monitorName+"Monitor")',code)
         self.assertIn('scheduledReportMonitor("Live_TDC_Provisional",window_AllTime)',code)
@@ -69,28 +69,28 @@ class NativeTdcTests(unittest.TestCase):
             values['TDC_'+name+'Report']=result;return result
         self.assertAlmostEqual(evaluate('AllTime_Exchange_A_W'),10.)
         self.assertAlmostEqual(evaluate('AllTime_Exchange_B_W'),10.)
-        evaluate('AllTime_BalanceRelative');evaluate('AllTime_SidePairRelative');evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_MassBalanceRelative')
-        self.assertTrue(evaluate('AllTime_ResultValid'))
-        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),10/(plan['area']*2*5*2))
+        self.assertNotIn('AllTime_ResultValid',expressions)
+        self.assertTrue(evaluate('AllTime_CoefficientDefined'))
+        expected=10/(plan['area']*2*5*2)
+        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),expected)
+        # Neither mass imbalance nor a mismatch of the second energy balance hides results.
         values['TDC_AllTime_A_MassResidualReport']=1.
-        evaluate('AllTime_MassBalanceRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
-        values['TDC_AllTime_A_MassResidualReport']=0.
-        evaluate('AllTime_MassBalanceRelative');evaluate('AllTime_ResultValid')
-        values['TDC_AllTime_DeltaT_BulkLengthReport']=0.
-        self.assertFalse(evaluate('AllTime_ResultValid'))
-        self.assertEqual(evaluate('AllTime_TDC_TotalHeatExchange'),0.)
-        values['TDC_AllTime_DeltaT_BulkLengthReport']=2.
-        evaluate('AllTime_ResultValid')
-        values['TDC_AllTime_Target_A_DiffusiveReport']=7.
-        evaluate('AllTime_TargetClosureRelative');self.assertFalse(evaluate('AllTime_ResultValid'))
-        values['TDC_AllTime_Target_A_DiffusiveReport']=2.
-        evaluate('AllTime_TargetClosureRelative');evaluate('AllTime_ResultValid')
-        self.assertAlmostEqual(evaluate('Live_TDC_Provisional'),evaluate('AllTime_TDC_TotalHeatExchange'))
-        self.assertNotIn('$Time',expressions['AllTime_ResultValid'])
-        self.assertNotIn('Live_BalanceReady',expressions)
         values['TDC_AllTime_B_Exchange_NoStorageReport']=0.
-        evaluate('AllTime_Exchange_B_W');evaluate('AllTime_BalanceRelative')
-        self.assertFalse(evaluate('AllTime_ResultValid'))
+        evaluate('AllTime_Exchange_B_W')
+        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),expected)
+        self.assertEqual(evaluate('AllTime_EnergyClosure_W'),10.)
+        # Nonzero differences below the old 0.01 K threshold remain observable.
+        values['TDC_AllTime_DeltaT_BulkLengthReport']=1e-4
+        self.assertTrue(evaluate('AllTime_CoefficientDefined'))
+        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),10/(plan['area']*2*5*1e-4))
+        for delta in (0.,float('inf'),float('nan'),5e-324):
+            values['TDC_AllTime_DeltaT_BulkLengthReport']=delta
+            self.assertFalse(evaluate('AllTime_CoefficientDefined'))
+            self.assertEqual(evaluate('AllTime_TDC_TotalHeatExchange'),0.)
+        values['TDC_AllTime_DeltaT_BulkLengthReport']=-2.
+        self.assertTrue(evaluate('AllTime_CoefficientDefined'))
+        self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),-expected)
+        self.assertAlmostEqual(evaluate('Live_TDC_Provisional'),-expected)
     def test_fused_and_separate_five_block_controllers_compile(self):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()

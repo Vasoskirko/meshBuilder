@@ -35,7 +35,7 @@ def measured_heating(source,plan,fuse):
 
 
 def guarded(expression,condition):
-    """An invalid/unfilled window publishes zero; status must accompany it."""
+    """Undefined normalization publishes a zero placeholder; status must accompany it."""
     return f'({condition}) ? ({expression}) : 0'
 
 

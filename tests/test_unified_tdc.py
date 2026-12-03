@@ -64,7 +64,7 @@ class UnifiedTdcTests(unittest.TestCase):
             self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"Subchannel_1_InletSide")',source)
             self.assertNotIn('createTimeMean(sim,subchannelRegions,"Temperature"',source)
             self.assertNotIn('setDefinition(rr("qvSource"))',control);self.assertIn('field("UserSpecifiedEnergySource")',control);self.assertIn('scalarMean(',control)
-            self.assertIn('TDC_TotalHeatExchange',control);self.assertIn('AllTime_ResultValid',control);self.assertNotIn('param("Action"',control)
+            self.assertIn('TDC_TotalHeatExchange',control);self.assertIn('AllTime_CoefficientDefined',control);self.assertNotIn('param("Action"',control)
             java_test.write_stubs(root);(root/'macro').mkdir();shutil.copy(paths[2],root/'macro'/paths[2].name)
             r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java') if p not in paths],capture_output=True,text=True,timeout=60)
             self.assertEqual(r.returncode,0,r.stdout+r.stderr)
@@ -174,4 +174,10 @@ class Check {
         model=BundleModel(pitch=11.64);model.selected_subchannels={18,22,23}
         mesh=build_mesh_from_bundle_model(model,MeshParams(ni=15,nj=12,nz=2,z_len=.1))
         d=enable_tdc(StarCcmExportDialog(mesh_result=mesh,bundle_model=model));self.addCleanup(d.deleteLater)
-        with self.assertRaisesRegex(ValueError,'неизвестный'):d.read_options()
+        plan=self.plan(d)
+        third=[p for p in plan['paths'] if p['neighbor']==3]
+        self.assertTrue(third)
+        self.assertTrue(all(p['method']=='reconstruct' for p in third))
+        self.assertTrue(all(p['neighbor'] in (1,2) for p in plan['paths'] if p['method']=='target'))
+        from starccm_tdc_statistics import scalar_signals
+        for path in third:self.assertIn(('A' if path['source']==1 else 'B')+'_OtherOut',scalar_signals(plan,True))

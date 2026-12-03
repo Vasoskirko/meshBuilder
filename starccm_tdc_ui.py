@@ -2,16 +2,15 @@
 from copy import deepcopy
 import re
 from pathlib import Path
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QComboBox,QLabel,QCheckBox,QPushButton,QTableWidget,QTableWidgetItem,QLineEdit,QHeaderView,QAbstractItemView,QTextBrowser
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QComboBox,QLabel,QCheckBox,QPushButton,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QTextBrowser
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from starccm_compact_ui import box,label_help
 from starccm_tdc_plan import TDC_DEFAULTS,validate_tdc
 from starccm_tdc_paths import side_paths,target_connections,channel_labels
-from number_field import NumberField
 from starccm_tdc_connections_ui import KINDS,fill_overview
 
-CHOICES=dict(boundary='Измерить на границе',reconstruct='Реконструкция · приближённо',report='Готовый отчёт мощности',unmeasured='Не измерено',zero='Нулевой поток',target='Остаток баланса · целевой')
+
 
 
 def install(d):
@@ -21,7 +20,7 @@ def install(d):
         if item.widget():item.widget().setParent(stash)
     d.tdc_parts_required=QLabel('TDC: сечения выбранных подканалов обязательны; внутренние плоскости общие, вход/выход — стороны интерфейса.')
     d.tdc_parts_required.setWordWrap(True);d.tabs.widget(2).widget().layout().insertWidget(0,d.tdc_parts_required)
-    d.tdc_reports_required=QLabel('TDC: нагрев, сток, запас энергии, осевые и боковые потоки создаются обязательно. Средние выбранных дополнительных отчётов сохраняются вместе с ними.')
+    d.tdc_reports_required=QLabel('TDC использует нагрев, объёмный источник, осевые и боковые потоки для балансовой оценки. Совпадающие готовые отчёты переиспользуются.')
     d.tdc_reports_required.setWordWrap(True);d.tabs.widget(3).widget().layout().insertWidget(0,d.tdc_reports_required)
     layout.addWidget(d.tdc_enabled);d.tdc_enabled.setText('Создавать TDC выбранного соединения')
     d.tdc_equivalence.hide()  # Legacy profile key only; never a physical assumption.
@@ -48,13 +47,10 @@ def install(d):
     d.tdc_details_toggle=QCheckBox('Подробности: поверхности и способы измерения');pl.addWidget(d.tdc_details_toggle)
     d.tdc_details_panel=QWidget();details_layout=QVBoxLayout(d.tdc_details_panel);details_layout.setContentsMargins(0,0,0,0);pl.addWidget(d.tdc_details_panel);d.tdc_details_panel.hide()
     details_layout.addWidget(d.tdc_connection_details)
-    explanation=QLabel('Настройки ниже относятся к отдельным сторонам. Положительная мощность направлена наружу из указанного подканала. Поле отчёта нужно только для способа «Готовый отчёт мощности».');explanation.setWordWrap(True);details_layout.addWidget(explanation)
     d.tdc_details_toggle.toggled.connect(d.tdc_details_panel.setVisible)
-    d.tdc_paths_table=QTableWidget(0,5);d.tdc_paths_table.setHorizontalHeaderLabels(['Объём','Поверхность / сосед','Условие','Учёт','Отчёт, Вт'])
-    d.tdc_paths_table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch);d.tdc_paths_table.setMinimumHeight(220);d.tdc_paths_table.setMaximumHeight(255);details_layout.addWidget(d.tdc_paths_table)
-    d.tdc_paths_table.setToolTip('Знак каждой мощности — наружу из указанного подканала. На каждый контрольный объём допускается один неизвестный перенос: целевой.')
-    d.tdc_reconstruction=QCheckBox('Для реконструкции: подтверждаю скалярное замыкание диффузии и проверку баланса')
-    d.tdc_reconstruction.setToolTip('Используется EffectiveConductivity·grad(T), не Boundary Heat Flux на сечении. Это постобработочная реконструкция, а не точный численный поток по граням.');details_layout.addWidget(d.tdc_reconstruction)
+    d.tdc_paths_table=QTableWidget(0,4);d.tdc_paths_table.setHorizontalHeaderLabels(['Подканал','Поверхность / сосед','Условие','Способ измерения'])
+    d.tdc_paths_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    d.tdc_paths_table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch);d.tdc_paths_table.setMaximumHeight(220);details_layout.addWidget(d.tdc_paths_table)
     d.tdc_components=QCheckBox('Разложение переноса через целевой зазор');d.tdc_components.setChecked(True)
     d.tdc_components.setToolTip('Средний переток: ∫mean(e)mean(u_n)dS; разрешённые пульсации: mean(∫e*u_n dS) минус средний переток. Молекулярный: −λ∫grad(T)·n dS; модельный: эффективная минус молекулярная диффузия. Незамыкание баланса отдельно. Два дополнительных средних поля на каждой независимой стороне зазора и каждом окне; требуется EffectiveConductivity.')
     method,ml=box('Определение и усреднение');body.addWidget(method);ml.addWidget(d.tdc_components);mf=QFormLayout();ml.addLayout(mf)
@@ -63,13 +59,10 @@ def install(d):
     d.tdc_sections_hint=QLabel();mf.addRow('Сечения',d.tdc_sections_hint)
     parts=QPushButton('Настроить сечения');parts.clicked.connect(lambda:d.tabs.setCurrentIndex(2));mf.addRow('',parts)
     d.tdc_g_ref=QLabel();mf.addRow(label_help('Опорный массовый поток','Общий номинальный массовый поток ρU_b по Re и исходной геометрии. Фактические скорости в подканалах измеряются отдельно.'),d.tdc_g_ref)
-    mf.addRow(label_help('Минимальная |ΔT|, K','Ниже порога коэффициент не публикуется; средние и исходные данные сохраняются.'),d.tmc_fields['min_delta_t']);d.tmc_fields['min_delta_t'].show()
-    d.tdc_balance_tol=NumberField(.05,minimum=1e-12,maximum=1.);d.tdc_balance_tol.setMaximumWidth(120)
-    mf.addRow(label_help('Допуск баланса, доля','Проверяются согласование энергетических остатков двух подканалов, оконные массовые остатки относительно номинальных сквозных расходов, парные интерфейсы; при разложении — также прямой поток зазора против балансового. Это не статистическая погрешность.'),d.tdc_balance_tol)
+    d.tmc_fields['min_delta_t'].hide()  # Legacy profile key, no longer a UI threshold.
     d.tdc_blocks=QCheckBox('Создавать отдельные блочные средние');d.tdc_blocks.setChecked(False);d.tdc_blocks.setToolTip('Блочная статистика приостановлена; создаётся только AllTime.');d.tdc_blocks.hide()
-    d.tdc_time_hint=QLabel('Время сбора задаётся во вкладке «Среднее по времени». Предполагается установившийся средний тепловой режим: накопление энергии не учитывается. Отчёты и средние создаются до запуска расчёта. Коэффициент вычисляется как отношение средних величин. Результат используйте только при успешных проверках баланса и разности температур (ResultValid = 1).');d.tdc_time_hint.setWordWrap(True);ml.addWidget(d.tdc_time_hint)
+    d.tdc_time_hint=QLabel('Время задаётся во вкладке «Среднее по времени». Предполагается установившийся средний тепловой режим; накопление энергии не учитывается. Коэффициенты — отношения средних. При нулевой разности температур коэффициент не определён.');d.tdc_time_hint.setWordWrap(True);ml.addWidget(d.tdc_time_hint)
     timing=QPushButton('Настроить средние поля и время');timing.clicked.connect(lambda:d.tabs.setCurrentIndex(4));ml.addWidget(timing)
-    explanation=QLabel('Q_целевой = Q_нагрев + Q_сток − Q_осевой − ΣQ_прочих\nTDC = Q̄_целевой / (A_целевой · Cp · G · ΔT̄)\nНагрев и компенсационный сток — общие настройки. Общий коэффициент безразмерный и включает все учтённые механизмы теплообмена. При включённом разложении отдельно оцениваются средний переток, разрешённые пульсации, молекулярный и модельный перенос; незамыкание баланса показывается отдельно.');explanation.setWordWrap(True);ml.addWidget(explanation)
     help_toggle=QCheckBox('Как определяется TDC: формулы, механизмы и необходимые измерения');body.addWidget(help_toggle)
     d.tdc_help=QTextBrowser();d.tdc_help.setOpenExternalLinks(False)
     d.tdc_help.setMarkdown(Path(__file__).with_name('docs').joinpath('tdc_measurements.md').read_text(encoding='utf-8'))
@@ -77,26 +70,14 @@ def install(d):
     help_toggle.toggled.connect(d.tdc_help.setVisible)
     d.tdc_status.setParent(None);body.addWidget(d.tdc_status);d.tdc_status.show();body.addStretch()
     d._tdc_rows=[];d._tdc_methods={};d._tdc_reports={};d._tdc_target_id='';d._tdc_busy=False
-    def stash_paths():
-        for i,p in enumerate(d._tdc_rows):
-            if p['connection']==d._tdc_target_id:continue
-            combo=d.tdc_paths_table.cellWidget(i,3);text=d.tdc_paths_table.cellWidget(i,4)
-            if combo is None or combo.currentData()=='target':continue
-            choice=combo.currentData()
-            if choice==p['default']:d._tdc_methods.pop(p['id'],None)
-            else:d._tdc_methods[p['id']]=choice
-            if text.text().strip():d._tdc_reports[p['id']]=text.text().strip()
-            else:d._tdc_reports.pop(p['id'],None)
     def update_status():
-        unresolved=[p['id'] for i,p in enumerate(d._tdc_rows) if d.tdc_paths_table.cellWidget(i,3) is not None and d.tdc_paths_table.cellWidget(i,3).currentData()=='unmeasured']
-        if d._tdc_rows:
-            stash_paths();fill_overview(d,d._tdc_rows,d.tdc_a.currentData(),d.tdc_b.currentData(),d._tdc_target_id)
-        d.tdc_status.setText(f'Не задано измерение для {len(unresolved)} сторон. Откройте «Подробности» и выберите способ учёта.' if unresolved else 'Способы учёта боковых сторон заданы. Перед сбором проверьте доступность полей и фактическую разность температур.')
+        if d._tdc_rows:fill_overview(d,d._tdc_rows,d.tdc_a.currentData(),d.tdc_b.currentData(),d._tdc_target_id)
+        d.tdc_status.setText('' if not getattr(d,'_tdc_legacy_notice',False) else 'Прежние ручные способы измерения заменены автоматическими; проверьте соединения.')
     def refresh():
         if d._tdc_busy:return
         d._tdc_busy=True
         try:
-            stash_paths();d.tdc_parts_required.setVisible(d.tdc_enabled.isChecked());d.tdc_reports_required.setVisible(d.tdc_enabled.isChecked())
+            d.tdc_parts_required.setVisible(d.tdc_enabled.isChecked());d.tdc_reports_required.setVisible(d.tdc_enabled.isChecked())
             if not hasattr(d,'_surface_catalog'):return
             cat=d._surface_catalog;a,b=d.tdc_a.currentData(),d.tdc_b.currentData()
             d.tdc_delta_definition.setText(f'ΔT = Tb(Sub{a}) − Tb(Sub{b}); потоковые, средние по длине')
@@ -117,24 +98,15 @@ def install(d):
             index=d.tdc_target.findData(d._tdc_target_id);d.tdc_target.setCurrentIndex(index if index>=0 else (0 if candidates else -1));d._tdc_target_id=d.tdc_target.currentData() or ''
             chosen=next((p for p in candidates if p['connection']==d._tdc_target_id),None)
             d.tdc_area_hint.setText(f'Площадь целевого соединения: {chosen["area"]:.6g} м² · нормаль из Sub{a}' if chosen else 'Нет открытого соединения между выбранными подканалами')
-            for i in range(d.tdc_paths_table.rowCount()):
-                for j in (3,4):
-                    old=d.tdc_paths_table.cellWidget(i,j)
-                    if old is not None:old.hide()
             d.tdc_paths_table.clearContents()
             d._tdc_rows=[p for p in allpaths if p['source'] in (a,b)];d.tdc_paths_table.setRowCount(len(d._tdc_rows))
-            unresolved=[]
+            d._tdc_methods={p['id']:'reconstruct' for p in d._tdc_rows if p['kind']=='fuse' and p['connection']!=d._tdc_target_id}
+            d._tdc_reports={}
             for i,p in enumerate(d._tdc_rows):
-                for j,text in enumerate(('A' if p['source']==a else 'B',p['id']+(f' → Sub{p["neighbor"]}' if p['neighbor'] else ''),KINDS.get(p['kind'],p['kind']))):
-                    item=QTableWidgetItem(text);item.setFlags(item.flags()&~Qt.ItemIsEditable);d.tdc_paths_table.setItem(i,j,item)
-                combo=QComboBox();target=p['connection']==d._tdc_target_id
-                allowed=('target',) if target else ('zero',) if p['default']=='zero' else ('unmeasured','reconstruct','report') if p['kind']=='fuse' else ('boundary','report','unmeasured')
-                for key in allowed:combo.addItem(CHOICES[key],key)
-                mode='target' if target else d._tdc_methods.get(p['id'],p['default']);idx=combo.findData(mode);combo.setCurrentIndex(idx if idx>=0 else 0)
-                combo.setEnabled(len(allowed)>1);d.tdc_paths_table.setCellWidget(i,3,combo)
-                entry=QLineEdit(d._tdc_reports.get(p['id'],''));entry.setEnabled(combo.currentData()=='report');entry.setPlaceholderText('Имя отчёта');d.tdc_paths_table.setCellWidget(i,4,entry)
-                combo.currentIndexChanged.connect(lambda _,c=combo,e=entry:(e.setEnabled(c.currentData()=='report'),update_status()))
-                if combo.currentData()=='unmeasured':unresolved.append(p['id'])
+                mode='target' if p['connection']==d._tdc_target_id else d._tdc_methods.get(p['id'],p['default'])
+                text= 'Балансовая оценка и прямое измерение' if mode=='target' else 'Нулевой поток по условию' if mode=='zero' else 'По полям на сечении' if mode=='reconstruct' else 'На границе интерфейса' if mode=='boundary' else 'Измерение не поддерживается'
+                for j,value in enumerate((f'Sub{p["source"]}',p['id']+(f' → Sub{p["neighbor"]}' if p['neighbor'] else ''),KINDS.get(p['kind'],p['kind']),text)):
+                    item=QTableWidgetItem(value);item.setFlags(item.flags()&~Qt.ItemIsEditable);d.tdc_paths_table.setItem(i,j,item)
             d.tdc_paths_table.resizeColumnsToContents();d.tdc_paths_table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch)
             update_status()
             d.tdc_sections_hint.setText(f'{d.spin_sub_n_planes.value()} общих сечений на подканал; вход/выход — стороны интерфейса')
@@ -145,7 +117,7 @@ def install(d):
         finally:d._tdc_busy=False
     def target_changed():
         if d._tdc_busy:return
-        stash_paths();d._tdc_target_id=d.tdc_target.currentData() or '';refresh()
+        d._tdc_target_id=d.tdc_target.currentData() or '';refresh()
     def show_surfaces(selected):
         d.tabs.setCurrentIndex(0);view=d.surface_preview;cat=d._surface_catalog;view.set_view_mode('sides');view.draw_catalog(cat,d.rb_inter_fuse.isChecked())
         for r in cat['sides']:
@@ -162,14 +134,13 @@ def install(d):
         if item:show_surfaces(item.data(Qt.UserRole))
     d.tdc_connections.itemSelectionChanged.connect(selected_details);show_side.clicked.connect(show_selected)
     def read():
-        stash_paths()
-        return validate_tdc(dict(TDC_DEFAULTS,target_components=d.tdc_components.isChecked(),a=d.tdc_a.currentData(),b=d.tdc_b.currentData(),target=d._tdc_target_id,path_methods=deepcopy(d._tdc_methods),path_reports=deepcopy(d._tdc_reports),scalar_diffusion_confirmed=d.tdc_reconstruction.isChecked(),sections=d.spin_sub_n_planes.value(),blocks=False,min_delta_t=d.tmc_fields['min_delta_t'].value(),balance_tolerance=d.tdc_balance_tol.value()))
+        return validate_tdc(dict(TDC_DEFAULTS,target_components=d.tdc_components.isChecked(),a=d.tdc_a.currentData(),b=d.tdc_b.currentData(),target=d._tdc_target_id,path_methods=deepcopy(d._tdc_methods),path_reports=deepcopy(d._tdc_reports),scalar_diffusion_confirmed=True,sections=d.spin_sub_n_planes.value(),blocks=False,min_delta_t=TDC_DEFAULTS['min_delta_t'],balance_tolerance=TDC_DEFAULTS['balance_tolerance']))
     def apply(v):
         v=validate_tdc(v);d._tdc_busy=True
         try:
-            d._tdc_rows=[];d._tdc_methods=deepcopy(v['path_methods']);d._tdc_reports=deepcopy(v['path_reports']);d._tdc_target_id=v['target'] or (v['gaps'][0] if v['gaps'] else '')
+            d._tdc_legacy_notice=bool(v['path_reports'] or any(m not in ('reconstruct',) for m in v['path_methods'].values()));d._tdc_rows=[];d._tdc_methods={};d._tdc_reports={};d._tdc_target_id=v['target'] or (v['gaps'][0] if v['gaps'] else '')
             for key,c in (('a',d.tdc_a),('b',d.tdc_b)):c.setCurrentIndex(c.findData(v[key]))
-            d.tdc_components.setChecked(v['target_components']);d.tdc_reconstruction.setChecked(v['scalar_diffusion_confirmed']);d.tdc_blocks.setChecked(False);d.tdc_balance_tol.setValue(v['balance_tolerance']);d.tmc_fields['min_delta_t'].setValue(v['min_delta_t'])
+            d.tdc_components.setChecked(v['target_components']);d.tdc_blocks.setChecked(False)
             if d.tdc_enabled.isChecked():d.spin_sub_n_planes.setValue(v['sections'])
         finally:d._tdc_busy=False
         refresh()

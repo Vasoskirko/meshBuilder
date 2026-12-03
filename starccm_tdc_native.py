@@ -100,64 +100,39 @@ def render_native_controller(plan,options):
             if side=='B':expr='-('+expr+')'
             execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
         qa,qb=rr(key+'_Exchange_A_W'),rr(key+'_Exchange_B_W');delta=rr(key+'_DeltaT_BulkLength');g=rr(key+'_MassFluxRef')
-        rel='abs('+qa+'-'+qb+')/max(max(abs('+qa+'),abs('+qb+')),1e-30)'
-        execute.append(f'        expression("{key}_BalanceRelative",{json.dumps(rel)},dim(),false);')
-        from starccm_tdc_flux import emit_flux_reports
-        _,pair_expr=emit_flux_reports(plan,options['inter_fuse'])
-        # Reuse its algebra; translate window.mean calls into native mean report references.
-        def mean_ref(match):return rr(key+'_'+match.group(1))
-        pair_expr=re.sub(r'w.mean\("([^\"]+)"\)',mean_ref,pair_expr.replace('Sub1_','A_').replace('Sub2_','B_'))
-        pair_expr=pair_expr.replace('Math.abs','abs').replace('Math.max','max')
-        execute.append(f'        expression("{key}_SidePairRelative",{json.dumps(pair_expr)},dim(),false);')
-        mass=[]
-        for side,number in (('A',plan['a']),('B',plan['b'])):
-            area=plan['catalog']['nominal_sections'][number][0]
-            mass.append(f'abs({rr(key+"_"+side+"_MassResidual")})/max(abs({g})*{area:.17g},1e-30)')
-        mass_expr='max('+','.join(mass)+')'
-        execute.append(f'        expression("{key}_MassBalanceRelative",{json.dumps(mass_expr)},dim(),false);')
-        target_check=''
-        if plan['settings']['target_components']:
-            closures=[]
-            for side,q in (('A',qa),('B',qb)):
-                input_side='A' if options['inter_fuse'] else side
-                sign='-' if not options['inter_fuse'] and side=='B' else ''
-                direct=sign+'('+rr(key+'_Target_'+input_side+'_Advective')+'+'+rr(key+'_Target_'+input_side+'_Diffusive')+')'
-                closures.append(f'abs({q}-({direct}))/max(max(abs({q}),abs({direct})),1e-30)')
-            expr='max('+','.join(closures)+')'
-            execute.append(f'        expression("{key}_TargetClosureRelative",{json.dumps(expr)},dim(),false);')
-            target_check=f' && {rr(key+"_TargetClosureRelative")}<={plan["settings"]["balance_tolerance"]:.17g}'
-        valid=f'({plan["area"]:.17g}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {qa}*{delta}>0 && {g}>0 && {rr(key+"_MassBalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_BalanceRelative")}<={plan["settings"]["balance_tolerance"]:.17g} && {rr(key+"_SidePairRelative")}<={plan["settings"]["balance_tolerance"]:.17g}{target_check}) ? 1 : 0'
-        execute.append(f'        expression("{key}_ResultValid",{json.dumps(valid)},dim(),false);')
+        # Mathematical definedness only: imbalance is an observable, not a gate.
+        normalization=f'({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
+        defined=f'({plan["area"]:.17g}>0 && ${{Cp}}>0 && {g}>0 && abs({normalization})>0 && abs({normalization})<1.7976931348623157e308) ? 1 : 0'
+        execute.append(f'        expression("{key}_CoefficientDefined",{json.dumps(defined)},dim(),false);')
         ratio=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-        execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_ResultValid")+">=1"))},dim(),false);')
+        execute.append(f'        expression("{key}_TDC_TotalHeatExchange",{json.dumps(guarded(ratio,rr(key+"_CoefficientDefined")+">=1"))},dim(),false);')
         execute.append(f'        expression("{key}_EnergyClosure_W",{json.dumps(qa+"-"+qb)},dim(1,2,-3,0),false);')
         if plan['settings']['target_components']:
             execute.extend(component_results(key,options['inter_fuse']))
             denominator=f'({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 expr=rr(key+'_Target_'+effect+'_A_W')+'/'+denominator
-                execute.append(f'        expression("{key}_TDC_{effect}",{json.dumps(guarded(expr,rr(key+"_ResultValid")+">=1"))},dim(),false);')
+                execute.append(f'        expression("{key}_TDC_{effect}",{json.dumps(guarded(expr,rr(key+"_CoefficientDefined")+">=1"))},dim(),false);')
         execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps("(ceil("+stop+"/${timeStep})+0.75)*${timeStep}")},{json.dumps("(ceil("+stop+"/${timeStep})+1.25)*${timeStep}")});')
-        for name in ('Exchange_A_W','EnergyClosure_W','MassBalanceRelative','BalanceRelative','SidePairRelative','ResultValid'):
+        for name in ('Exchange_A_W','EnergyClosure_W','CoefficientDefined'):
             execute.append(f'        scheduledReportMonitor("{key}_{name}",result_{key});')
         if plan['settings']['target_components']:
-            execute.append(f'        scheduledReportMonitor("{key}_TargetClosureRelative",result_{key});')
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 execute.append(f'        scheduledReportMonitor("{key}_TDC_{effect}",result_{key});')
         if plan['settings']['target_components']:
             mixing=rr(key+'_TDC_Resolved')+' + '+rr(key+'_TDC_Modeled')
             execute.append(f'        expression("{key}_TDC_FluctuatingMixing",{json.dumps(mixing)},dim(),false);')
             execute.append(f'        scheduledReportMonitor("{key}_TDC_FluctuatingMixing",result_{key});')
-        execute.append(f'        acceptedCandidateMonitor("{key}_TDC_TotalHeatExchange","{key}_ResultValid",result_{key});')
+        execute.append(f'        scheduledReportMonitor("{key}_TDC_TotalHeatExchange",result_{key});')
     # Same running AllTime means; stationarity is assumed, no storage snapshots.
     qa='${TDC_AllTime_Exchange_A_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
     expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-    condition=f'{plan["area"]:.17g}>0 && abs({delta})>={plan["settings"]["min_delta_t"]:.17g} && {g}>0'
+    condition=f'${{TDC_AllTime_CoefficientDefinedReport}}>0'
     execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
     execute.append('        scheduledReportMonitor("Live_TDC_Provisional",window_AllTime);')
     execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("(ceil(${t_end}/${timeStep})+1)*${timeStep}");stop.setIsUsed(true);',
         '        groupManaged();groupNativeMeans();',
-        '        sim.println("[TDC] AllTime means prepared; stationary mean assumed, no storage correction. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. Accept each candidate only with ResultValid=1.");','    }']
+        '        sim.println("[TDC] AllTime means prepared; stationary mean assumed, no storage correction. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. CoefficientDefined indicates nonzero finite normalization only; balance residuals do not suppress coefficients.");','    }']
     source=source.replace('\n    private ', '\n'+'\n'.join(execute)+'\n    private ',1)
     # Cut unused manually controlled scalar fields, not just the user parameters.
     source=source.replace('    private int actionSteps=0;','').replace('    private WeightedWindow cumulative;','')
@@ -206,12 +181,6 @@ SUPPORT=r'''
         if(event instanceof LogicUpdateEvent)monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((LogicUpdateEvent)event);
         else monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((RangeMonitorUpdateEvent)event);
         return monitor;
-    }
-    private void acceptedCandidateMonitor(String candidate,String status,LogicUpdateEvent window) {
-        // Candidate expression reads the validity report directly. No dependency
-        // on which ReportMonitor happened to update first on this same event.
-        scheduledReportMonitor(status,window);
-        scheduledReportMonitor(candidate,window);
     }
     private void groupNativeMeans() {
         try {

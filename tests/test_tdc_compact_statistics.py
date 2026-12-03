@@ -25,7 +25,7 @@ class CompactStatisticsTests(unittest.TestCase):
 
     def test_explicit_signal_registry_and_field_preservation(self):
         d=self.configured();p=self.plan(d);o=d.read_options()
-        signals=scalar_signals(p,True);self.assertEqual(len(signals),16)
+        signals=scalar_signals(p,True);self.assertEqual(len(signals),12)
         self.assertFalse(any(any(s in name for s in ('CFL','MassFluxRef','SensibleEnergy','WallHeating','VolumeSource')) for name in signals))
         code=render_native_controller(p,o)
         self.assertNotIn('name.matches(".*(MassFlow|Imbalance',code)
@@ -37,11 +37,11 @@ class CompactStatisticsTests(unittest.TestCase):
         self.assertIn('"Mean_AllTime_Velocity_k"',code)
         self.assertLess(code.index('if(name.contains("CFL"))return "Numerics";'),code.index('if(name.contains("Mean_")'))
         manifest=statistics_manifest(p,o)
-        self.assertEqual(manifest['scalar_means'],16)
+        self.assertEqual(manifest['scalar_means'],12)
         self.assertEqual(manifest['energy_snapshots'],0)
         self.assertEqual(manifest['field_means'],10)
         self.assertEqual(manifest['target_field_means'],2)
-        self.assertEqual(manifest['total_field_mean_monitors'],28)
+        self.assertEqual(manifest['total_field_mean_monitors'],24)
 
     def test_zero_sides_are_direct_constants_and_not_sampled(self):
         d=self.configured(False);p=self.plan(d);o=d.read_options()
@@ -76,7 +76,7 @@ class CompactStatisticsTests(unittest.TestCase):
                     self.assertNotIn('ff("'+stem+'_'+removed+'Flux"',code)
                 self.assertIn('surface("'+stem+'_MassFlowOut"',code)
                 self.assertIn('rr("'+stem+'_Out")',code)
-            self.assertIn('"AllTime_SidePairRelative"',code)
+            self.assertNotIn('expression("AllTime_SidePairRelative"',code);self.assertIn('"AllTime_EnergyClosure_W"',code)
 
     def test_selected_means_of_products_and_ratios_stay_unchanged(self):
         # Synthetic signals have storage, nonzero side loss and correlated axial terms.

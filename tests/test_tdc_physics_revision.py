@@ -17,7 +17,7 @@ def evaluate(expr, values):
         return evaluate(yes if evaluate(condition,values) else no,values)
     expr=re.sub(r'\$\{([^}]+)\}',lambda m:repr(values[m[1]]),expr)
     return eval(expr.replace('$Time',repr(values['Time'])).replace('&&',' and '),
-                {'__builtins__':{}},{'abs':abs,'max':max,'min':min,'pow':pow})
+                {'__builtins__':{}},{'abs':abs,'max':max,'min':min,'pow':pow,'inf':float('inf'),'nan':float('nan')})
 
 
 class PhysicsRevisionTests(unittest.TestCase):
@@ -84,8 +84,8 @@ class PhysicsRevisionTests(unittest.TestCase):
         for name,definition in e.items():
             self.assertNotRegex(definition,r'\$Time\s*[<>!=]')
         for key in ('AllTime',):
-            self.assertIn('ResultValidReport}',e[key+'_TDC_TotalHeatExchange'])
-            self.assertEqual(evaluate(e[key+'_TDC_TotalHeatExchange'],{'Time':0,'TDC_'+key+'_ResultValidReport':0}),0)
+            self.assertIn('CoefficientDefinedReport}',e[key+'_TDC_TotalHeatExchange'])
+            self.assertEqual(evaluate(e[key+'_TDC_TotalHeatExchange'],{'Time':0,'TDC_'+key+'_CoefficientDefinedReport':0}),0)
 
     def test_mean_flow_and_covariance_are_field_products_not_scalar_products(self):
         code,_=self.code()
@@ -114,7 +114,7 @@ class PhysicsRevisionTests(unittest.TestCase):
         code,d=self.code();e=expressions(code);area=self.plan(d)['area']
         for sign in (1.,-1.):
             v={'TDC_TargetGapArea':area,'Time':4.,'t_end':3.,'timeStep':.1,'Cp':2.,
-               'TDC_AllTime_ResultValidReport':1.,'TDC_AllTime_MassFluxRefReport':5.,
+               'TDC_AllTime_CoefficientDefinedReport':1.,'TDC_AllTime_MassFluxRefReport':5.,
                'TDC_AllTime_DeltaT_BulkLengthReport':sign*2.,
                'TDC_AllTime_Exchange_A_WReport':sign*15.,
                'TDC_AllTime_Target_Advective_A_WReport':sign*9.,
@@ -126,7 +126,7 @@ class PhysicsRevisionTests(unittest.TestCase):
             terms=[evaluate(e['AllTime_TDC_'+name],v) for name in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder')]
             self.assertAlmostEqual(sum(terms),evaluate(e['AllTime_TDC_TotalHeatExchange'],v))
             self.assertAlmostEqual(sum(terms),15/(area*2*5*2))
-            v['TDC_AllTime_ResultValidReport']=0
+            v['TDC_AllTime_CoefficientDefinedReport']=0
             for name in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 self.assertEqual(evaluate(e['AllTime_TDC_'+name],v),0)
 

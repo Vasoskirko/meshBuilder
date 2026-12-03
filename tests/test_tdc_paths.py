@@ -55,13 +55,10 @@ class PathTests(unittest.TestCase):
     def test_target_switch_and_profile_preserve_measuring_methods(self):
         d=enable_tdc(self.dialog());lateral(d)
         d.tdc_target.setCurrentIndex(1)
-        # The internal Fuse cut is now another unknown: no silent zero/equivalence.
-        with self.assertRaisesRegex(ValueError,'неизвестный'):d.read_options()
-        for i,p in enumerate(d._tdc_rows):
-            if p['kind']=='fuse':
-                c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('reconstruct'))
-        with self.assertRaisesRegex(ValueError,'скалярное'):d.read_options()
-        d.tdc_reconstruction.setChecked(True);v=d.read_options()
+        # Other Fuse connections are reconstructed automatically, not treated as zero.
+        v=d.read_options()
+        self.assertTrue(v['workflow']['tdc_settings']['scalar_diffusion_confirmed'])
+        self.assertIn('reconstruct',v['workflow']['tdc_settings']['path_methods'].values())
         other=self.dialog();other.apply_options(v);self.assertEqual(other.read_options(),v)
         code=render_legacy_template(self.plan(d),v)
         self.assertIn('field("EffectiveConductivity")',code);self.assertIn('grad(${Temperature})',code)
@@ -69,10 +66,14 @@ class PathTests(unittest.TestCase):
         d.tdc_target.setCurrentIndex(0);self.assertNotIn('target',d._tdc_read()['path_methods'].values())
     def test_user_report_is_explicit_signed_watts_and_never_overwritten(self):
         d=enable_tdc(self.dialog());a,b=lateral(d)
-        for i,p in enumerate(d._tdc_rows):
-            if p['kind']=='periodic':
-                c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('report'));d.tdc_paths_table.cellWidget(i,4).setText('SidePower_'+str(p['source']))
-        v=d.read_options();code=render_legacy_template(self.plan(d),v)
+        # Legacy programmatic API still validates explicit signed report references.
+        v=d.read_options()
+        for path in self.plan(d)['paths']:
+            if path['kind']=='periodic':
+                v['workflow']['tdc_settings']['path_methods'][path['id']]='report'
+                v['workflow']['tdc_settings']['path_reports'][path['id']]='SidePower_'+str(path['source'])
+        plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data)
+        code=render_legacy_template(plan,v)
         self.assertIn('externalPower("Path_'+a[0]['id']+'_Out","SidePower_1")',code)
         self.assertIn('input.getUnits().equals(sim.getUnitsManager().getObject("W"))',code)
         self.assertNotIn('createReport(type)',code[code.index('private void externalPower'):])
@@ -86,12 +87,8 @@ class PathTests(unittest.TestCase):
         m=BundleModel(pitch=11.64);m.selected_subchannels={18,22,23};r=build_mesh_from_bundle_model(m,MeshParams(ni=15,nj=12,nz=2,z_len=.1))
         d=enable_tdc(StarCcmExportDialog(mesh_result=r,bundle_model=m));self.addCleanup(d.deleteLater)
         d._tdc_refresh()
-        with self.assertRaisesRegex(ValueError,'неизвестный'):d.read_options()
-        for i,p in enumerate(d._tdc_rows):
-            if p['neighbor']==3:
-                c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('report'));d.tdc_paths_table.cellWidget(i,4).setText('PowerToThird')
         v=d.read_options();p=self.plan(d)
-        self.assertTrue(any(x['neighbor']==3 and x['method']=='report' for x in p['paths']))
+        self.assertTrue(any(x['neighbor']==3 and x['method']=='reconstruct' for x in p['paths']))
         self.assertTrue(any('сосед · Sub3' in d.tdc_connections.item(i,1).text() for i in range(d.tdc_connections.rowCount())))
     def test_native_side_selector_executes_and_rejects_parent_and_ambiguity(self):
         import test_tmc_hybrid as jt
@@ -122,10 +119,7 @@ class Check {
         d=enable_tdc(self.dialog());lateral(d)
         variants=[(self.plan(d),d.read_options())]
         d.tdc_target.setCurrentIndex(1)
-        for i,p in enumerate(d._tdc_rows):
-            if p['kind']=='fuse':
-                c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('reconstruct'))
-        d.tdc_reconstruction.setChecked(True);variants.append((self.plan(d),d.read_options()))
+        variants.append((self.plan(d),d.read_options()))
         for plan,options in variants:
             with tempfile.TemporaryDirectory() as t:
                 root=Path(t);jt.write_stubs(root);(root/'macro').mkdir()

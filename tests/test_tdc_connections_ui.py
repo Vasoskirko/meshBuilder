@@ -24,13 +24,16 @@ class ConnectionUiTests(unittest.TestCase):
         t.selectRow(1);self.assertIn('Side_s',d.tdc_connection_details.text())
         self.assertEqual(d.read_options(),before)
         other=self.dialog();other.apply_options(before);self.assertEqual(other.read_options(),before)
-    def test_distinct_signed_report_names_survive_summary_refresh(self):
-        d=enable_tdc(self.dialog());lateral(d)
-        names={}
-        for i,p in enumerate(d._tdc_rows):
-            if p['kind']=='periodic':
-                c=d.tdc_paths_table.cellWidget(i,3);c.setCurrentIndex(c.findData('report'))
-                name='Power_'+str(p['source']);d.tdc_paths_table.cellWidget(i,4).setText(name);names[p['id']]=name
-        before=d.read_options();d._tdc_refresh();self.assertEqual(d.read_options(),before)
-        self.assertEqual(before['workflow']['tdc_settings']['path_reports'],names)
-        self.assertIn('отчёты мощности',d.tdc_connections.item(1,2).text())
+    def test_legacy_manual_profile_is_normalized_to_readonly_measurements(self):
+        d=enable_tdc(self.dialog());lateral(d);before=d.read_options()
+        legacy=d.read_options()
+        path=next(p for p in d._tdc_rows if p['kind']=='periodic')
+        legacy['workflow']['tdc_settings']['path_methods'][path['id']]='report'
+        legacy['workflow']['tdc_settings']['path_reports'][path['id']]='OldSidePower'
+        d.apply_options(legacy)
+        self.assertEqual(d.read_options(),before)
+        self.assertIn('заменены автоматическими',d.tdc_status.text())
+        self.assertEqual(d.tdc_paths_table.columnCount(),4)
+        for row in range(d.tdc_paths_table.rowCount()):
+            self.assertIsNone(d.tdc_paths_table.cellWidget(row,3))
+            self.assertFalse(d.tdc_paths_table.item(row,3).flags() & Qt.ItemIsEditable)
