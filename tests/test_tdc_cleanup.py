@@ -32,13 +32,16 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(stats['windows'],1);self.assertEqual(stats['energy_snapshots'],0)
         self.assertEqual(stats['target_field_means'],2)
 
-    def test_public_names_and_shared_signal_are_explicit(self):
+    def test_public_names_and_native_statistics_are_explicit(self):
         d=fixture.enable_tdc(self.dialog());d.rb_wall_rod.setChecked(True)
         code=render_native_controller(self.plan(d),d.read_options())
         for name in ('Heating_All_Theory','Volume_All','AllTime_TDC_TotalHeatExchange','AllTime_TDC_FluctuatingMixing'):
             self.assertIn('"'+name+'"',code)
         self.assertNotIn('TDC_Candidate',code)
-        self.assertIn('ff("ReportSignal_"+input.getPresentationName()',code)
+        self.assertNotIn('ReportSignal_',code)
+        self.assertNotIn('carrier=Collections.singletonList',code)
+        self.assertIn('StatisticsReport result=report(name,StatisticsReport.class)',code)
+        self.assertIn('result.setMonitor(monitor)',code)
         self.assertNotIn('ff("Scalar_"+name',code)
         self.assertIn('nativeFolder(call(sim.getReportManager(),"getGroupsManager"),"Geometry")',code)
         self.assertIn('if(!borrowRodArea("HeatArea_rod_s1",1,one))',code)

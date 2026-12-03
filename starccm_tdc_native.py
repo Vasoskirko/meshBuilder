@@ -1,12 +1,13 @@
 """Setup-only TDC using native FieldMeanMonitor windows; no Action runner.
 
-Scalar report signals are uniform fields averaged on a single existing rod
-boundary. This preserves instantaneous products/ratios while avoiding one copy
-of each scalar signal per cell of the complete CFD volume.
+Scalar measurements use native StatisticsReport means of ReportMonitor histories.
+A one-step start event excludes warmup; the source stops at the interval end.
+FieldMeanMonitor remains only for real spatial fields, not scalar carriers.
 """
 import json,re,hashlib
 from starccm_native_averages import SUPPORT as MEANS_SUPPORT,emit,windows,selected_fields
 from starccm_tdc_statistics import SCHEMA,scalar_signals
+from starccm_tdc_report_statistics import SUPPORT as REPORT_STATS_SUPPORT,replace_temperature_chain
 from starccm_tdc_physics import measured_heating,guarded,component_results,SUPPORT as PHYSICS_SUPPORT
 
 
@@ -19,6 +20,7 @@ def render_native_controller(plan,options):
     source=render_legacy_template(plan,options)
     source='\n'.join(line for line in source.split('\n') if not any('volume("'+side+'_SensibleEnergy"' in line for side in 'AB'))
     source=measured_heating(source,plan,options['inter_fuse'])
+    source=replace_temperature_chain(source,plan)
     source='\n'.join(line for line in source.split('\n') if 'expression("qvSource",' not in line)
     for index,side in enumerate('AB'):
         old=next(line for line in source.split('\n') if f'expression("{side}_VolumeSource",' in line)
@@ -66,7 +68,7 @@ def render_native_controller(plan,options):
         createMonitors();''',1)
     # The configured report set is reused; setup builds its entire native schedule.
     support=MEANS_SUPPORT.replace('own(sim,','own(')
-    source=source[:-1]+support+SUPPORT+PHYSICS_SUPPORT+'\n}'
+    source=source[:-1]+support+SUPPORT+REPORT_STATS_SUPPORT+PHYSICS_SUPPORT+'\n}'
     periods=windows(plan['time'])
     signature=hashlib.sha256(json.dumps(dict(statistics_schema=SCHEMA,options=options,area=plan['area'],a=plan['a'],b=plan['b'],height=plan['height'],paths=plan['paths']),sort_keys=True,default=str).encode()).hexdigest()
     setup=[]
@@ -82,11 +84,13 @@ def render_native_controller(plan,options):
         '        for(String name:new String[]{"N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end"})required(sim.get(GlobalParameterManager.class),name,ScalarGlobalParameter.class);',
         '        preflightGeometry();configureReports();auditGeometry();',
         '        List<NamedObject> meanWalls=new ArrayList<>();for(List<Boundary> row:walls)for(Boundary b:row)if(!meanWalls.contains(b))meanWalls.add(b);',
-        '        if(meanWalls.isEmpty())throw new IllegalStateException("Native scalar means require a nonempty rod boundary");',
-        '        List<NamedObject> carrier=Collections.singletonList(meanWalls.get(0));']+setup
+        ]+setup
     for period in periods:
         key=period['name'];stop='${t_end}'
-        execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+(signal.getPresentationName().startsWith(P)?signal.getPresentationName().substring(P.length()):signal.getPresentationName()),signal,carrier,window_{key});')
+        execute.append(f'        LogicUpdateEvent history_{key}=averagingWindow(sim,meanClock,"ReportHistory_{key}","0","${{t_end}}+1e-8*${{timeStep}}");')
+        first='ceil((${t_statistic}+1e-8*${timeStep})/${timeStep})*${timeStep}'
+        execute.append(f'        LogicUpdateEvent first_{key}=averagingWindow(sim,meanClock,"StatisticsStart_{key}",{json.dumps("("+first+")-0.25*${timeStep}")},{json.dumps("("+first+")+0.25*${timeStep}")});')
+        execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+signal.getPresentationName().substring(P.length()),signal,history_{key},first_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
         # Preserve readable window names without averaging fixed reference values
         # or known-zero sides. These aliases are expressions, not FieldMean chains.
@@ -163,14 +167,6 @@ SUPPORT=r'''
         Object previous=find(sim.getFieldFunctionManager(),name);
         if(previous!=null){if(!(previous instanceof UserFieldFunction)||!managed((NamedObject)previous)||!normalized(((UserFieldFunction)previous).getDefinition()).equals(normalized(definition)))throw new IllegalStateException("Field collision: "+name);return (UserFieldFunction)previous;}
         UserFieldFunction f=sim.getFieldFunctionManager().createFieldFunction();f.setPresentationName(name);f.setFunctionName(name);f.setSyncName(true);f.setDefinition(definition);own(f);return f;
-    }
-    private void scalarMean(String name,Report input,List<NamedObject> carrier,LogicUpdateEvent event) {
-        Dimensions dimensions=sampleDimensions(input.getPresentationName());
-        UserFieldFunction signal=ff("ReportSignal_"+input.getPresentationName(),"${"+input.getPresentationName()+"Report}",dimensions);
-        String monitorName="Mean_"+P+name;
-        scheduledMean(sim,monitorName,signal,carrier,event);
-        AreaAverageReport result=report(name,AreaAverageReport.class);result.setFieldFunction(field(monitorName+"Monitor"));
-        result.getParts().setQuery(null);result.getParts().setObjects(carrier);
     }
     private ReportMonitor scheduledReportMonitor(String name,Object event) {
         Report report=(Report)required(sim.getReportManager(),P+name,Report.class);

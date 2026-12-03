@@ -77,8 +77,12 @@ def write_stubs(root):
     for n,body in common.items():put('star.common',n,body,extends.get(n))
     put('star.base.report','FieldMeanMonitor',field_mean_body,'star.common.Monitor')
     put('star.base.report','Report','public star.common.Units getUnits(){return null;} public double getReportMonitorValue(){return 0;} public star.common.ReportMonitor createMonitor(){return null;}','star.base.neo.NamedObject')
-    for n in ('SurfaceIntegralReport','VolumeIntegralReport','VolumeAverageReport','AreaAverageReport','MassFlowAverageReport','MaxReport'):
+    for n in ('SurfaceIntegralReport','VolumeIntegralReport','VolumeAverageReport','AreaAverageReport','MaxReport'):
         put('star.base.report',n,'public void setFieldFunction(star.common.FieldFunction f){} public star.common.Parts getParts(){return null;}','Report')
+    put('star.flow','MassFlowAverageReport','public void setFieldFunction(FieldFunction f){} public Parts getParts(){return null;} public void setSignedMassFlow(boolean b){}','star.base.report.Report')
+    put('star.base.report','StatisticsReport','public void setMonitor(ReportMonitor m){} public SampleFilterManager getSampleFilterManager(){return null;}','Report')
+    put('star.base.report','SampleFilterManager','public Object getObject(String name){return null;}')
+    put('star.base.report','AllSamplesFilter','public void setUpdateEvent(LogicUpdateEvent e){} public void setUpdateEvent(FrequencyMonitorUpdateEvent e){} public void setIncludeStartEventSample(boolean b){}')
     put('star.base.report','ExpressionReport','public void setDimensions(star.common.Dimensions d){} public void setDefinition(String s){} public String getDefinition(){return "";}','Report')
     put('star.energy','HeatTransferReport','public star.common.Parts getParts(){return null;}','star.base.report.Report')
     for n,types in [('WallThermalOption','HEAT_FLUX'),('EnergyUserVolumeSourceOption','VOLUMETRIC_HEAT_SOURCE')]:

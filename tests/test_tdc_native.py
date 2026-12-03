@@ -25,7 +25,7 @@ class NativeTdcTests(unittest.TestCase):
             self.assertIn(name+'_TDC_TotalHeatExchange',code)
             self.assertIn(name+'_CoefficientDefined',code)
         self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
-        self.assertIn('field(monitorName+"Monitor")',code)
+        self.assertIn('filter.setIncludeStartEventSample(true)',code);self.assertNotIn('ReportSignal_',code)
         self.assertIn('scheduledReportMonitor("Live_TDC_Provisional",window_AllTime)',code)
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertIn('report("CFL_Max",MaxReport.class)',code)
@@ -118,36 +118,37 @@ class NativeTdcTests(unittest.TestCase):
                 r=subprocess.run(command+[str(root/'classes')]+[str(p) for p in root.rglob('*.java')],capture_output=True,text=True,timeout=60)
                 self.assertEqual(r.returncode,0,r.stdout+r.stderr)
 
-    def test_scalar_mean_keeps_product_and_is_independent_of_carrier_area(self):
+    def test_native_statistics_samples_only_window_and_keeps_first_product(self):
         import test_tmc_hybrid as jt
         _,java=jt.compiler()
         if not java:self.skipTest('JDK unavailable; not Siemens SDK')
         code,d=self.code();marker='EXTRACTED';changed=replace_method(code,'scalarMean',marker);start=changed.index(marker);suffix=changed[start+len(marker):];method=code[start:len(code)-len(suffix)]
-        source=r'''import java.util.*;import java.util.function.DoubleSupplier;
-class CheckScalarMean {
- static String P="TDC_";static class Dimensions {}static class NamedObject {String name;String getPresentationName(){return name;}}
- static class Report extends NamedObject {double value;}
- static class FieldFunction {DoubleSupplier value;FieldFunction(DoubleSupplier v){value=v;}}
- static class UserFieldFunction extends FieldFunction {UserFieldFunction(DoubleSupplier v){super(v);}}
- static class Parts {List<?> parts;Object query;void setQuery(Object q){query=q;}void setObjects(List<?> p){parts=p;}}
- static class AreaAverageReport extends Report {FieldFunction f;Parts parts=new Parts();void setFieldFunction(FieldFunction x){f=x;}Parts getParts(){return parts;}}
- static class LogicUpdateEvent {}
- static class Mean {FieldFunction input;double sum;int n;Mean(FieldFunction f){input=f;}void sample(){sum+=input.value.getAsDouble();n++;}double value(){return sum/n;}}
- Object sim=new Object();Map<String,Report> reports=new HashMap<>();Map<String,Mean> means=new HashMap<>();String definition;
- Dimensions sampleDimensions(String name){return new Dimensions();}
- UserFieldFunction ff(String name,String text,Dimensions d){definition=text;String input=text.substring(2,text.length()-7);return new UserFieldFunction(()->reports.get(input).value);}
- void scheduledMean(Object s,String name,FieldFunction input,List<NamedObject> carrier,LogicUpdateEvent event){means.put(name,new Mean(input));}
- FieldFunction field(String name){return new FieldFunction(()->means.get(name.substring(0,name.length()-7)).value());}
- <T extends Report>T report(String name,Class<T> type){AreaAverageReport r=new AreaAverageReport();r.name=P+name;reports.put(r.name,r);return type.cast(r);}
- METHOD
- public static void main(String[] args){for(int size:new int[]{1,1000}){CheckScalarMean c=new CheckScalarMean();Report input=new Report();input.name="TDC_Input";c.reports.put(input.name,input);List<NamedObject> carrier=new ArrayList<>();for(int i=0;i<size;i++)carrier.add(new NamedObject());c.scalarMean("AllTime_Input",input,carrier,new LogicUpdateEvent());
- input.value=1.*1.;c.means.values().forEach(Mean::sample);input.value=3.*5.;c.means.values().forEach(Mean::sample);
- AreaAverageReport result=(AreaAverageReport)c.reports.get("TDC_AllTime_Input");
- if(result.f.value.getAsDouble()!=8.||result.parts.parts!=carrier||!c.definition.equals("${TDC_InputReport}"))throw new AssertionError("not mean of instantaneous product / wrong reference");
- if(result.f.value.getAsDouble()==((1.+3.)/2)*((1.+5.)/2))throw new AssertionError("product of separate means substituted");
- }}}
-'''.replace('METHOD',method)
+        source=Path('tests/fixtures/star_report_statistics_harness.java').read_text().replace('METHOD',method)
         with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/'CheckScalarMean.java';path.write_text(source)
+            path=Path(tmp)/'CheckReportStatistics.java';path.write_text(source)
             r=subprocess.run([java,str(path)],capture_output=True,text=True,timeout=60)
             self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+
+    def test_bulk_temperature_uses_signed_native_average_and_only_end_mass_reports(self):
+        code,d=self.code();n=self.plan(d)['settings']['sections']
+        self.assertIn('result.setSignedMassFlow(true)',code)
+        self.assertIn('result.setFieldFunction(field("Temperature"))',code)
+        self.assertNotIn('TemperatureFlux',code);self.assertNotIn('TemperatureMassFluxZ',code)
+        for side in 'AB':
+            for k in range(n):
+                self.assertIn(f'bulkTemperature("{side}_z{k}_TemperatureBulk",',code)
+                present=f'surface("{side}_z{k}_MassFlow",' in code
+                self.assertEqual(present,k in (0,n-1))
+
+    def test_statistics_start_event_covers_only_first_step_for_unaligned_runup(self):
+        import math
+        code,_=self.code()
+        self.assertIn('"StatisticsStart_AllTime"',code)
+        self.assertIn('signal,history_AllTime,first_AllTime',code)
+        for start,stop,dt in ((.2,.5,.1),(.25,.55,.1),(0.,.3,.1)):
+            lower=start+1e-8*dt;upper=stop+1e-8*dt
+            first=math.ceil(lower/dt)*dt
+            samples=[k*dt for k in range(10) if lower<=k*dt<=upper]
+            triggers=[t for t in samples if first-.25*dt<=t<=first+.25*dt]
+            self.assertEqual(len(triggers),1)
+            self.assertAlmostEqual(triggers[0],samples[0])

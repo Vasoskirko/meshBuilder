@@ -41,7 +41,7 @@ class CompactStatisticsTests(unittest.TestCase):
         self.assertEqual(manifest['energy_snapshots'],0)
         self.assertEqual(manifest['field_means'],10)
         self.assertEqual(manifest['target_field_means'],2)
-        self.assertEqual(manifest['total_field_mean_monitors'],24)
+        self.assertEqual(manifest['total_field_mean_monitors'],12)
 
     def test_zero_sides_are_direct_constants_and_not_sampled(self):
         d=self.configured(False);p=self.plan(d);o=d.read_options()

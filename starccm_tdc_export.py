@@ -351,7 +351,7 @@ AllTime_Exchange_A_W=mean(A_Exchange_NoStorage)-mean(A_OtherOut), для B пр�
 Итог: TDC_AllTime_TDC_TotalHeatExchange; сумма пульсационного переноса: TDC_AllTime_TDC_FluctuatingMixing (при разложении).
 Вклады: TDC_MeanFlow, TDC_Resolved, TDC_Molecular, TDC_Modeled; BalanceRemainder — проверка незамыкания, не механизм.
 Итог читать после Result_AllTime. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
-ReportSignal_* — служебные поля для осреднения мгновенных скалярных отчётов; каждый сигнал переиспользуется.
+Скалярные средние: Statistics Report (Mean, All samples) от Report Monitor, обновляемого до t_end; разгон исключается стартовым фильтром статистики. StatisticsStart задаёт первый шаг, IncludeStartEventSample=true. ReportSignal и поверхность-носитель rod1 не создаются. Температуры сечений: Mass Flow Average с Signed Mass Flow=true. Проверьте первый/последний отсчёт и отсутствие сброса в настоящей STAR.
 Heating_All_Theory — диагностическое q*S; измеренный нагрев баланса — минус интеграл BoundaryHeatFlux. Сток задаётся только первым макросом; TDC измеряет UserSpecifiedEnergySource и не изменяет источник.
 Volume_All находится в Geometry вне TDC, если не переиспользован существующий совпадающий объём.
 Шаг timeStep постоянный; временные границы, физику и источники после начала сбора не менять.

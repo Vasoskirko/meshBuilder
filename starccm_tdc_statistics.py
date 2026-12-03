@@ -1,11 +1,11 @@
-"""Explicit native TDC scalar statistics; independent of ordinary plot monitors.
+"""Explicit native TDC statistics; source histories may also feed ordinary plots.
 
 One registry is used by Java generation, metadata and regression checks.
 Constants, energy inventories and unrelated import-macro reports are not means.
 Only one AllTime window is collected; storage correction is deliberately omitted.
 """
 
-SCHEMA = 'automatic-basic-tdc-v10'
+SCHEMA = 'native-report-statistics-v11'
 
 
 def scalar_signals(plan, fuse):
@@ -31,7 +31,7 @@ def statistics_manifest(plan, options):
     target_fields = (2 if options['inter_fuse'] else 4) * windows if plan['settings']['target_components'] else 0
     snapshots = 0
     return dict(storage_correction=False,stationary_mean_assumed=True,schema=SCHEMA, scalar_signals=list(signals), windows=windows,
-                scalar_means=len(signals) * windows, field_means=fields,
+                scalar_means=len(signals) * windows, statistics_reports=len(signals) * windows, field_means=fields,
                 target_field_means=target_fields,
                 energy_snapshots=snapshots,
-                total_field_mean_monitors=len(signals) * windows + fields + target_fields + snapshots)
+                total_field_mean_monitors=fields + target_fields + snapshots)
