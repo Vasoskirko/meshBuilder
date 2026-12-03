@@ -10,11 +10,8 @@ CORE_WIDGETS=dict(local_core_growth='core_growth',local_core_size='core_max_size
 
 def targets(panel):
     if panel.scope_mode!='block':return []
-    ids=[]
-    for item in panel.tree_blocks.selectedItems():
-        data=item.data(0,Qt.UserRole)
-        if data and data[0]=='block':ids.append(data[1])
-    return sorted(set(ids)) or ([panel.combo_blocks.currentData()] if panel.combo_blocks.currentData() is not None else [])
+    ids=targets_for_tree(panel)
+    return ids or ([panel.combo_blocks.currentData()] if panel.combo_blocks.currentData() is not None else [])
 
 
 def effective(panel,gid):
@@ -40,6 +37,8 @@ def save(panel,explicit=()):
     p=panel.read_params();panel.sync_global_axial(p);w=panel.parent_window
     baseline=getattr(panel,'_display_params',p)
     changed={k:v for k,v in asdict(p).items() if v!=getattr(baseline,k) or k in explicit}
+    # Height edits are global, even when a subchannel or block is selected.
+    for key in ('z_len','nz'):changed.pop(key,None)
     from mesh_project import merge_project_inputs
     if panel.scope_mode=='all':w.base_params=merge_project_inputs(w.base_params,p)
     elif panel.scope_mode=='template':
@@ -107,20 +106,13 @@ def load_core(panel,p):
 
 
 def selected(panel):
-    if panel.updating:return
-    ids=targets_for_tree(panel)
-    if not ids:return
-    blockers=[QSignalBlocker(panel.radio_block),QSignalBlocker(panel.radio_all),QSignalBlocker(panel.radio_template),QSignalBlocker(panel.combo_blocks)]
-    panel.scope_mode='block';panel.radio_block.setChecked(True)
-    panel.combo_blocks.setCurrentIndex(panel.combo_blocks.findData(ids[0]))
-    del blockers
-    panel.load_active_scope_to_ui()
-    panel.parent_window.highlight_mesh_block(ids[0])
+    from bundle_mesh_selection import select_tree
+    select_tree(panel)
 
 
 def targets_for_tree(panel):
-    return sorted({item.data(0,Qt.UserRole)[1] for item in panel.tree_blocks.selectedItems()
-                   if item.data(0,Qt.UserRole) and item.data(0,Qt.UserRole)[0]=='block'})
+    from bundle_mesh_selection import selected_ids
+    return selected_ids(panel)
 
 
 def mixed_description(panel):

@@ -363,7 +363,7 @@ class BundleBuilderUiMixin:
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
-        splitter.setSizes([420, 760, 260])
+        splitter.setSizes([400, 700, 340])
         self.workspace_splitter.addWidget(output_widget)
         self.workspace_splitter.setStretchFactor(0, 1)
         self.workspace_splitter.setStretchFactor(1, 0)

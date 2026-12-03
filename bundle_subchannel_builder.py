@@ -866,6 +866,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             p.combo_templates.setCurrentIndex(p.combo_templates.findData(view['template']))
             p.combo_blocks.setCurrentIndex(p.combo_blocks.findData(view['block']))
             p.scope_mode=view['scope'];getattr(p,'radio_'+p.scope_mode).setChecked(True)
+            from bundle_mesh_selection import restore_selection
+            restore_selection(p)
             p.load_active_scope_to_ui()
             p.yplus_saved_state=deepcopy(project.data['calculator'])
             self.star_export_options=deepcopy(project.data['export'])
@@ -1427,7 +1429,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.ax_mesh.add_collection(LineCollection(lines, colors=c, linewidths=0.5, alpha=0.85))
 
             gid = k + 1
-            is_active = gid in self.mesh_subpanel.selected_block_ids() if self.mesh_subpanel.scope_mode=="block" else self.highlighted_block_id == gid
+            is_active = gid in self.mesh_subpanel.selected_block_ids() if self.mesh_subpanel.scope_mode in ('block','template') else self.highlighted_block_id == gid
             is_custom = gid in self.block_custom_configs
             tid = self.get_template_for_block(gid)
             has_tmpl = tid in self.template_configs
@@ -1464,7 +1466,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.configure_mesh_axes()
         from mesh_interface_overlay import draw_interface_overlay
         draw_interface_overlay(self.ax_mesh,res,
-            selected=bool(self.mesh_subpanel.selected_block_ids()) if self.mesh_subpanel.scope_mode=='block' else self.highlighted_block_id is not None,
+            selected=bool(self.mesh_subpanel.selected_block_ids()) if self.mesh_subpanel.scope_mode in ('block','template') else self.highlighted_block_id is not None,
             custom=bool(self.block_custom_configs))
         self.draw_mesh_diagnostics()
         self.canvas_mesh.draw_idle()
