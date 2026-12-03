@@ -14,7 +14,7 @@ class GlobalNiTests(unittest.TestCase):
         w.model.selected_subchannels={next(i for i,s in w.model.subchannels.items() if s.sub_type=='interior')}
         w.switch_to_mesh_mode()
         return w
-    def test_global_default_ni_preserves_local_overrides_and_rebuilds(self):
+    def test_model_ni_unifies_the_field_preserves_other_overrides_and_rebuilds(self):
         w=self.window();p=w.mesh_subpanel
         w.base_params=replace(w.base_params,ni=8,nj=10,nz=2,law='uniform',mode='shape_count')
         tid=p.combo_templates.currentData();gid=p.combo_blocks.currentData()
@@ -23,12 +23,14 @@ class GlobalNiTests(unittest.TestCase):
         p.radio_all.setChecked(True);p.load_active_scope_to_ui()
         p.fields['ni'].setValue(12)
         self.assertEqual(w.base_params.ni,12)
-        self.assertEqual(w.template_configs[tid].ni,8)
-        self.assertEqual(w.block_custom_configs[gid].ni,8)
+        self.assertEqual(w.template_configs[tid].ni,12)
+        self.assertEqual(w.block_custom_configs[gid].ni,12)
+        self.assertEqual(w.template_configs[tid].h1,3e-6)
         self.assertEqual(w.block_custom_configs[gid].h1,4e-6)
         with patch('bundle_subchannel_builder.QMessageBox.critical') as error:
             w.on_build_multiblock_mesh();error.assert_not_called()
         self.assertTrue(w.can_export_mesh())
+        self.assertTrue(all(x.shape[0]==12 for x,y in w.current_mesh_result.blocks))
     def test_old_mismatch_load_and_all_reset_recover(self):
         w=self.window();p=w.mesh_subpanel
         gid=p.combo_blocks.currentData();tid=p.combo_templates.currentData()
