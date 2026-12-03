@@ -47,6 +47,10 @@ def public_names(source,plan,options):
     for old,new in [('SensibleEnergyDensity','ThermalEnergyDensity'),('SensibleFluxZ','AxialThermalFlux'),
                     ('MassFluxZ','AxialMassFlux'),('One','GeometryOne'),('CFL_Max','CFL_Max'),
                     ('CFL_VolumeMean','CFL_VolumeMean'),('Heating_All','Heating_All_Theory'),('Volume_All','Volume_All')]:add(old,new)
+    # The import macro's MassFlux uses the local Density field. Reconstruction
+    # deliberately uses the rho parameter; do not conflate these definitions.
+    add('Target_MassFlux',gap+'_MassFlux_ReferenceDensity')
+    add('Target_AbsMassFlux',gap+'_AbsMassFlux_ReferenceDensity')
     for old in sorted(raw):
         if 'TDC_'+old in names:continue
         if old.startswith(gap+'_'):add(old,old)
