@@ -128,6 +128,7 @@ def mixed_description(panel):
     if len(ids)<2:return ''
     values=[asdict(effective(panel,gid)) for gid in ids]
     names=dict(ni='ni',nj='число ячеек по нормали',h1='первый шаг',hmax='предельный шаг',law='закон',mode='способ задания',shape='параметр роста',wall_layers='слои призмы',layer_thickness='толщина слоя',layer_growth='рост слоя',local_core_mode='режим ядра',local_core_layers='слои ядра',local_core_transition='переход в ядро',local_core_growth='рост ядра',local_core_size='шаг ядра')
+    names.update(azimuth_law='азимутальный закон',azimuth_focus='направление сгущения',azimuth_strength='азимутальный параметр')
     mixed=[label for k,label in names.items() if any(v[k]!=values[0][k] for v in values[1:])]
     return f'Выбрано блоков: {len(ids)}. Меняются только отредактированные поля. '+('Разные значения: '+', '.join(mixed) if mixed else 'Значения одинаковы.')
 

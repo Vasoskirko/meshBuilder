@@ -166,10 +166,12 @@ def hermite_tfi_rays(arc, opposite, s_norm, stiffness=0.45):
 def _build_sector_block(c_rod, r_rod, theta_start, theta_end, pt_O, pt_M, p, flip=False, auto_fill_core=False, hermite_tfi=False):
     ni = p.ni
     t_start, t_end = _unwrap_angle(theta_start, theta_end)
-    theta = np.linspace(t_start, t_end, ni)
+    from mesh_azimuth import nodes as azimuth_nodes
+    u=azimuth_nodes(p)
+    theta = np.linspace(t_start, t_end, ni) if p.azimuth_law=='uniform' else t_start+(t_end-t_start)*u
     arc = c_rod + r_rod * np.column_stack((np.cos(theta), np.sin(theta)))
 
-    opposite = pt_O + np.linspace(0, 1, ni)[:, None] * (pt_M - pt_O)
+    opposite = pt_O + u[:, None] * (pt_M - pt_O)
     return _build_wall_block(arc,opposite,p,flip,auto_fill_core,hermite_tfi,
                              abs(t_end-t_start)*r_rod/max(1,ni-1))
 

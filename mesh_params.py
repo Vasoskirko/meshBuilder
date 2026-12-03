@@ -122,8 +122,13 @@ class MeshParams:
     local_core_layers: int = 20
     local_core_transition: float = 1.1
     local_core_hermite: bool = False
+    azimuth_law: str = "uniform"
+    azimuth_focus: str = "gap"
+    azimuth_strength: float = 1.05
 
     def validate(self):
+        from mesh_azimuth import validate as validate_azimuth
+        validate_azimuth(self)
         if self.local_core_mode not in ('inherit','controlled_growth','aspect_alignment','fixed_count'):
             raise ValueError('Неизвестный локальный режим ядра')
         if (not np.isfinite(self.local_core_growth) or not 1<=self.local_core_growth<=100 or

@@ -165,6 +165,10 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         self.lbl_azimuth_step = QLabel(self)
         b_geom.addWidget(self.lbl_azimuth_step)
+        from mesh_azimuth_ui import AzimuthControls
+        self.azimuth=AzimuthControls(self)
+        self.azimuth.changed.connect(self.on_field_changed)
+        b_geom.addWidget(self.azimuth)
 
         layout.addWidget(grp_geom)
 
@@ -577,6 +581,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
                         ar_center = plat_max / max(ds_min, 1e-12)
                         est_lines.append(f"аспект ячейки в центре ≈ {ar_center:.1f} : 1 "
                                          f"(шаг по лучу {plat_max*scale:.{nd}f} / поперёк {ds_min*scale:.{nd}f} {unit_lbl})")
+                        if self.azimuth.law.currentData()!='uniform':
+                            est_lines.append('Для неравномерного азимута это оценка по среднему поперечному шагу.')
                         if ar_center > 1.6:
                             warn = (f"ячейки в центре вытянуты (≈{ar_center:.1f}:1). Чтобы приблизить к 1:1 — "
                                     + ("увеличьте заданное число слоёв или скорректируйте поперечное разбиение." if cmode == "fixed_count" else
@@ -610,7 +616,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         except Exception:
             pass
 
-    def on_field_changed(self):
+    def on_field_changed(self, azimuth_key=None):
         if self.updating:
             return
         self.update_live_advisor_hint()
@@ -621,6 +627,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
             explicit={mapping.get(key,key) for key,widget in self.fields.items() if widget is sender}
             if sender is self.law or sender is self.hyper_func:explicit.add('law')
             if sender is self.goal:explicit.add('mode')
+            if isinstance(azimuth_key,str) and azimuth_key.startswith('azimuth_'):explicit.add(azimuth_key)
             self.save_current_ui_to_active_scope(explicit)
         except ValueError as exc:
             self.parent_window.validate_mesh_inputs()
@@ -657,6 +664,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
                 self.lbl_azimuth_step.setText(
                     evaluate_azimuth_hint_for_assembly(ni_val, rods_d, unit=self.cell_unit, uscale=1.0 / UNITS[self.cell_unit])
                 )
+            if self.azimuth.law.currentData()!='uniform':
+                self.lbl_azimuth_step.setText('Средний шаг: '+self.lbl_azimuth_step.text()+'\nПри сгущении размеры неодинаковы; проверяйте их на построенной сетке.')
         except Exception:
             pass
 
@@ -745,7 +754,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
                 with QSignalBlocker(w):w.setValue(value)
                 restore.append((w,edit))
         try:
-            p=self._read_wall_params()
+            p=mc.replace(self._read_wall_params(),**self.azimuth.values())
             source=getattr(self,'_loaded_params',self.parent_window.base_params)
             return mc.replace(p,**{k:getattr(source,k) for k in DEFAULTS})
         finally:
@@ -811,6 +820,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
     def apply_params(self, p):
         self.updating = True
         try:
+            self.azimuth.load(p)
             self.fields["z_len"].setValue(p.z_len)
             self.fields["ni"].setValue(p.ni)
             self.fields["nz"].setValue(p.nz)

@@ -1,6 +1,7 @@
 """Geometry-only medial curves for the common shell-subchannel mesh engine."""
 from functools import lru_cache
 import numpy as np
+from mesh_azimuth import parameter
 from scipy.optimize import root, brentq
 
 DEFAULTS = dict(partition='current', corner_divisions=1)
@@ -104,12 +105,12 @@ def curved_layout(model,sid):
     for pts,dist,lo,hi,roles,wall_ends,x0,x1,segment in curves:
         for role,origin,radius in roles:
             def sample_pair(count,pts=pts,dist=dist,lo=lo,hi=hi,origin=origin,radius=radius,wall_ends=wall_ends,x0=x0,x1=x1):
-                u=np.linspace(lo,hi,count)
+                u=np.linspace(lo,hi,count) if np.ndim(count)==0 else lo+(hi-lo)*parameter(count)
                 mid=np.c_[np.interp(u,dist,pts[:,0]),np.interp(u,dist,pts[:,1])]
                 if origin is None:
                     xx=mid[:,0]
                     if wall_ends is not None:xx=wall_ends[0]+(wall_ends[1]-wall_ends[0])*(xx-x0)/(x1-x0)
-                    arc=np.c_[xx,np.full(count,H)]
+                    arc=np.c_[xx,np.full(len(u),H)]
                 else:
                     v=mid-np.array([origin,0.]);arc=np.array([origin,0.])+radius*v/np.linalg.norm(v,axis=1)[:,None]
                 arc,mid=world(arc),world(mid)
@@ -120,6 +121,7 @@ def curved_layout(model,sid):
             def opposite_sample(count,fn=sample_pair):return fn(count)[1]
             rid=-1 if origin is None else rods[0 if origin==0 else 1].rod_id
             rows.append(dict(sample=sample,opposite_sample=opposite_sample,opposite=opposite_sample(2),reverse=False,
-                             rod_id=rid,wall_side=sub.wall_side,role=role,segment=segment))
+                             rod_id=rid,wall_side=sub.wall_side,role=role,segment=segment,
+                             azimuth_reversed=role in (0,3,4,5)))
     rows.sort(key=lambda row:(row['role'],row['segment']))
     return rows,world(C)
