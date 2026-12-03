@@ -43,7 +43,7 @@ class ReportScopeRevisionTests(unittest.TestCase):
         import test_unified_tdc
         d=test_unified_tdc.enable_tdc(self.dialog());self.heat(d)
         d.boundary_selection_mode.setCurrentIndex(1);d.surface_a.setCurrentIndex(d.surface_a.findData('Inlet'));d.surface_b.setCurrentIndex(d.surface_b.findData('Outlet'));d.surface_condition.setCurrentIndex(d.surface_condition.findData('fully_developed'))
-        d.boundary_sink_enabled.setChecked(True);d.boundary_sink.setValue(3456.);d.add_surface_pair()
+        d.boundary_sink_auto.setChecked(False);d.boundary_sink_enabled.setChecked(True);d.boundary_sink.setValue(3456.);d.add_surface_pair()
         self.assertIn('сохранено',d.surface_status.text());v=d.read_options();self.assertEqual(v['workflow']['boundary_pairs'][0]['volume_sink'],3456.)
         first=self.macro(d);self.assertIn('setValue(-3456)',first)
         p=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);addon=render_controller(p,v)

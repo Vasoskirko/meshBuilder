@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QForm
     QGroupBox,QLabel,QComboBox,QToolButton,QPushButton,QCheckBox,QTableWidget,
     QTableWidgetItem,QHeaderView,QSplitter,QMessageBox,QSizePolicy)
 from number_field import NumberField
+from starccm_boundary_editor import LABELS,heat_sink,edit_assignment
 from starccm_surface_catalog import surface_catalog,validate_pairs
 from starccm_surface_preview import SurfacePreview
 
@@ -46,7 +47,7 @@ def install_compact(d):
     files.addWidget(d.file_size_label);files.addStretch();files.addWidget(d.chk_group_objects);mesh.addLayout(files)
     d.file_size_label.setText(d.file_size_label.text().split('\n')[0]);d.file_size_label.setWordWrap(False);d.file_size_label.setToolTip('Оценка объёма ASCII-файла на диске, не оперативной памяти. Общие узлы записываются для каждого блока отдельно.')
     d.chk_import.setToolTip(d.chk_import.text());d.chk_import.setText('Импорт Plot3D');d.chk_import.show();files.insertWidget(4,d.chk_import)
-    splitter=QSplitter(Qt.Horizontal);mesh.addWidget(splitter,1)
+    splitter=QSplitter(Qt.Horizontal);mesh.addWidget(splitter,0,Qt.AlignTop)
     controls=QWidget();cl=QVBoxLayout(controls);cl.setContentsMargins(0,0,6,0);cl.setSpacing(6);controls.setMaximumWidth(390);splitter.addWidget(controls)
     topology,tl=box('Топология');cl.addWidget(topology)
     form=QFormLayout();tl.addLayout(form)
@@ -64,16 +65,18 @@ def install_compact(d):
     form.addRow('Выбор',d.boundary_selection_mode);form.addRow('Первая',d.surface_a);form.addRow('Вторая',d.surface_b);form.addRow(label_help('Условие','Условия назначаются физическим границам. Periodic сохраняет стандартное Rotational + Translational STAR; трансформацию нужно проверить. Fully Developed соединяет вход и выход одного региона. Давление — избыточное относительно опорного. Для Mass Flow Inlet используется начальная температура; входную турбулентность проверьте в STAR.'),d.surface_condition)
     d.boundary_second_label=form.labelForField(d.surface_b)
     form.addRow(d.boundary_value_label,d.boundary_value);pl.addWidget(d.boundary_flow_auto)
+    d.boundary_sink_auto=QCheckBox('По мощности нагрева');d.boundary_sink_auto.setChecked(True);pl.addWidget(d.boundary_sink_auto)
     d.boundary_sink_enabled=QCheckBox('Объёмный тепловой сток региона');d.boundary_sink=NumberField(0.,minimum=0.);d.boundary_sink.setToolTip('Неотрицательная величина Вт/м³. В регион назначается источник с отрицательным знаком.');pl.addWidget(d.boundary_sink_enabled);d.boundary_sink_label=QLabel('Сток, Вт/м³');form.addRow(d.boundary_sink_label,d.boundary_sink)
     add=QPushButton('Применить условие');pl.addWidget(add)
-    d.surface_pairs_table=QTableWidget(0,3);d.surface_pairs_table.setHorizontalHeaderLabels(['Поверхность A','B / значение','Условие']);d.surface_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
+    d.surface_pairs_table=QTableWidget(0,4);d.surface_pairs_table.setHorizontalHeaderLabels(['Поверхность #1','Поверхность #2','Условие','Дополнительно']);d.surface_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
     d.surface_pairs_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.surface_pairs_table.setMaximumHeight(170);pl.addWidget(d.surface_pairs_table)
+    d.surface_pairs_table.horizontalHeader().setSectionResizeMode(3,QHeaderView.ResizeToContents)
     remove=QPushButton('Удалить выбранное назначение');pl.addWidget(remove)
     d.internal_table=QTableWidget(0,2);d.internal_table.setHorizontalHeaderLabels(['Соседние подканалы','Условие']);d.internal_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);d.internal_table.setMaximumHeight(130);pl.addWidget(d.internal_table)
     d.surface_status=QLabel();d.surface_status.setWordWrap(True);pl.addWidget(d.surface_status);cl.addStretch()
     preview=QWidget();pv=QVBoxLayout(preview);pv.setContentsMargins(0,0,0,0);pv.setSpacing(6);splitter.addWidget(preview)
     pv.addWidget(label_help('Разбиение модели · вид вдоль Z','Нажмите на стенку: её группа выделится в таблице нагрева. Вход, выход и боковые границы показаны на одной модели; вид переключается над схемой или выбором в дереве. Для пары выберите две границы в дереве с Ctrl. Пунктир после Fuse — исходный стык, не граничная поверхность.'))
-    view_row=QHBoxLayout();pv.addLayout(view_row,1)
+    view_row=QHBoxLayout();pv.addLayout(view_row)
     preview_column=QVBoxLayout();view_row.addLayout(preview_column,2)
     d.preview_view=QComboBox();d.preview_view.addItem('Боковые поверхности','sides');d.preview_view.addItem('Вход · Z=0','Inlet');d.preview_view.addItem('Выход · Z=L','Outlet');preview_column.addWidget(d.preview_view)
     d.surface_preview=SurfacePreview();preview_column.addWidget(d.surface_preview,1)
@@ -84,8 +87,8 @@ def install_compact(d):
     d.preview_selection=QLabel('Выберите поверхность на схеме');d.preview_selection.setWordWrap(True);pv.addWidget(d.preview_selection)
     d.surface_preview.setMaximumHeight(320);d.surface_tree.setMaximumHeight(350)
     for widget in (d.surface_pairs_table,remove,d.internal_table):pl.removeWidget(widget)
-    pv.addWidget(label_help('Назначенные условия','Выберите строку для удаления. Выбор поверхности и пары выполняется на схеме или в дереве.'))
-    pv.addWidget(d.surface_pairs_table);pv.addWidget(remove);pv.addWidget(d.internal_table)
+    mesh.addWidget(label_help('Назначенные условия','Выберите строку для удаления. Выбор поверхности и пары выполняется на схеме или в дереве.'))
+    mesh.addWidget(d.surface_pairs_table);mesh.addWidget(remove);mesh.addWidget(d.internal_table)
     splitter.setSizes([380,650])
     # Physics in two compact columns; long text is available through ?.
     columns=QHBoxLayout();physics.addLayout(columns)
@@ -204,26 +207,34 @@ def install_compact(d):
         d.surface_pairs_table.setRowCount(len(d._pairs)+len(d._conditions))
         d.surface_pairs_table.setFixedHeight(min(140,35+26*max(1,d.surface_pairs_table.rowCount())))
         d.surface_pairs_table.setVisible(d.surface_pairs_table.rowCount()>0);remove.setVisible(d.surface_pairs_table.rowCount()>0)
-        for i,row in enumerate(d._pairs):
-            for j,key in enumerate(('first','second','kind')):
-                value={'internal':'Internal','periodic':'Internal + Periodic','periodic_translation':'Internal + Periodic','fully_developed':'Fully Developed + Periodic'}.get(row[key],row[key]) if key=='kind' else row[key]
-                d.surface_pairs_table.setItem(i,j,QTableWidgetItem(value))
-        for i,row in enumerate(d._conditions,len(d._pairs)):
-            for j,value in enumerate((row['surface'],str(row['value']),row['kind'])):d.surface_pairs_table.setItem(i,j,QTableWidgetItem(value))
+        rows=[(r['first'],r['second'],r) for r in d._pairs]+[(r['surface'],'—',r) for r in d._conditions]
+        for i,(first,second,row) in enumerate(rows):
+            for j,text in enumerate((first,second,LABELS[row['kind']])):d.surface_pairs_table.setItem(i,j,QTableWidgetItem(text))
+            button=QPushButton('…');button.setAccessibleName('Изменить назначенное условие')
+            button.clicked.connect(lambda _,index=i:edit_assignment(d,index));d.surface_pairs_table.setCellWidget(i,3,button)
+        update_boundary_value()
     def update_condition_choices():
         previous=d.surface_condition.currentData();pair=d.boundary_selection_mode.currentData()=='pair'
         d.surface_b.setEnabled(pair);d.surface_b.setVisible(pair);d.boundary_second_label.setVisible(pair);d.surface_condition.clear()
-        choices=(('Internal','internal'),('Internal + Periodic','periodic'),('Fully Developed + Periodic','fully_developed')) if pair else (('Wall','wall'),('Heat Flux · ТВЭЛ','heat_flux'),('Mass Flow Inlet','mass_flow_inlet'),('Pressure Outlet','pressure_outlet'),('Symmetry','symmetry'))
+        choices=(('Internal','internal'),('Internal + Periodic','periodic'),('Fully Developed + Periodic','fully_developed')) if pair else (('Wall','wall'),('Heat Flux','heat_flux'),('Mass Flow Inlet','mass_flow_inlet'),('Pressure Outlet','pressure_outlet'),('Symmetry','symmetry'))
         for text,key in choices:d.surface_condition.addItem(text,key)
         index=d.surface_condition.findData(previous)
         if index>=0:d.surface_condition.setCurrentIndex(index)
         update_boundary_value()
+    last_condition=[None];boundary_drafts={}
     def update_boundary_value():
-        kind=d.surface_condition.currentData();active=kind in ('mass_flow_inlet','pressure_outlet','fully_developed','heat_flux')
+        kind=d.surface_condition.currentData()
+        if kind!=last_condition[0]:
+            if last_condition[0] is not None:boundary_drafts[last_condition[0]]=d.boundary_value.model.raw
+            d.boundary_value.setValue(boundary_drafts.get(kind,10000. if kind=='heat_flux' else 0. if kind=='pressure_outlet' else 1.));last_condition[0]=kind
+        active=kind in ('mass_flow_inlet','pressure_outlet','fully_developed','heat_flux')
         d.boundary_value.setVisible(active);d.boundary_value_label.setVisible(active)
         d.boundary_value_label.setText('Давление, Па' if kind=='pressure_outlet' else 'Heat Flux, Вт/м²' if kind=='heat_flux' else 'Расход, кг/с')
         flow=kind=='fully_developed';d.boundary_flow_auto.setVisible(flow)
-        d.boundary_sink_enabled.setVisible(flow);d.boundary_sink.setVisible(flow);d.boundary_sink_label.setVisible(flow);d.boundary_sink_enabled.setEnabled(d.chk_thermal.isChecked());d.boundary_sink.setEnabled(d.chk_thermal.isChecked() and d.boundary_sink_enabled.isChecked())
+        d.boundary_sink_enabled.setVisible(flow);d.boundary_sink.setVisible(flow);d.boundary_sink_label.setVisible(flow);estimate=heat_sink(d,d.surface_a.currentData()) if flow else None
+        d.boundary_sink_enabled.setEnabled(estimate is not None);d.boundary_sink_auto.setVisible(flow and d.boundary_sink_enabled.isChecked())
+        d.boundary_sink.setEnabled(estimate is not None and d.boundary_sink_enabled.isChecked() and not d.boundary_sink_auto.isChecked())
+        if estimate is not None and d.boundary_sink_auto.isChecked():d.boundary_sink.setValue(estimate)
         d.boundary_value.setEnabled(not flow or not d.boundary_flow_auto.isChecked())
         if flow and d.boundary_flow_auto.isChecked():
             try:
@@ -232,6 +243,7 @@ def install_compact(d):
             except (ValueError,KeyError,TypeError):pass
     d.boundary_selection_mode.currentIndexChanged.connect(update_condition_choices);d.surface_condition.currentIndexChanged.connect(update_boundary_value)
     d.boundary_flow_auto.toggled.connect(lambda *_:update_boundary_value())
+    d.boundary_sink_auto.toggled.connect(lambda *_:update_boundary_value())
     d.boundary_sink_enabled.toggled.connect(lambda *_:update_boundary_value())
     d.chk_thermal.toggled.connect(lambda *_:update_boundary_value())
     d.surface_a.currentIndexChanged.connect(lambda *_:update_boundary_value())
@@ -249,7 +261,11 @@ def install_compact(d):
                 pair=dict(first=first,second=d.surface_b.currentData(),kind=kind)
                 if kind=='fully_developed':
                     pair['mass_flow']=d.boundary_value.value();pair['mass_flow_auto']=d.boundary_flow_auto.isChecked()
-                    if d.boundary_sink_enabled.isChecked():pair['volume_sink']=d.boundary_sink.value()
+                    if d.boundary_sink_enabled.isChecked():
+                        estimate=heat_sink(d,first)
+                        if estimate is None:raise ValueError('Для стока сначала задайте ненулевой нагрев региона')
+                        pair['volume_sink']=estimate if d.boundary_sink_auto.isChecked() else d.boundary_sink.value()
+                        pair['volume_sink_auto']=d.boundary_sink_auto.isChecked()
                 pairs=[p for p in pairs if {p['first'],p['second']}!={pair['first'],pair['second']}]
                 pairs.append(pair)
             else:
@@ -338,6 +354,9 @@ def install_compact(d):
         from starccm_flow_defaults import calculator_mass_flow
         for pair in pairs:
             if pair.get('mass_flow_auto'):pair['mass_flow']=calculator_mass_flow(d._surface_catalog,d.read_fluid(),d.yplus_data,pair['first'])
+            if pair.get('volume_sink_auto'):
+                estimate=heat_sink(d,pair['first'])
+                pair['volume_sink']=estimate or 0.
         return dict(reference_density=0. if d.reference_density_auto.isChecked() else (d.reference_density.value() if d.chk_gravity.isChecked() else d.reference_density.model.raw),minimum_wall_distance=d.minimum_wall_distance.value(),boundary_conditions=deepcopy(d._conditions),run_mode=d.simulation_mode.currentData(),heat_enabled=d.heat_enabled.isChecked(),heat_values=values,boundary_pairs=pairs,disabled_internal_pairs=[key for key,combo in d._internal_combos.items() if combo.currentData()=='wall'] if not d.rb_inter_fuse.isChecked() else [],velocity_seed=True)
     def apply_compact(values):
         d._heat_fields={};d._heat_cache=dict(values.get('heat_values',{}));d._heat_drafts={};d._edited_heat_keys=set(d._heat_cache)

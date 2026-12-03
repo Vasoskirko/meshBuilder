@@ -1,4 +1,5 @@
 """Surface tree sharing stable IDs with the preview and export assignments."""
+from starccm_boundary_editor import LABELS
 from PySide6.QtCore import Qt,QItemSelectionModel
 from PySide6.QtWidgets import QTreeWidget,QTreeWidgetItem,QAbstractItemView
 
@@ -23,9 +24,9 @@ def install_tree(d,layout):
                         combo=getattr(d,'_internal_combos',{}).get(row['pair_id'])
                         description='Wall · не соединять' if combo and combo.currentData()=='wall' else 'Internal · соседние подканалы'
                     for bc in d._conditions:
-                        if bc['surface']==key:description=bc['kind']
+                        if bc['surface']==key:description=LABELS[bc['kind']]
                     for pair in d._pairs:
-                        if key in (pair['first'],pair['second']):description=pair['kind']
+                        if key in (pair['first'],pair['second']):description=LABELS[pair['kind']]
                     item=QTreeWidgetItem(root,[key,description]);item.setData(0,Qt.UserRole,key)
                     d._surface_tree_items[key]=item
                 root.setExpanded(True)
@@ -51,7 +52,7 @@ def install_tree(d,layout):
                 for combo,key in zip((d.surface_a,d.surface_b),(existing['first'],existing['second'])):combo.setCurrentIndex(combo.findData(key))
                 d.surface_condition.setCurrentIndex(d.surface_condition.findData('periodic' if existing['kind']=='periodic_translation' else existing['kind']))
                 if 'mass_flow' in existing:
-                    d.boundary_sink_enabled.setChecked(existing.get('volume_sink',0)>0);d.boundary_sink.setValue(existing.get('volume_sink',0));d.boundary_flow_auto.setChecked(existing.get('mass_flow_auto',False));d.boundary_value.setValue(existing['mass_flow'])
+                    d.boundary_sink_auto.setChecked(existing.get('volume_sink_auto',False));d.boundary_sink_enabled.setChecked(existing.get('volume_sink',0)>0);d.boundary_sink.setValue(existing.get('volume_sink',0));d.boundary_flow_auto.setChecked(existing.get('mass_flow_auto',False));d.boundary_value.setValue(existing['mass_flow'])
                     if existing.get('mass_flow_auto'):d.update_boundary_flow()
         d.surface_preview.highlight(keys);d.preview_view.setCurrentIndex(d.preview_view.findData(d.surface_preview.view_mode));d.preview_selection.setText(' ↔ '.join(keys))
         if len(keys)==1 and keys[0] in d._heat_fields:d.heat_table.selectRow(list(d._heat_fields).index(keys[0]))

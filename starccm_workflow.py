@@ -47,8 +47,9 @@ def validate_workflow(data):
         if not isinstance(key,str) or not key or type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=1e12:raise ValueError('Некорректный тепловой поток группы')
     if any(not isinstance(key,str) for key in result['disabled_internal_pairs']):raise ValueError('Неверный список внутренних интерфейсов')
     for pair in result['boundary_pairs']:
-        required={'first','second','kind'};optional={'mass_flow','mass_flow_auto','volume_sink'}
+        required={'first','second','kind'};optional={'mass_flow','mass_flow_auto','volume_sink','volume_sink_auto'}
         if not isinstance(pair,dict) or not required<=set(pair) or set(pair)-required-optional or any(not isinstance(pair.get(k),str) for k in required) or pair['kind'] not in ('periodic_translation','periodic','fully_developed','internal'):raise ValueError('Неизвестная настройка интерфейса')
+        if 'volume_sink_auto' in pair and (type(pair['volume_sink_auto']) is not bool or pair['kind']!='fully_developed'):raise ValueError('Неверный режим расчёта стока')
         if 'volume_sink' in pair and (pair['kind']!='fully_developed' or type(pair['volume_sink']) not in (int,float) or not math.isfinite(pair['volume_sink']) or pair['volume_sink']<0):raise ValueError('Объёмный сток: неотрицательное число Вт/м³ для Fully Developed')
     if result['report_subchannels']!=[-1] and (any(type(n) is not int or n<0 for n in result['report_subchannels']) or len(set(result['report_subchannels']))!=len(result['report_subchannels'])):raise ValueError('Неверный список подканалов отчётов')
     if result['reference_density']<0 or result['minimum_wall_distance']<=0:raise ValueError('Некорректные опорные значения')
