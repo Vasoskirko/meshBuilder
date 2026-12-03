@@ -51,8 +51,8 @@ class PublicNamesTests(unittest.TestCase):
                     self.assertEqual('AllTime_Target_'+effect+'_B_W' in live,not fuse)
                 self.assertIn('AllTime_Target_BalanceRemainder_B_W',live)
                 self.assertIn('name=publicObjectName(name);',code)
-                self.assertIn('importantCurve(privateObjectName(r.getPresentationName()))',code)
-                self.assertIn('setPresentationName(publicObjectName(P+"ReportSteps"))',code)
+                self.assertIn('importantCurve(privateObjectName(curve.getPresentationName()))',code)
+                self.assertNotIn('FrequencyMonitorUpdateEvent event=',code)
                 self.assertIn('definition=publicDefinition(definition);',code)
 
     def test_other_side_flux_and_frame_names_are_readable(self):
@@ -80,7 +80,7 @@ class PublicNamesTests(unittest.TestCase):
                 if name=='find':return next(line for line in code.splitlines() if 'private Object find(' in line)
                 changed=replace_method(code,name,'EXTRACTED');start=changed.index('EXTRACTED')
                 return code[start:len(code)-len(changed[start+len('EXTRACTED'):])]
-            support=code[code.index('    private static final Map<String,String> PUBLIC_NAMES='):code.rfind('}')]
+            support=code[code.index('    private static final Map<String,String> PUBLIC_NAMES='):code.index('    private String purposeFolder(')]
             helpers='\n'.join(method(n) for n in ('report','reportExact','publicReportName','expression','sample','find'))
             harness=r'''import java.util.*;
 class CheckNames {

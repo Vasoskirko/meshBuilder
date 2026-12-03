@@ -26,7 +26,7 @@ class NativeTdcTests(unittest.TestCase):
             self.assertIn(name+'_CoefficientDefined',code)
         self.assertIn('getStarUpdateStageable().getStarUpdate()',code)
         self.assertIn('filter.setIncludeStartEventSample(true)',code);self.assertNotIn('ReportSignal_',code)
-        self.assertIn('scheduledReportMonitor("Live_TDC_Provisional",window_AllTime)',code)
+        self.assertNotIn('expression("Live_TDC_Provisional",',code)
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertIn('report("CFL_Max",MaxReport.class)',code)
         self.assertIn('average("CFL_VolumeMean",modelRegions,cfl,true,true)',code)
@@ -90,7 +90,6 @@ class NativeTdcTests(unittest.TestCase):
         values['TDC_AllTime_DeltaT_BulkLengthReport']=-2.
         self.assertTrue(evaluate('AllTime_CoefficientDefined'))
         self.assertAlmostEqual(evaluate('AllTime_TDC_TotalHeatExchange'),-expected)
-        self.assertAlmostEqual(evaluate('Live_TDC_Provisional'),-expected)
     def test_fused_and_separate_five_block_controllers_compile(self):
         import test_tmc_hybrid as jt
         command,java=jt.compiler()

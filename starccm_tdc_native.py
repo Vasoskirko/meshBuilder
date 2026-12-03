@@ -75,12 +75,12 @@ def render_native_controller(plan,options):
     for line in emit(options,plan['time']):
         setup.append(line.replace('subchannelRegions','modelRegions').replace('allRods','meanWalls'))
         if 'LogicUpdateEvent window_AllTime=' in line:
-            setup.append('        mark(window_AllTime,OWNER+".NativeSchedule");mark(window_AllTime,OWNER+".NativeHash.'+signature+'");')
+            setup.append('        mark(window_AllTime,OWNER+".StatisticsConfig.'+signature+'");')
     execute=['    @Override public void execute() {','        sim=getActiveSimulation();',
         '        sim.println("[meshBuilder '+GENERATOR_ID+'] Native export; AllTime only; storage correction disabled (stationary mean assumed). No Action controller.");',
         '        for(Object p:objects(sim.get(GlobalParameterManager.class)))if(p instanceof NamedObject && Arrays.asList(new String[]{'+','.join(json.dumps('TDC_'+name) for name in sorted(LEGACY_CONTROLS))+'}).contains(((NamedObject)p).getPresentationName()))throw new IllegalStateException("Existing legacy controls found. This native macro did not create them. Use a new test simulation; existing data were retained.");',
         '        if(time()!=0.)throw new IllegalStateException("Install native means before advancing physical time. Existing statistics are not reset.");',
-        '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER+".NativeSchedule") && !tagged((NamedObject)e,OWNER+".NativeHash.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
+        '        for(Object e:objects(sim.getUpdateEventManager()))if(e instanceof LogicUpdateEvent && tagged((NamedObject)e,OWNER) && ((NamedObject)e).getPresentationName().equals(publicObjectName("Mean_AllTime")) && !tagged((NamedObject)e,OWNER+".StatisticsConfig.'+signature+'"))throw new IllegalStateException("Native schedule changed; use a new simulation. No existing statistics were deleted.");',
         '        for(String name:new String[]{"N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end"})required(sim.get(GlobalParameterManager.class),name,ScalarGlobalParameter.class);',
         '        preflightGeometry();configureReports();auditGeometry();',
         '        List<NamedObject> meanWalls=new ArrayList<>();for(List<Boundary> row:walls)for(Boundary b:row)if(!meanWalls.contains(b))meanWalls.add(b);',
@@ -90,6 +90,7 @@ def render_native_controller(plan,options):
         execute.append(f'        LogicUpdateEvent history_{key}=averagingWindow(sim,meanClock,"ReportHistory_{key}","0","${{t_end}}+1e-8*${{timeStep}}");')
         first='ceil((${t_statistic}+1e-8*${timeStep})/${timeStep})*${timeStep}'
         execute.append(f'        LogicUpdateEvent first_{key}=averagingWindow(sim,meanClock,"StatisticsStart_{key}",{json.dumps("("+first+")-0.25*${timeStep}")},{json.dumps("("+first+")+0.25*${timeStep}")});')
+        execute.append(f'        for(Report curve:new ArrayList<>(reportCache.values()))if(importantCurve(privateObjectName(curve.getPresentationName())))scheduledReportMonitor(privateObjectName(curve.getPresentationName()).substring(P.length()),history_{key});')
         execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+signal.getPresentationName().substring(P.length()),signal,history_{key},first_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
         for side in 'AB':
@@ -112,7 +113,7 @@ def render_native_controller(plan,options):
             for effect in ('MeanFlow','Resolved','Molecular','Modeled','BalanceRemainder'):
                 expr=rr(key+'_Target_'+effect+'_A_W')+'/'+denominator
                 execute.append(f'        expression("{key}_TDC_{effect}",{json.dumps(guarded(expr,rr(key+"_CoefficientDefined")+">=1"))},dim(),false);')
-        execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps("(ceil("+stop+"/${timeStep})+0.75)*${timeStep}")},{json.dumps("(ceil("+stop+"/${timeStep})+1.25)*${timeStep}")});')
+        execute.append(f'        LogicUpdateEvent result_{key}=averagingWindow(sim,meanClock,"Result_{key}",{json.dumps("${t_statistic}+1e-8*${timeStep}")},{json.dumps("(ceil("+stop+"/${timeStep})+1.25)*${timeStep}")});')
         for name in ('Exchange_A_W','EnergyClosure_W','CoefficientDefined'):
             execute.append(f'        scheduledReportMonitor("{key}_{name}",result_{key});')
         if plan['settings']['target_components']:
@@ -123,12 +124,6 @@ def render_native_controller(plan,options):
             execute.append(f'        expression("{key}_TDC_FluctuatingMixing",{json.dumps(mixing)},dim(),false);')
             execute.append(f'        scheduledReportMonitor("{key}_TDC_FluctuatingMixing",result_{key});')
         execute.append(f'        scheduledReportMonitor("{key}_TDC_TotalHeatExchange",result_{key});')
-    # Same running AllTime means; stationarity is assumed, no storage snapshots.
-    qa='${TDC_AllTime_Exchange_A_WReport}';delta='${TDC_AllTime_DeltaT_BulkLengthReport}';g='${TDC_AllTime_MassFluxRefReport}'
-    expr=f'{qa}/({plan["area"]:.17g}*${{Cp}}*{g}*{delta})'
-    condition=f'${{TDC_AllTime_CoefficientDefinedReport}}>0'
-    execute.append(f'        expression("Live_TDC_Provisional",{json.dumps(guarded(expr,condition))},dim(),false);')
-    execute.append('        scheduledReportMonitor("Live_TDC_Provisional",window_AllTime);')
     execute+=['        PhysicalTimeStoppingCriterion stop=(PhysicalTimeStoppingCriterion)sim.getSolverStoppingCriterionManager().getSolverStoppingCriterion("Maximum Physical Time");stop.getMaximumTime().setDefinition("(ceil(${t_end}/${timeStep})+1)*${timeStep}");stop.setIsUsed(true);',
         '        groupManaged();groupNativeMeans();',
         '        sim.println("[TDC] AllTime means prepared; stationary mean assumed, no storage correction. No initialization or solver steps. Initialize and Run normally; keep timeStep constant. CoefficientDefined indicates nonzero finite normalization only; balance residuals do not suppress coefficients.");','    }']
@@ -139,10 +134,14 @@ def render_native_controller(plan,options):
     source=source.replace('if(name.contains("CFL")||name.contains("Reynolds"))', 'if(name.contains("CFL")||name.contains("Reynolds")||name.contains("Darcy")||name.contains("Cf")||name.contains("Imbalance"))')
     source=source.replace('NamedObject n=(NamedObject)o;all.add(n);','if(o instanceof FieldMeanMonitor || parameters && !((NamedObject)o).getPresentationName().startsWith(P))continue;NamedObject n=(NamedObject)o;all.add(n);')
     source=source.replace('name.contains("Action")||','').replace('name.contains("Series")||','').replace('name.contains("Ready")||','')
+    source=replace_method(source,'createMonitors','')
+    source=source.replace('        createMonitors();','')
     from starccm_tdc_cleanup import install
     source=install(source,plan,replace_method)
     from starccm_tdc_names import install as install_names
     source=install_names(source,plan,options,replace_method)
+    from starccm_folder_layout import install_native
+    source=install_native(source,plan,replace_method)
     return '// meshBuilder generator: '+GENERATOR_ID+'\n'+source
 
 
@@ -168,8 +167,11 @@ SUPPORT=r'''
     private ReportMonitor scheduledReportMonitor(String name,Object event) {
         Report report=(Report)required(sim.getReportManager(),P+name,Report.class);
         ReportMonitor monitor=null;
-        for(Object o:objects(sim.getMonitorManager()))if(o instanceof ReportMonitor && ((ReportMonitor)o).getReport()==report)monitor=(ReportMonitor)o;
-        if(monitor==null){monitor=report.createMonitor();monitor.setPresentationName(P+name+"_Monitor");own(monitor);}
+        for(Object o:objects(sim.getMonitorManager()))if(o instanceof ReportMonitor && ((ReportMonitor)o).getReport()==report && tagged((NamedObject)o,OWNER))monitor=(ReportMonitor)o;
+        if(monitor==null){
+            if(find(sim.getMonitorManager(),P+name+"_Monitor")!=null)throw new IllegalStateException("Monitor name belongs to another object: "+name);
+            monitor=report.createMonitor();monitor.setPresentationName(P+name+"_Monitor");own(monitor);
+        }
         monitor.getStarUpdate().getUpdateModeOption().setSelected(StarUpdateModeOption.Type.EVENT);
         if(event instanceof LogicUpdateEvent)monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((LogicUpdateEvent)event);
         else monitor.getStarUpdate().getEventUpdateFrequency().setUpdateEvent((RangeMonitorUpdateEvent)event);

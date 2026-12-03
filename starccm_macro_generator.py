@@ -1252,4 +1252,7 @@ def generate_starccm_java_macro(xyz_filename, mesh_result, bundle_model, fluid_p
             '                ScalarGlobalParameter legacyStep=findOwned(sim,timeManager,"TimeStep",ScalarGlobalParameter.class);\n'
             '                if (legacyStep!=null) { createParam(sim,timeManager,null,"timeStep",0.,"s",Dimensions.Builder().time(1).build(),"${TimeStep}"); timeParameter=findOwned(sim,timeManager,"timeStep",ScalarGlobalParameter.class); }\n'
             '            }')
+    if workflow:
+        from starccm_folder_layout import install_setup_tags
+        code=install_setup_tags(code)
     return re.sub(r'sim\.println\((?="(?:  |>>> )?\[!\])', 'warn(sim, ', code)

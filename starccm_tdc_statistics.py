@@ -5,7 +5,7 @@ Constants, energy inventories and unrelated import-macro reports are not means.
 Only one AllTime window is collected; storage correction is deliberately omitted.
 """
 
-SCHEMA = 'public-mixing-names-v12'
+SCHEMA = 'purpose-folders-schedule-v13'
 
 
 def scalar_signals(plan, fuse):

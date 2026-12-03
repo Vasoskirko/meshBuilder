@@ -24,12 +24,9 @@ UNIFIED_SUPPORT = r'''
 
 
 def flat_groups(source):
-    start=source.index('            // A nested group')
-    end=source.index('        } catch (Exception e)',start)
-    source=source[:start]+'''            for (Map.Entry<String,List<NamedObject>> entry : groups.entrySet())
-                nativeGroupObjects(roots,entry.getKey(),entry.getValue());
-'''+source[end:]
-    return source.replace('"MeshQuality"','"Quality"').replace('"Coordinates"','"Geometry"').replace('"Transient"','"Time"')
+    from starccm_folder_layout import import_groups
+    return import_groups(source)
+
 
 HEAT_SUPPORT = r'''
     private UserFieldFunction configureHeatInput(Simulation sim,String name,double value) {

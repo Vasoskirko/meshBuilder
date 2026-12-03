@@ -43,7 +43,7 @@ class CleanupTests(unittest.TestCase):
         self.assertIn('StatisticsReport result=report(name,StatisticsReport.class)',code)
         self.assertIn('result.setMonitor(monitor)',code)
         self.assertNotIn('ff("Scalar_"+name',code)
-        self.assertIn('nativeFolder(call(sim.getReportManager(),"getGroupsManager"),"Geometry")',code)
+        self.assertIn('name.equals("Volume_All")||name.contains("ControlVolume")',code)
         self.assertIn('if(!borrowRodArea("HeatArea_rod_s1",1,one))',code)
         self.assertIn('getQuery',code)
 

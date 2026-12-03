@@ -350,12 +350,15 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
 Gap_Sub{plan['a']}_Sub{plan['b']}_BalancePower_FromSub{plan['a']} — баланс Sub{plan['a']}; для оценки со стороны Sub{plan['b']} применяется обратный знак.
 Итог: Gap_Sub{plan['a']}_Sub{plan['b']}_TotalExchangeCoefficient; сумма пульсационного переноса: Gap_Sub{plan['a']}_Sub{plan['b']}_MixingCoefficient (при разложении).
 Вклады зазора: MeanFlowCoefficient, ResolvedCoefficient, MolecularCoefficient, ModeledCoefficient; ClosureResidualCoefficient — незамыкание, не механизм.
-Итог читать после события Gap_Sub{plan['a']}_Sub{plan['b']}_Statistics_Result. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
+Итог читать после завершающего шага; событие Gap_Sub{plan['a']}_Sub{plan['b']}_Statistics_Result обновляет также текущие графики во время сбора. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
 Скалярные средние: Statistics Report (Mean, All samples) от Report Monitor, обновляемого до t_end; разгон исключается стартовым фильтром статистики. StatisticsStart задаёт первый шаг, IncludeStartEventSample=true. ReportSignal и поверхность-носитель rod1 не создаются. Температуры сечений: Mass Flow Average с Signed Mass Flow=true. Проверьте первый/последний отсчёт и отсутствие сброса в настоящей STAR.
 Heating_All_Theory — диагностическое q*S; измеренный нагрев баланса — минус интеграл BoundaryHeatFlux. Сток задаётся только первым макросом; TDC измеряет UserSpecifiedEnergySource и не изменяет источник.
 Volume_All находится в Geometry вне Mixing, если не переиспользован существующий совпадающий объём.
 Шаг timeStep постоянный; временные границы, физику и источники после начала сбора не менять.
 Первый макрос создаёт N_prolet_start, N_prolet_stat, t_prolet, t_statistic и t_end. TDC использует эти параметры. N_prolet_stat — абсолютный конец, не длительность сбора.
+Папки общих объектов: Geometry, Flow, Thermal, Balances, Numerics, Quality, MeanFields. Измерения перемешивания: Mixing/Gap_Sub{plan['a']}_Sub{plan['b']}, с подпапками по назначению. Update Events без папок.
+Теги: meshBuilder.Setup (первый макрос), meshBuilder.Mixing (второй), meshBuilder.Track.Balance (балансы), meshBuilder.Track.Result (итоговые величины). Технические отпечатки защищают повторный запуск.
+События: Statistics_Window (средние поля), Statistics_History (истории до t_end), Statistics_Start (однократный старт), Statistics_Result (текущие и финальные коэффициенты). ReportSteps и отдельный RunningTotalExchangeCoefficient не создаются.
 Макрос не мигрирует старые .sim и не удаляет объекты пользователя. Для новой схемы — новая .sim.
 Полнота теплового баланса относительно полной энергии STAR и фактическое исполнение событий требуют отдельной проверки.
 '''

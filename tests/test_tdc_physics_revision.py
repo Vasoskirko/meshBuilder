@@ -78,7 +78,7 @@ class PhysicsRevisionTests(unittest.TestCase):
         code,_=self.code();e=expressions(code)
         self.assertNotIn('createParam(sim,meanParameters',code)
         self.assertIn('setDefinition("(ceil(${t_end}/${timeStep})+1)*${timeStep}")',code)
-        self.assertIn('"Result_AllTime","(ceil(${t_end}/${timeStep})+0.75)*${timeStep}","(ceil(${t_end}/${timeStep})+1.25)*${timeStep}"',code)
+        self.assertIn('"Result_AllTime","${t_statistic}+1e-8*${timeStep}","(ceil(${t_end}/${timeStep})+1.25)*${timeStep}"',code)
         self.assertNotIn('event.setMonitor(flag)',code)
         self.assertNotIn('Live_BalanceReady',e)
         for name,definition in e.items():
