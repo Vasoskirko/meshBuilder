@@ -65,6 +65,8 @@ def selected_ids(panel):
 
 def restore_selection(panel):
     """Restore legacy project scopes without changing the saved project format."""
+    panel._edit_selection = False
+    panel._kind_selection = panel.scope_mode == 'template'
     with QSignalBlocker(panel.tree_blocks):
         panel.tree_blocks.clearSelection()
         for item in items(panel):

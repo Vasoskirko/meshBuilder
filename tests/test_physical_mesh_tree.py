@@ -97,6 +97,16 @@ class PhysicalMeshTreeTests(unittest.TestCase):
         self.assertEqual(other.template_configs[tid].ni, 17)
         self.assertEqual(other.block_custom_configs[1].ni, 15)
         self.assertEqual(len(other.mesh_subpanel.selected_block_ids()), 12)
+        # Reopening in a reused window must not keep an old kind caption or
+        # permission to edit inherited block settings.
+        self.select(p, ('block', 2))
+        block_project = capture_project(w)
+        other.mesh_subpanel._edit_selection = True
+        other.mesh_subpanel._kind_selection = True
+        other.apply_bundle_project(block_project)
+        self.assertIn('Блок 2', other.mesh_subpanel.lbl_selection.text())
+        self.assertFalse(other.mesh_subpanel._edit_selection)
+        self.assertFalse(other.mesh_subpanel.azimuth_group.isEnabled())
 
     def test_nonfirst_kind_selection_keeps_all_matching_blocks(self):
         w, p = self.window()
