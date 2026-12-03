@@ -198,7 +198,7 @@ def capture_project(owner):
     core.update(mode=p.combo_core_mode.currentData(),mesh_lines=bool(p.combo_mesh_lines.currentData()),
         core_lines=bool(p.combo_core_lines.currentData()) if p.combo_core_mode.currentData()=='fixed_count' else bool(getattr(p,'_fixed_core_line_index',0)),
         center=p.combo_center_method.currentData(),unit=p.cell_unit)
-    if p.scope_mode!='all' and hasattr(p,'_global_core_state'):
+    if hasattr(p,'_global_core_state'):
         from bundle_block_editor import CORE_WIDGETS
         global_core=p._global_core_state
         for local,key in CORE_WIDGETS.items():core[key]=global_core[local]

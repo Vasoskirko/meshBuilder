@@ -82,6 +82,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self._layer_inputs = None
         self._mesh_inputs = None
         self.base_params = mc.MeshParams(law="geometric", mode="first_count", h1=2.5e-6, nj=100)
+        self._default_mesh_params = self.base_params
+        self._mesh_fragments = {}
+        self._mesh_fragment_parameters = {}
         self.template_configs = {}
         self.block_custom_configs = {}
         self._mesh_variant_a=None
@@ -162,17 +165,19 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             visible=core_state(panel) if panel.current_law()=='wall_core' else None
         except ValueError:
             return layer,('invalid_core_draft',)
-        data=visible if panel.scope_mode=='all' and visible is not None else getattr(panel,'_global_core_state',visible)
+        data=getattr(panel,'_global_core_state',visible)
         if data is None:data=core_state(panel)
         def active_core(d):
             keys=('local_core_mode','local_core_transition','local_core_layers','local_core_hermite') if d['local_core_mode']=='fixed_count' else ('local_core_mode','local_core_transition','local_core_growth','local_core_size','local_core_limit')
             return {k:d[k] for k in keys}
         core=(active_core(data),[{k:active_core({n:getattr(v,n) for n in DEFAULTS}) for k,v in mapping.items() if v.local_core_mode!='inherit'} for mapping in (self.template_configs,self.block_custom_configs)]) if any(p.law=='wall_core' for p in [self.base_params,*self.template_configs.values(),*self.block_custom_configs.values()]) else None
-        if core is not None and panel.scope_mode!='all' and visible is not None and (active_core(visible)!=active_core(getattr(panel,'_display_core',visible)) or pending_mixed_fields(panel).intersection(CORE_WIDGETS[k] for k in active_core(visible) if k in CORE_WIDGETS)):
+        if core is not None and visible is not None and (active_core(visible)!=active_core(getattr(panel,'_display_core',visible)) or pending_mixed_fields(panel).intersection(CORE_WIDGETS[k] for k in active_core(visible) if k in CORE_WIDGETS)):
             core=(core,'pending_local_core',active_core(visible))
         return layer, core
 
     def validate_mesh_inputs(self, *args):
+        from bundle_mesh_reset import validate_fragments
+        validate_fragments(self)
         if self._layer_inputs is None and self._mesh_inputs is None:
             return
         try:
@@ -198,6 +203,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.mesh_subpanel.btn_fill_core.setEnabled(self.current_layer_result is not None)
 
     def accept_mesh_inputs(self, result, *, filled=False):
+        self._mesh_fragments = {}
+        self._mesh_fragment_parameters = {}
         layer, core = self.mesh_inputs()
         if not filled:
             self.current_layer_result = result if not result.complete else None
@@ -838,6 +845,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.model=project.model;self.base_params=project.base
             self.template_configs=project.templates;self.block_custom_configs=project.blocks
             self.current_mesh_result=None;self.current_layer_result=None;self.current_quality_report=None
+            self._mesh_fragments={};self._mesh_fragment_parameters={}
             self.clear_mesh_diagnostics()
             self.clear_mesh_variant()
             self._layer_inputs=None;self._mesh_inputs=None;self._mesh_drawn=False
@@ -1268,7 +1276,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.canvas_mesh.draw_idle()
 
     def on_workspace_tab_changed(self, index):
-        self.mesh_subpanel.block_tree_group.setVisible(index > 0)
+        self.mesh_object_panel.setVisible(index > 0)
         self.mesh_console_panel.setVisible(index > 0)
         self._mesh_pan_start = None
 
@@ -1403,6 +1411,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def redraw_mesh_views(self):
         self.btn_mesh_diagnostic.setEnabled(self.current_mesh_result is not None)
         if self.current_mesh_result is None:
+            from bundle_mesh_reset import draw_fragments
+            draw_fragments(self)
             return
         res = self.current_mesh_result
         prev_xlim = self.ax_mesh.get_xlim() if self._mesh_drawn else None
@@ -1485,18 +1495,19 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         return QMessageBox.question(self,'Проблемы стыков',text,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
 
     def on_select_mesh_block(self,event):
-        if event.inaxes is not self.ax_mesh or event.button!=1 or self.current_mesh_result is None:return
+        if event.inaxes is not self.ax_mesh or event.button!=1:return
         if self.btn_ruler.isChecked() or getattr(self.toolbar_mesh,'mode','') or getattr(self,'_mesh_diagnostic',None):return
         from matplotlib.path import Path
         from PySide6.QtCore import QSignalBlocker
-        for i,(x,y) in enumerate(self.current_mesh_result.blocks):
+        blocks = enumerate(self.current_mesh_result.blocks,1) if self.current_mesh_result is not None else sorted(self._mesh_fragments.items())
+        for gid,(x,y) in blocks:
             outline=np.column_stack((np.r_[x[0],x[1:,-1],x[-1,-2::-1],x[-2:0:-1,0]],np.r_[y[0],y[1:,-1],y[-1,-2::-1],y[-2:0:-1,0]]))*1e3
             if Path(outline).contains_point((event.xdata,event.ydata)):
                 tree=self.mesh_subpanel.tree_blocks
                 with QSignalBlocker(tree):
                     if 'control' not in str(event.key) and 'ctrl' not in str(event.key):tree.clearSelection()
                     for item in tree.findItems('',Qt.MatchContains|Qt.MatchRecursive,0):
-                        if item.data(0,Qt.UserRole)==('block',i+1):item.setSelected(not item.isSelected())
+                        if item.data(0,Qt.UserRole)==('block',gid):item.setSelected(not item.isSelected())
                 from bundle_block_editor import selected
                 selected(self.mesh_subpanel)
                 break

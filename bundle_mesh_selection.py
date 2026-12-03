@@ -120,40 +120,47 @@ def kind_key(panel, inst):
             round(math.hypot(other.x - center[0], other.y - center[1]), 8))
 
 
+def selected_objects(panel):
+    return [item.data(0, Qt.UserRole) for item in panel.tree_blocks.selectedItems()
+            if item.data(0, Qt.UserRole)]
+
+
 def select_same_kind(panel):
-    ids = selected_ids(panel)
-    if not ids:
-        return
+    if panel.scope_mode == 'all':return
+    objects = selected_objects(panel)
+    channel_ids = {ident for kind, ident in objects if kind == 'subchannel'}
+    block_ids = {ident for kind, ident in objects if kind == 'block'}
     instances = panel._block_instances
-    keys = {kind_key(panel, instances[gid]) for gid in ids}
-    if len(keys) != 1:
-        return
-    key = keys.pop()
-    matches = {gid for gid, inst in instances.items() if kind_key(panel, inst) == key}
+    channel_keys = {}
+    for inst in instances.values():
+        channel_keys.setdefault(inst.subchannel_id, []).append(kind_key(panel, inst))
+    channel_keys = {sid: (subchannel_name(panel.parent_window.model, sid), tuple(sorted(map(repr, keys))))
+                    for sid, keys in channel_keys.items()}
+    requested_channels = {channel_keys[sid] for sid in channel_ids}
+    matched_channels = {sid for sid, key in channel_keys.items() if key in requested_channels}
+    requested_blocks = {kind_key(panel, instances[gid]) for gid in block_ids}
+    matched_blocks = {gid for gid, inst in instances.items() if kind_key(panel, inst) in requested_blocks}
     with QSignalBlocker(panel.tree_blocks):
         panel.tree_blocks.clearSelection()
         for item in items(panel):
-            data = item.data(0, Qt.UserRole)
-            item.setSelected(bool(data and data[0] == 'block' and data[1] in matches))
+            kind, ident = item.data(0, Qt.UserRole)
+            item.setSelected((kind == 'subchannel' and ident in matched_channels) or
+                             (kind == 'block' and ident in matched_blocks and instances[ident].subchannel_id not in matched_channels))
     select_tree(panel)
-    tids = {instances[gid].template_id for gid in matches}
-    # Reuse an existing shared kind only if it has exactly this geometric set.
-    if len(tids) == 1:
+    # Retain shared-kind storage for legacy groups only when it exactly matches
+    # the explicit block selection. Subchannel selection stays by subchannels.
+    tids = {instances[gid].template_id for gid in matched_blocks}
+    if not channel_ids and len(tids) == 1:
         tid = next(iter(tids))
         legacy = {gid for gid, inst in instances.items() if inst.template_id == tid}
-        if legacy == matches:
+        if legacy == matched_blocks:
             with QSignalBlocker(panel.radio_all), QSignalBlocker(panel.radio_block), QSignalBlocker(panel.radio_template), QSignalBlocker(panel.combo_templates):
                 panel.radio_template.setChecked(True)
                 panel.combo_templates.setCurrentIndex(panel.combo_templates.findData(tid))
             panel.scope_mode = 'template'
-    panel._kind_selection = True
+    panel._kind_selection = not channel_ids and len(requested_blocks) == 1
     panel.load_active_scope_to_ui()
     panel.parent_window.redraw_mesh_views()
-
-
-def enable_edit(panel):
-    panel._edit_selection = True
-    update_origin(panel)
 
 
 def update_origin(panel):
@@ -163,7 +170,7 @@ def update_origin(panel):
     ids = selected_ids(panel)
     if panel.scope_mode == 'all':
         title = 'Настройки всей модели'
-        source = 'Общие параметры. Отдельные настройки видов и блоков сохраняются.'
+        source = 'Показаны фактические параметры всех блоков. Изменение поля применяется ко всей модели.'
         custom = True
     elif panel.scope_mode == 'template':
         tid = panel.combo_templates.currentData()
@@ -173,12 +180,14 @@ def update_origin(panel):
         local = sum(gid in owner.block_custom_configs for gid in ids)
         source = ('Собственные настройки вида.' if custom else 'Наследует общие настройки.')
         if local:
-            source += f' Индивидуальные назначения сохранены: {local}.'
+            source += f' Индивидуальных назначений: {local}. Показаны фактические значения.'
     else:
         ids = ids or ([panel.combo_blocks.currentData()] if panel.combo_blocks.currentData() is not None else [])
         channels = [i for i in panel.tree_blocks.selectedItems() if i.data(0, Qt.UserRole) and i.data(0, Qt.UserRole)[0] == 'subchannel']
         if len(channels) == 1 and len(ids) == channels[0].childCount():
             title = channels[0].text(0)
+        elif channels and len(channels) == len(panel.tree_blocks.selectedItems()):
+            title = f'Выбрано подканалов: {len(channels)} · блоков: {len(ids)}'
         elif len(ids) == 1:
             inst = owner.instances_lookup.get(ids[0])
             title = f'Блок {ids[0]}' + (f' · Подканал {inst.subchannel_id}' if inst else '')
@@ -192,17 +201,17 @@ def update_origin(panel):
         source = 'Источник: ' + ', '.join(sorted(sources)) + '. Изменяются только отредактированные поля.'
     panel.lbl_selection.setText(title)
     panel.lbl_parameter_origin.setText(source)
-    panel.btn_reset_override.setText('Сбросить все отдельные настройки' if panel.scope_mode == 'all' else
-                                    'Вернуть общие настройки вида' if panel.scope_mode == 'template' else 'Вернуть наследуемые настройки')
-    editable = custom or getattr(panel, '_edit_selection', False)
-    panel.btn_enable_override.setVisible(not editable)
-    panel.btn_enable_override.setText('Настроить этот вид блоков' if panel.scope_mode == 'template' else 'Настроить выбранные блоки')
-    panel.btn_same_kind.setVisible(panel.scope_mode == 'block' and bool(ids))
-    if ids and hasattr(panel, '_block_instances'):
-        panel.btn_same_kind.setEnabled(len({kind_key(panel, panel._block_instances[gid]) for gid in ids}) == 1)
+    panel.btn_reset_override.setText('Сбросить / удалить сетку…')
+    panel.btn_reset_override.setToolTip('Удалить построенную сетку или вернуть заводские настройки выбранной области.')
+    objects = selected_objects(panel)
+    channels = [ident for kind, ident in objects if kind == 'subchannel']
+    blocks = [ident for kind, ident in objects if kind == 'block']
+    panel.btn_same_kind.setVisible(True)
+    panel.btn_same_kind.setEnabled(panel.scope_mode != 'all' and bool(ids))
+    panel.btn_same_kind.setText('Выбрать все подканалы этих типов' if channels and not blocks else
+                               'Выбрать все объекты этих типов' if channels else 'Выбрать все блоки этих видов')
     for name in ('azimuth_group', 'normal_group', 'core_group'):
-        if hasattr(panel, name):
-            getattr(panel, name).setEnabled(editable)
+        if hasattr(panel, name):getattr(panel, name).setEnabled(True)
     from bundle_block_editor import show_mixed_fields
     show_mixed_fields(panel)
     if panel.fields['ni'].lineEdit().text() == 'Разные значения':

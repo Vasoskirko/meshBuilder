@@ -7,10 +7,14 @@ from number_field import NumberField
 
 class AzimuthControls(QGroupBox):
     changed=Signal(str)
-    def __init__(self,parent=None):
+    def __init__(self,parent=None,*,mixed=False):
         super().__init__('Распределение вдоль дуги / стенки',parent)
         form=QFormLayout(self);form.setContentsMargins(6,6,6,6)
-        self.law=QComboBox();self.focus=QComboBox();self.strength=NumberField(1.05,minimum=1.,maximum=100.)
+        if mixed:
+            from bundle_block_editor import MixedComboBox,MixedNumberField
+            combo,number=MixedComboBox,MixedNumberField
+        else:combo,number=QComboBox,NumberField
+        self.law=combo();self.focus=combo();self.strength=number(1.05,minimum=1.,maximum=100.)
         for key,label in LAWS.items():self.law.addItem(label,key)
         for key,label in FOCI.items():self.focus.addItem(label,key)
         self.parameter_label=QLabel()

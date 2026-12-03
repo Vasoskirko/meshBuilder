@@ -60,9 +60,12 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         self.init_ui()
         self.apply_params(MeshParams(law="geometric", mode="first_count", h1=2.5e-6, nj=100))
+        from bundle_block_editor import core_state
+        self._default_core_state = dict(core_state(self))
         self.updating = False
 
     def init_ui(self):
+        from bundle_block_editor import MixedComboBox
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(8)
@@ -77,6 +80,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # ГРУППА 1: Область применения параметров
         # -------------------------------------------------------------
         grp_scope = QGroupBox("Объект настройки", self)
+        self.selection_panel = grp_scope
         b_scope = QVBoxLayout(grp_scope)
         b_scope.setSpacing(6)
 
@@ -113,9 +117,6 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.btn_same_kind = QPushButton('Выбрать все блоки этого вида', self)
         self.btn_same_kind.clicked.connect(lambda: __import__('bundle_mesh_selection').select_same_kind(self))
         b_scope.addWidget(self.btn_same_kind)
-        self.btn_enable_override = QPushButton('Настроить выбранные блоки', self)
-        self.btn_enable_override.clicked.connect(lambda: __import__('bundle_mesh_selection').enable_edit(self))
-        b_scope.addWidget(self.btn_enable_override)
         # Kept as internal adapters for old projects and the override engine.
         # The user selects an object exclusively in the physical tree.
         for widget in (self.radio_all, self.radio_template, self.radio_block,
@@ -126,11 +127,11 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         row_reset = QHBoxLayout()
         self.btn_reset_override = QPushButton("Сбросить переопределения", self)
         self.btn_reset_override.setToolTip('Вернуть выбранной области параметры по умолчанию.')
-        self.btn_reset_override.clicked.connect(self.on_reset_override)
+        self.btn_reset_override.clicked.connect(lambda: __import__('bundle_mesh_reset').show_dialog(self))
         row_reset.addWidget(self.btn_reset_override)
         b_scope.addLayout(row_reset)
 
-        layout.addWidget(grp_scope)
+        # Mounted above the tree on the right by BundleBuilderUiMixin.
 
         # Состав сетки
         grp_tree = QGroupBox("Модель и подканалы", self)
@@ -196,7 +197,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.lbl_azimuth_step.setWordWrap(True)
         b_azimuth.addWidget(self.lbl_azimuth_step)
         from mesh_azimuth_ui import AzimuthControls
-        self.azimuth=AzimuthControls(self)
+        self.azimuth=AzimuthControls(self, mixed=True)
+        self.fields['azimuth_strength'] = self.azimuth.strength
         self.azimuth.setTitle('Распределение узлов')
         self.azimuth.changed.connect(self.on_field_changed)
         b_azimuth.addWidget(self.azimuth)
@@ -223,7 +225,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         row_law = QHBoxLayout()
         lbl_law = QLabel("Закон:")
-        self.law = QComboBox(self)
+        self.law = MixedComboBox(self)
         for key, label in FILTERED_UI_LAWS.items():
             self.law.addItem(label, key)
         self.law.currentIndexChanged.connect(self.law_changed)
@@ -231,13 +233,13 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         row_law.addWidget(self.law, 1)
         b_dist.addLayout(row_law)
 
-        self.hyper_func = QComboBox(self)
+        self.hyper_func = MixedComboBox(self)
         self.hyper_func.addItem("tanh (двусторонний)", "tanh")
         self.hyper_func.addItem("sinh (от стенки)", "sinh")
         self.hyper_func.currentIndexChanged.connect(self.hyperbolic_changed)
         self.hyper_row = self.row(b_dist, "Функция гиперболы:", self.hyper_func)
 
-        self.goal = QComboBox(self)
+        self.goal = MixedComboBox(self)
         self.goal.currentIndexChanged.connect(self.goal_changed)
         self.goal_row = self.row(b_dist, "Способ задания:", self.goal)
 
@@ -318,13 +320,13 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.core_group = QGroupBox("Продолжение сетки к центру подканала", self)
         b_core = QVBoxLayout(self.core_group); b_core.setSpacing(6)
 
-        self.combo_core_mode = QComboBox(self)
+        self.combo_core_mode = MixedComboBox(self)
         self.combo_core_mode.addItem('Плавный рост от пристеночного слоя', 'controlled_growth')
         self.combo_core_mode.addItem('Ячейки ядра около 1:1 — экспериментальный', 'aspect_alignment')
         self.combo_core_mode.addItem('Заданное число слоёв', 'fixed_count')
         self.combo_core_mode.currentIndexChanged.connect(self.on_core_mode_changed)
         self.row(b_core, 'Способ заполнения ядра:', self.combo_core_mode)
-        self.combo_core_lines=QComboBox(self)
+        self.combo_core_lines=MixedComboBox(self)
         self.combo_core_lines.addItem('Прямые',False)
         self.combo_core_lines.addItem('Плавное сопряжение (Hermite)',True)
         self.combo_core_lines.currentIndexChanged.connect(self.on_core_field_changed)
@@ -912,18 +914,9 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         save(self,explicit)
 
     def load_active_scope_to_ui(self):
-        if self.scope_mode == "all":
-            p = self.parent_window.base_params
-        elif self.scope_mode == "template":
-            tid = self.combo_templates.currentData()
-            p = self.parent_window.template_configs.get(tid, self.parent_window.base_params)
-        elif self.scope_mode == "block":
-            gid = self.combo_blocks.currentData()
-            tid = self.parent_window.get_template_for_block(gid)
-            fallback = self.parent_window.template_configs.get(tid, self.parent_window.base_params)
-            p = self.parent_window.block_custom_configs.get(gid, fallback)
-        else:
-            p = self.parent_window.base_params
+        from bundle_block_editor import display_targets, effective
+        ids = display_targets(self)
+        p = effective(self, ids[0]) if ids else self.parent_window.base_params
 
         p=mc.replace(p,z_len=self.parent_window.base_params.z_len,nz=self.parent_window.base_params.nz)
         self._mixed_anchors={}
