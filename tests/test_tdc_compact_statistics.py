@@ -33,7 +33,7 @@ class CompactStatisticsTests(unittest.TestCase):
         for name in signals:self.assertIn('"TDC_'+name+'"',code)
         self.assertNotIn('surface("Target_B_Advective"',code)
         self.assertIn('surface("Target_AbsMassFlow"',code)
-        self.assertIn('"AllTime_MassFluxRef","${TDC_MassFluxRefReport}"',code)
+        self.assertNotIn('expression("AllTime_MassFluxRef",',code)
         self.assertIn('"Mean_AllTime_Velocity_k"',code)
         self.assertLess(code.index('if(name.contains("CFL"))return "Numerics";'),code.index('if(name.contains("Mean_")'))
         manifest=statistics_manifest(p,o)
@@ -48,7 +48,9 @@ class CompactStatisticsTests(unittest.TestCase):
         signals=scalar_signals(p,True)
         self.assertNotIn('A_OtherOut',signals);self.assertNotIn('B_OtherOut',signals)
         code=render_native_controller(p,o)
-        self.assertIn('"AllTime_A_OtherOut","${TDC_A_OtherOutReport}"',code)
+        self.assertNotIn('expression("AllTime_A_OtherOut",',code)
+        self.assertNotIn('expression("A_OtherOut",',code)
+        self.assertIn('expression("AllTime_Exchange_A_W","${TDC_AllTime_A_Exchange_NoStorageReport}"',code)
         self.assertNotIn('surface("Path_'+next(x['id'] for x in p['paths'] if x['method']=='target')+'_MassFlowOut"',code)
         for path in p['paths']:
             if path['method']=='zero':

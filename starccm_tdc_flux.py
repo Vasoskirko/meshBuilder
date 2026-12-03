@@ -79,7 +79,7 @@ def emit_flux_reports(plan,fuse,compact=False):
     for logical,n in enumerate((plan['a'],plan['b']),1):
         terms=[f'rr("{measured[p["id"]]}")' for p in plan['paths'] if p['source']==n and p['method'] not in ('target','zero')]
         expression='+" + "+'.join(terms) or '"0"'
-        lines.append(f'        expression("Sub{logical}_OtherOut",{expression},dim(1,2,-3,0),true);')
+        if terms or not compact:lines.append(f'        expression("Sub{logical}_OtherOut",{expression},dim(1,2,-3,0),true);')
     # Two native sides of the same periodic/internal connection must be opposite.
     checks=[]
     for powers in by_connection.values():

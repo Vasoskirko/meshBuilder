@@ -2,6 +2,7 @@
 import java.util.*;
 class CheckReportStatistics {
     static String P="TDC_";
+    static String privateObjectName(String name){return name;}
     static class Report {String name;double value;String getPresentationName(){return name;}}
     static class LogicUpdateEvent {
         double start,stop;

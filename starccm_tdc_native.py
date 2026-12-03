@@ -92,15 +92,10 @@ def render_native_controller(plan,options):
         execute.append(f'        LogicUpdateEvent first_{key}=averagingWindow(sim,meanClock,"StatisticsStart_{key}",{json.dumps("("+first+")-0.25*${timeStep}")},{json.dumps("("+first+")+0.25*${timeStep}")});')
         execute.append(f'        for(Report signal:new ArrayList<>(sampled.values()))scalarMean("{key}_"+signal.getPresentationName().substring(P.length()),signal,history_{key},first_{key});')
         def rr(name):return '${TDC_'+name+'Report}'
-        # Preserve readable window names without averaging fixed reference values
-        # or known-zero sides. These aliases are expressions, not FieldMean chains.
-        for name in ('MassFluxRef','A_OtherOut','B_OtherOut'):
-            if name not in signals:
-                dims='dim(1,-2,-1,0)' if name=='MassFluxRef' else 'dim(1,2,-3,0)'
-                execute.append(f'        expression("{key}_{name}",{json.dumps(rr(name))},{dims},false);')
         for side in 'AB':
             # B candidate is oriented A -> B, as in the original balance.
-            expr=rr(key+'_'+side+'_Exchange_NoStorage')+'-'+rr(key+'_'+side+'_OtherOut')
+            expr=rr(key+'_'+side+'_Exchange_NoStorage')
+            if side+'_OtherOut' in signals:expr+='-'+rr(key+'_'+side+'_OtherOut')
             if side=='B':expr='-('+expr+')'
             execute.append(f'        expression("{key}_Exchange_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
         qa,qb=rr(key+'_Exchange_A_W'),rr(key+'_Exchange_B_W');delta=rr(key+'_DeltaT_BulkLength');g=rr(key+'_MassFluxRef')
@@ -146,6 +141,8 @@ def render_native_controller(plan,options):
     source=source.replace('name.contains("Action")||','').replace('name.contains("Series")||','').replace('name.contains("Ready")||','')
     from starccm_tdc_cleanup import install
     source=install(source,plan,replace_method)
+    from starccm_tdc_names import install as install_names
+    source=install_names(source,plan,options,replace_method)
     return '// meshBuilder generator: '+GENERATOR_ID+'\n'+source
 
 

@@ -337,7 +337,7 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
     verify_native_export(control,options)
     from starccm_tdc_statistics import statistics_manifest
     statistics=statistics_manifest(plan,options)
-    guide=f'''Генератор: {GENERATOR_ID}. STAR-CCM+ 2602, SRH TDC: одно общее окно AllTime.
+    guide=f'''Генератор: {GENERATOR_ID}. STAR-CCM+ 2602, SRH TDC: один общий интервал усреднения.
 Пара Sub{plan['a']} → Sub{plan['b']}; зазор {plan['target']['connection']}.
 1. Новый экспорт в новую .sim: выполнить setup_starccm_subchannels.java, затем TDC_Hybrid.java до продвижения времени.
 2. Проверить условия и источник, Initialize, затем обычный Run. Макросы сами не запускают решатель.
@@ -347,13 +347,13 @@ def write_bundle(directory,xyz,result,model,fluid,yplus,options,progress):
 Долгое усреднение уменьшает случайные колебания среднего, но не устраняет реальный температурный дрейф.
 Следите за существующими TDC_A/B_TemperatureBulkLength и балансами. Сходимость и стационарность оцениваются отдельно; допуск баланса не блокирует коэффициенты.
 Скалярных средних: {statistics['scalar_means']}; выбранных полевых: {statistics['field_means']}; полей зазора: {statistics['target_field_means']}; снимков энергии: 0.
-AllTime_Exchange_A_W=mean(A_Exchange_NoStorage)-mean(A_OtherOut), для B применяется обратный знак.
-Итог: TDC_AllTime_TDC_TotalHeatExchange; сумма пульсационного переноса: TDC_AllTime_TDC_FluctuatingMixing (при разложении).
-Вклады: TDC_MeanFlow, TDC_Resolved, TDC_Molecular, TDC_Modeled; BalanceRemainder — проверка незамыкания, не механизм.
-Итог читать после Result_AllTime. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
+Gap_Sub{plan['a']}_Sub{plan['b']}_BalancePower_FromSub{plan['a']} — баланс Sub{plan['a']}; для оценки со стороны Sub{plan['b']} применяется обратный знак.
+Итог: Gap_Sub{plan['a']}_Sub{plan['b']}_TotalExchangeCoefficient; сумма пульсационного переноса: Gap_Sub{plan['a']}_Sub{plan['b']}_MixingCoefficient (при разложении).
+Вклады зазора: MeanFlowCoefficient, ResolvedCoefficient, MolecularCoefficient, ModeledCoefficient; ClosureResidualCoefficient — незамыкание, не механизм.
+Итог читать после события Gap_Sub{plan['a']}_Sub{plan['b']}_Statistics_Result. CoefficientDefined=1 означает только ненулевую конечную нормировку; это не оценка качества. При 0 коэффициент не определён, числовой 0 в его отчёте — техническая заглушка. Временных if/else в отчётах нет.
 Скалярные средние: Statistics Report (Mean, All samples) от Report Monitor, обновляемого до t_end; разгон исключается стартовым фильтром статистики. StatisticsStart задаёт первый шаг, IncludeStartEventSample=true. ReportSignal и поверхность-носитель rod1 не создаются. Температуры сечений: Mass Flow Average с Signed Mass Flow=true. Проверьте первый/последний отсчёт и отсутствие сброса в настоящей STAR.
 Heating_All_Theory — диагностическое q*S; измеренный нагрев баланса — минус интеграл BoundaryHeatFlux. Сток задаётся только первым макросом; TDC измеряет UserSpecifiedEnergySource и не изменяет источник.
-Volume_All находится в Geometry вне TDC, если не переиспользован существующий совпадающий объём.
+Volume_All находится в Geometry вне Mixing, если не переиспользован существующий совпадающий объём.
 Шаг timeStep постоянный; временные границы, физику и источники после начала сбора не менять.
 Первый макрос создаёт N_prolet_start, N_prolet_stat, t_prolet, t_statistic и t_end. TDC использует эти параметры. N_prolet_stat — абсолютный конец, не длительность сбора.
 Макрос не мигрирует старые .sim и не удаляет объекты пользователя. Для новой схемы — новая .sim.

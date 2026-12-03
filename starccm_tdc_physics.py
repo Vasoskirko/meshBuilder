@@ -46,20 +46,20 @@ def component_results(key,fuse):
     lines=[]
     for side in 'AB':
         input_side='A' if fuse else side
-        sign='-' if not fuse and side=='B' else ''
-        if input_side==side:
-            lines.append(f'        targetFieldMeans("{key}","{side}",window_{key});')
-        for mechanism in ('Advective','Molecular','Diffusive'):
-            expr=sign+rr(key+'_Target_'+input_side+'_'+mechanism)
-            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
-        if fuse and side=='B':
-            lines.append(f'        expression("{key}_Target_MeanFlow_B_W",{json.dumps(rr(key+"_Target_MeanFlow_A_W"))},dim(1,2,-3,0),false);')
-        for mechanism,expr in (
-            ('Resolved',rr(key+'_Target_Advective_'+side+'_W')+'-'+rr(key+'_Target_MeanFlow_'+side+'_W')),
-            ('Modeled',rr(key+'_Target_Diffusive_'+side+'_W')+'-'+rr(key+'_Target_Molecular_'+side+'_W')),
-            ('NonMolecular',rr(key+'_Exchange_'+side+'_W')+'-'+rr(key+'_Target_Molecular_'+side+'_W')),
-            ('BalanceRemainder',rr(key+'_Exchange_'+side+'_W')+'-'+rr(key+'_Target_Advective_'+side+'_W')+'-'+rr(key+'_Target_Diffusive_'+side+'_W'))):
-            lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
+        if input_side==side:lines.append(f'        targetFieldMeans("{key}","{side}",window_{key});')
+        # The A statistics already have the common orientation. Only the B
+        # interface measurement needs explicit sign conversion.
+        if not fuse and side=='B':
+            for mechanism in ('Advective','Molecular','Diffusive'):
+                lines.append(f'        expression("{key}_Target_{mechanism}_B_W",{json.dumps("-"+rr(key+"_Target_B_"+mechanism))},dim(1,2,-3,0),false);')
+        if not fuse or side=='A':
+            for mechanism,expr in (
+                ('Resolved',rr(key+'_Target_Advective_'+side+'_W')+'-'+rr(key+'_Target_MeanFlow_'+side+'_W')),
+                ('Modeled',rr(key+'_Target_Diffusive_'+side+'_W')+'-'+rr(key+'_Target_Molecular_'+side+'_W'))):
+                lines.append(f'        expression("{key}_Target_{mechanism}_{side}_W",{json.dumps(expr)},dim(1,2,-3,0),false);')
+        direct_side='A' if fuse else side
+        remainder=rr(key+'_Exchange_'+side+'_W')+'-'+rr(key+'_Target_Advective_'+direct_side+'_W')+'-'+rr(key+'_Target_Diffusive_'+direct_side+'_W')
+        lines.append(f'        expression("{key}_Target_BalanceRemainder_{side}_W",{json.dumps(remainder)},dim(1,2,-3,0),false);')
     return lines
 
 

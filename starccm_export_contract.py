@@ -14,7 +14,7 @@ def verify_native_export(source,options):
     if bad:raise ValueError('TDC: запрещены старые параметры: '+', '.join(bad))
     if re.search(r'createParam\(sim,meanParameters,',source):
         raise ValueError('TDC: общие параметры должен создавать первый макрос')
-    if 'LogicUpdateEvent window_AllTime=' not in source or 'signal,history_AllTime,first_AllTime);' not in source:
+    if 'LogicUpdateEvent window_AllTime=' not in source or 'signal.getValue(),history_AllTime,first_AllTime);' not in source:
         raise ValueError('TDC: не создано общее окно AllTime')
     if 'StatisticsReport result=' not in source or 'filter.setIncludeStartEventSample(true)' not in source or 'ReportSignal_' in source:
         raise ValueError('TDC: требуется штатная статистика монитора без скалярных полей-носителей')

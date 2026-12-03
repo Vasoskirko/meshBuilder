@@ -144,7 +144,7 @@ class NativeTdcTests(unittest.TestCase):
         import math
         code,_=self.code()
         self.assertIn('"StatisticsStart_AllTime"',code)
-        self.assertIn('signal,history_AllTime,first_AllTime',code)
+        self.assertIn('signal.getValue(),history_AllTime,first_AllTime',code)
         for start,stop,dt in ((.2,.5,.1),(.25,.55,.1),(0.,.3,.1)):
             lower=start+1e-8*dt;upper=stop+1e-8*dt
             first=math.ceil(lower/dt)*dt
