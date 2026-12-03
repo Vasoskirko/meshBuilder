@@ -74,6 +74,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.model = BundleModel(s_flat=65.0, pitch=12.75, d_fuel=9.1, d_guide=12.0, d_instrument=10.3)
 
         self._pan_start = None
+        self._mesh_pan_start = None
         self._custom_limits = None
         self.current_mesh_result = None
         self.current_layer_result = None
@@ -874,7 +875,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             del blockers
         p.refresh_controls()
         for button in (p.btn_export,p.btn_export_star,p.btn_quality,p.btn_fill_core):button.setEnabled(False)
-        self.clear_ruler();self.ax_mesh.clear();self.canvas_mesh.draw_idle()
+        self.clear_ruler();self.ax_mesh.clear();self.configure_mesh_axes();self.canvas_mesh.draw_idle()
         self.ax_layers.clear();self.canvas_layers.draw_idle();self.table_blocks.setRowCount(0)
         self._custom_limits=None;self.update_inspector();self.on_fit_view();self.rebuild_view()
         self.tabs.setCurrentIndex(view['tab'])
@@ -1264,6 +1265,41 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.ax_mesh.set_ylim(ydata - h_new * (1.0 - rel_y), ydata + h_new * rel_y)
         self.canvas_mesh.draw_idle()
 
+    def on_workspace_tab_changed(self, index):
+        self.mesh_subpanel.block_tree_group.setVisible(index > 0)
+        self.mesh_console_panel.setVisible(index > 0)
+        self._mesh_pan_start = None
+
+    def configure_mesh_axes(self):
+        """Use the whole canvas as an equal-scale, frameless workspace."""
+        self.ax_mesh.set_position([0.005, 0.005, 0.99, 0.99])
+        self.ax_mesh.set_aspect('equal', adjustable='datalim')
+        self.ax_mesh.set_axis_off()
+        self.ax_mesh.set_xlabel('')
+        self.ax_mesh.set_ylabel('')
+        self.ax_mesh.set_title('')
+
+    def on_mesh_pan_press(self, event):
+        if event.inaxes is not self.ax_mesh or event.button not in (2, 3):
+            return
+        if getattr(self.toolbar_mesh, 'mode', ''):
+            return
+        self._mesh_pan_start = (event.x, event.y, self.ax_mesh.get_xlim(),
+                                self.ax_mesh.get_ylim(), self.ax_mesh.transData.inverted())
+
+    def on_mesh_pan_motion(self, event):
+        if self._mesh_pan_start is None or event.x is None or event.y is None:
+            return
+        x, y, xlim, ylim, inverse = self._mesh_pan_start
+        delta = inverse.transform((event.x, event.y)) - inverse.transform((x, y))
+        self.ax_mesh.set_xlim(xlim[0] - delta[0], xlim[1] - delta[0])
+        self.ax_mesh.set_ylim(ylim[0] - delta[1], ylim[1] - delta[1])
+        self.canvas_mesh.draw_idle()
+
+    def on_mesh_pan_release(self, event):
+        if event.button in (2, 3):
+            self._mesh_pan_start = None
+
     def on_toggle_ruler(self, checked):
         self.ruler_active = checked
         if not checked:
@@ -1288,6 +1324,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_ruler_click(self, event):
         if (
             not self.ruler_active
+            or self._mesh_pan_start is not None
             or event.inaxes != self.ax_mesh
             or event.button != 1
             or event.xdata is None
@@ -1330,6 +1367,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_ruler_motion(self, event):
         if (
             not self.ruler_active
+            or self._mesh_pan_start is not None
             or self.ruler_p1 is None
             or event.inaxes != self.ax_mesh
             or event.xdata is None
@@ -1423,10 +1461,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.ax_mesh.autoscale_view()
             self._mesh_drawn = True
 
-        self.ax_mesh.set_aspect("equal", adjustable="box")
-        self.ax_mesh.set_xlabel("X (мм)")
-        self.ax_mesh.set_ylabel("Y (мм)")
-        self.ax_mesh.set_title(f"Сетка выбранной области: {len(res.blocks)} блоков")
+        self.configure_mesh_axes()
         from mesh_interface_overlay import draw_interface_overlay
         draw_interface_overlay(self.ax_mesh,res,
             selected=bool(self.mesh_subpanel.selected_block_ids()) if self.mesh_subpanel.scope_mode=='block' else self.highlighted_block_id is not None,

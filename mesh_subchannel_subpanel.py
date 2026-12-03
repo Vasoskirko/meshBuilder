@@ -109,7 +109,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
 
         row_reset = QHBoxLayout()
-        self.btn_reset_override = QPushButton("Сбросить переопределения в «По умолчанию»", self)
+        self.btn_reset_override = QPushButton("Сбросить переопределения", self)
+        self.btn_reset_override.setToolTip('Вернуть выбранной области параметры по умолчанию.')
         self.btn_reset_override.clicked.connect(self.on_reset_override)
         row_reset.addWidget(self.btn_reset_override)
         b_scope.addLayout(row_reset)
@@ -117,17 +118,19 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         layout.addWidget(grp_scope)
 
         # Состав сетки
-        grp_tree = QGroupBox("Состав сетки и статус назначения", self)
+        grp_tree = QGroupBox("Шаблоны и блоки", self)
+        self.block_tree_group = grp_tree
         b_tree = QVBoxLayout(grp_tree)
 
         self.tree_blocks = QTreeWidget(self)
+        self.tree_blocks.setColumnWidth(0, 185)
         self.tree_blocks.setHeaderLabels(["Элемент сетки", "Статус назначения"])
         self.tree_blocks.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree_blocks.itemClicked.connect(self.on_tree_item_clicked)
         self.tree_blocks.itemSelectionChanged.connect(lambda: __import__('bundle_block_editor').selected(self))
         b_tree.addWidget(self.tree_blocks)
 
-        layout.addWidget(grp_tree)
+        # Mounted to the right of the mesh view by BundleBuilderUiMixin.
 
         # -------------------------------------------------------------
         # ГРУППА 2: Параметры сетки по высоте (Z) и узлы
@@ -154,6 +157,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         b_geom.addLayout(row_z)
 
         self.lbl_z_step = QLabel(self)
+        self.lbl_z_step.setWordWrap(True)
         b_geom.addWidget(self.lbl_z_step)
 
         row_ni = QHBoxLayout()
@@ -164,6 +168,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         b_geom.addLayout(row_ni)
 
         self.lbl_azimuth_step = QLabel(self)
+        self.lbl_azimuth_step.setWordWrap(True)
         b_geom.addWidget(self.lbl_azimuth_step)
         from mesh_azimuth_ui import AzimuthControls
         self.azimuth=AzimuthControls(self)
@@ -187,15 +192,17 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.cu.currentTextChanged.connect(self.change_cell_unit)
         row_unit_law.addWidget(lbl_cu)
         row_unit_law.addWidget(self.cu, 1)
+        b_dist.addLayout(row_unit_law)
 
+        row_law = QHBoxLayout()
         lbl_law = QLabel("Закон:")
         self.law = QComboBox(self)
         for key, label in FILTERED_UI_LAWS.items():
             self.law.addItem(label, key)
         self.law.currentIndexChanged.connect(self.law_changed)
-        row_unit_law.addWidget(lbl_law)
-        row_unit_law.addWidget(self.law, 2)
-        b_dist.addLayout(row_unit_law)
+        row_law.addWidget(lbl_law)
+        row_law.addWidget(self.law, 1)
+        b_dist.addLayout(row_law)
 
         self.hyper_func = QComboBox(self)
         self.hyper_func.addItem("tanh (двусторонний)", "tanh")
@@ -341,23 +348,29 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # -------------------------------------------------------------
         # Кнопки действия и статус
         # -------------------------------------------------------------
-        self.btn_estimate_mesh=QPushButton('Оценить размер и память…',self)
+        self.action_panel = QWidget(self)
+        action_layout = QVBoxLayout(self.action_panel)
+        action_layout.setContentsMargins(6, 4, 6, 4)
+        self.btn_estimate_mesh=QPushButton('Размер и память…',self)
+        self.btn_estimate_mesh.setToolTip('Оценить размер сетки и потребление памяти.')
         self.btn_estimate_mesh.clicked.connect(self.parent_window.on_estimate_mesh)
-        layout.addWidget(self.btn_estimate_mesh)
+        action_tools = QHBoxLayout()
+        action_tools.addWidget(self.btn_estimate_mesh)
+        action_layout.addLayout(action_tools)
         self.btn_build = QPushButton("Собрать полную 3D сетку", self)
         self.btn_build.setToolTip("Строит всю выбранную сетку. Для независимого слоя выполняет оба этапа: пристеночный слой и ядро с общими/локальными настройками.")
         self.btn_build.setProperty("btnClass", "primary")
         self.btn_build.setMinimumHeight(32)
         self.btn_build.clicked.connect(self.parent_window.on_build_multiblock_mesh)
-        layout.addWidget(self.btn_build)
+        action_layout.addWidget(self.btn_build)
 
         row_act = QHBoxLayout()
         self.btn_quality = QPushButton("Контроль качества", self)
         self.btn_quality.setEnabled(False)
         self.btn_quality.clicked.connect(self.parent_window.on_check_quality)
-        row_act.addWidget(self.btn_quality)
+        action_tools.addWidget(self.btn_quality)
 
-        self.btn_export = QPushButton("Экспорт Plot3D (XYZ)…", self)
+        self.btn_export = QPushButton("Экспорт Plot3D…", self)
         self.btn_export.setProperty("btnClass", "export")
         self.btn_export.setEnabled(False)
         self.btn_export.clicked.connect(self.parent_window.on_export_plot3d)
@@ -368,7 +381,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.btn_export_star.setProperty("btnClass", "export")
         self.btn_export_star.clicked.connect(self.parent_window.on_export_starccm_dialog)
         row_act.addWidget(self.btn_export_star)
-        layout.addLayout(row_act)
+        action_layout.addLayout(row_act)
 
         self.lbl_status = QLabel("Настройте параметры и нажмите кнопку построения.")
         self.lbl_status.setWordWrap(True)
@@ -377,6 +390,11 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.law.activated.connect(self.on_field_changed)
         self.goal.activated.connect(self.on_field_changed)
         self.combo_core_mode.activated.connect(self.on_core_field_changed)
+        # Long option names must not force a horizontal scrollbar in the
+        # settings pane; the popup still shows their full text.
+        for combo in self.findChildren(QComboBox):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(12)
         layout.addStretch()
 
     def number(self, key, val, factor=1.0, minimum=0.0, maximum=1e12, onchange=None):
@@ -401,6 +419,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         r = QHBoxLayout(container)
         r.setContentsMargins(0, 0, 0, 0)
         lbl = QLabel(label)
+        lbl.setWordWrap(True)
         r.addWidget(lbl, 1)
         r.addWidget(widget, 1)
         layout.addWidget(container)
@@ -942,15 +961,17 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         tmpl_items = {}
         for tid, tmpl in templates.items():
-            t_item = QTreeWidgetItem(self.tree_blocks, [f"Шаблон {tid}: {tmpl.name}", f"{tmpl.blocks_count} бл."])
+            t_item = QTreeWidgetItem(self.tree_blocks, [f"Шаблон {tid}", f"{tmpl.blocks_count} бл."])
+            t_item.setToolTip(0, tmpl.name)
             t_item.setData(0, Qt.UserRole, ("template", tid))
             tmpl_items[tid] = t_item
 
         for inst in instances:
             t_item = tmpl_items.get(inst.template_id)
             if t_item:
-                b_name = f"Блок {inst.global_block_id} (Подканал S{inst.subchannel_id}, сектор {inst.block_index+1})"
+                b_name = f"Блок {inst.global_block_id} · S{inst.subchannel_id} / {inst.block_index+1}"
                 b_item = QTreeWidgetItem(t_item, [b_name, "[По умолчанию]"])
+                b_item.setToolTip(0, f'Подканал S{inst.subchannel_id}, сектор {inst.block_index+1}')
                 b_item.setData(0, Qt.UserRole, ("block", inst.global_block_id))
 
         self.tree_blocks.expandAll()

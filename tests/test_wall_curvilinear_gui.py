@@ -29,7 +29,7 @@ class CurvilinearGuiTests(unittest.TestCase):
     def test_build_edit_export_blocked_rebuild_and_scope_switch(self):
         w,p=self.window();self.build(w)
         p.combo_wall_partition.setCurrentIndex(p.combo_wall_partition.findData('curved'));self.blocked(w)
-        self.assertIn('без ячеек',w.ax_mesh.get_title());self.assertEqual(len(w.instances_lookup),28)
+        self.assertIn('без ячеек',w.mesh_console.toPlainText());self.assertEqual(len(w.instances_lookup),28)
         self.build(w);result=w.current_mesh_result
         p.radio_template.setChecked(True);self.assertIs(w.current_mesh_result,result);self.assertTrue(w.can_export_mesh())
         p.spin_corner_divisions.setValue(2);self.blocked(w);self.assertEqual(len(w.instances_lookup),40)
