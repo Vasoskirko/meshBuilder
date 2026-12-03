@@ -50,6 +50,33 @@ class CompactStatisticsTests(unittest.TestCase):
         code=render_native_controller(p,o)
         self.assertIn('"AllTime_A_OtherOut","${TDC_A_OtherOutReport}"',code)
         self.assertNotIn('surface("Path_'+next(x['id'] for x in p['paths'] if x['method']=='target')+'_MassFlowOut"',code)
+        for path in p['paths']:
+            if path['method']=='zero':
+                self.assertIn('Zero-flux BC changed: '+path['id'],code)
+                self.assertNotIn('expression("Path_'+path['id']+'_Out"',code)
+
+    def test_only_target_is_decomposed_and_other_side_totals_keep_checks(self):
+        for fuse in (True,False):
+            d=self.configured();options=d.read_options()
+            if not fuse:
+                options.update(inter_fuse=False,region_mode='by_subchannel',inlet_outlet_mode='by_subchannel')
+                options['workflow']['boundary_pairs']=[p for p in options['workflow']['boundary_pairs'] if p['kind']=='periodic']+[dict(first=f'Inlet_s{i}',second=f'Outlet_s{i}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for i in (1,2)]
+            from starccm_tdc_plan import build_plan
+            p=build_plan(d.mesh_result,d.bundle_model,options,d.read_fluid(),d.yplus_data);code=render_native_controller(p,options)
+            self.assertIn('surface("Target_A_Advective"',code)
+            self.assertIn('surface("Target_A_Molecular"',code)
+            self.assertIn('surface("Target_A_Diffusive"',code)
+            for path in p['paths']:
+                if path['method'] in ('target','zero','report'):continue
+                stem='Path_'+path['id']
+                self.assertIn('surface("'+stem+'_Out"',code)
+                self.assertIn('ff("'+stem+'_TotalHeatFlux"',code)
+                for removed in ('Advective','Diffusive'):
+                    self.assertNotIn('surface("'+stem+'_'+removed+'"',code)
+                    self.assertNotIn('ff("'+stem+'_'+removed+'Flux"',code)
+                self.assertIn('surface("'+stem+'_MassFlowOut"',code)
+                self.assertIn('rr("'+stem+'_Out")',code)
+            self.assertIn('"AllTime_SidePairRelative"',code)
 
     def test_selected_means_of_products_and_ratios_stay_unchanged(self):
         # Synthetic signals have storage, nonzero side loss and correlated axial terms.

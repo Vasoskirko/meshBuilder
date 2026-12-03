@@ -33,7 +33,8 @@ def emit_flux_reports(plan,fuse,compact=False):
             ridx=0 if fuse else path['source']-1
             expected='SymmetryBoundary' if path['kind']=='symmetry' else 'WallBoundary'
             lines.append(f'        if(!call(sidePart(modelRegions.get({ridx}),{json.dumps(path["base"])},""),"getBoundaryType").getClass().getSimpleName().equals("{expected}"))throw new IllegalStateException("Zero-flux BC changed: {path["id"]}");')
-            lines.append(f'        expression("{out}","0",dim(1,2,-3,0),false);');continue
+            if not compact:lines.append(f'        expression("{out}","0",dim(1,2,-3,0),false);')
+            continue
         normal,gradient=names(path)
         if compact and path['method']=='target':
             continue  # Canonical signed/absolute target flow is emitted separately.
@@ -46,6 +47,20 @@ def emit_flux_reports(plan,fuse,compact=False):
         if path['method']=='target':continue
         if path['method']=='report':
             lines.append(f'        externalPower("{out}",{json.dumps(plan["settings"]["path_reports"][path["id"]])});');continue
+        if compact:
+            # Only the target needs a mechanism decomposition. Integrate the sum
+            # on every other side; linearity preserves its signed balance power.
+            if path['method']=='boundary':
+                diffusion='"${"+field("BoundaryConductionHeatFlux").getFunctionName()+"}"'
+                by_connection.setdefault(path['connection'],[]).append(out)
+            else:
+                diffusion=f'"-${{"+field("EffectiveConductivity").getFunctionName()+"}} * ("+{gradient}+")"'
+            lines.extend([
+                f'        {{ List<NamedObject> side=Collections.singletonList({part});',
+                f'          String diffusion={diffusion};',
+                f'          surface("{out}",side,ff("{stem}_TotalHeatFlux","${{"+energy.getFunctionName()+"}} * ("+{normal}+") + ("+diffusion+")",dim(1,0,-3,0)),true); }}',
+            ])
+            continue
         if path['method']=='boundary':
             ridx=0 if fuse else path['source']-1
             part=f'sidePart(modelRegions.get({ridx}),{json.dumps(path["base"])},{json.dumps(path["interface"])})'

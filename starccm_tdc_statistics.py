@@ -6,7 +6,7 @@ Only one AllTime window is collected; storage correction is deliberately omitted
 """
 from collections import defaultdict
 
-SCHEMA = 'external-source-v8'
+SCHEMA = 'target-only-decomposition-v9'
 
 
 def scalar_signals(plan, fuse):
