@@ -3,6 +3,7 @@ import os
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from dataclasses import replace
 from types import SimpleNamespace
+import time
 import unittest
 from unittest.mock import patch
 import numpy as np
@@ -67,14 +68,18 @@ class MeshInteractionTests(unittest.TestCase):
         full_points=visible()
         w.on_mesh_scroll(SimpleNamespace(inaxes=w.ax_mesh,xdata=0.,ydata=0.,button='up'))
         self.assertLess(visible(),full_points//2)
-        QTest.qWait(250)
+        # Rendering a large mesh can occupy the event loop longer than 250 ms,
+        # especially on Windows. Await the actual timer effect with a deadline.
+        deadline=time.monotonic()+3
+        while w.mesh_navigation.preview is not None and time.monotonic()<deadline:
+            QTest.qWait(10)
         self.assertIsNone(w.mesh_navigation.preview)
         self.assertEqual(visible(),full_points)
         self.assertIs(w.current_mesh_result,result)
         for (x,y),(xx,yy) in zip(result.blocks,before):
             np.testing.assert_array_equal(x,xx);np.testing.assert_array_equal(y,yy)
         w.on_mesh_scroll(SimpleNamespace(inaxes=w.ax_mesh,xdata=0.,ydata=0.,button='up'))
-        remove_mesh(w);QTest.qWait(200)
+        remove_mesh(w)
         self.assertIsNone(w.mesh_navigation.preview)
         self.assertIsNone(w.current_mesh_result)
         self.assertGreater(len(w.ax_mesh.lines),0)
