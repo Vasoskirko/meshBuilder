@@ -1238,21 +1238,22 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         widths_um = widths_m * 1e6
         nodes_idx = np.arange(1, widths_um.shape[1] + 1)
 
-        metrics = getattr(res, "block_metrics", [])
-        b_info = f"Блок {block_idx + 1}"
-        if block_idx < len(metrics):
-            m = metrics[block_idx]
-            b_info = f"Блок {m.global_id} ({m.rod_name}, D={m.rod_diameter_mm:.1f} мм, закон: {m.law_display})"
-
-        self.ax_layers.plot(nodes_idx, widths_um[0], "b.-", label="Сечение 1 (к центру O)")
+        inst=self.instances_lookup.get(block_idx+1)
+        internal=inst is not None and self.model.subchannels[inst.subchannel_id].sub_type not in ('peripheral','corner')
+        first_label='У центра подканала' if internal else 'У первого края блока'
+        last_label='У зазора' if internal else 'У второго края блока'
+        self.ax_layers.plot(nodes_idx, widths_um[0], "b.-", label=first_label)
         if widths_um.shape[0] > 1:
             mid_idx = widths_um.shape[0] // 2
-            self.ax_layers.plot(nodes_idx, widths_um[mid_idx], "g.-", label=f"Сечение {mid_idx + 1}")
-            self.ax_layers.plot(nodes_idx, widths_um[-1], "r.-", label="Сечение N (к зазору M)")
+            self.ax_layers.plot(nodes_idx, widths_um[mid_idx], "g.-", label="Посередине блока")
+            self.ax_layers.plot(nodes_idx, widths_um[-1], "r.-", label=last_label)
 
-        self.ax_layers.set_xlabel("Номер ячейки по нормали (j)")
-        self.ax_layers.set_ylabel("Толщина ячейки (мкм)")
-        self.ax_layers.set_title(f"Распределение толщин ячеек по нормали: {b_info}")
+        from matplotlib.ticker import MaxNLocator
+        self.ax_layers.xaxis.set_major_locator(MaxNLocator(integer=True))
+        self.ax_layers.set_xlabel("Номер ячейки от стенки")
+        self.ax_layers.set_ylabel("Размер ячейки, мкм")
+        self.ax_layers.set_title(f"Блок {block_idx+1} · размер ячеек по нормали",fontsize=11)
+        self.ax_layers.set_yscale(self.combo_layer_scale.currentData())
         self.ax_layers.grid(True, alpha=0.3)
         self.ax_layers.legend(fontsize=9)
         self.canvas_layers.draw_idle()
@@ -1515,6 +1516,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
 
     def highlight_mesh_block(self, global_block_id):
         self.highlighted_block_id = global_block_id
+        if global_block_id is not None:self.active_plot_block_idx=max(0,global_block_id-1)
         self.redraw_mesh_views()
 
     def save_quality_report(self, report):
