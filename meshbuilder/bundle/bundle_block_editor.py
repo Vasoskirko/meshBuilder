@@ -52,6 +52,13 @@ def save(panel,explicit=()):
         w.base_params=replace(w.base_params,**changed)
         for mapping in (w.template_configs,w.block_custom_configs):
             for key,old in list(mapping.items()):mapping[key]=replace(old,**changed)
+        # Global editing/building should not retain false individual markers
+        # for snapshots that are exactly equal to their inherited settings.
+        for tid,value in list(w.template_configs.items()):
+            if value==w.base_params:del w.template_configs[tid]
+        for gid,value in list(w.block_custom_configs.items()):
+            if value==w.template_configs.get(w.get_template_for_block(gid),w.base_params):
+                del w.block_custom_configs[gid]
     elif panel.scope_mode=='template':
         tid=panel.combo_templates.currentData()
         if tid is not None and (changed or tid in w.template_configs):

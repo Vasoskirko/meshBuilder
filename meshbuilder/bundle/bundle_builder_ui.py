@@ -219,6 +219,8 @@ class BundleBuilderUiMixin:
         self.toolbar_mesh.hide()
         from meshbuilder.bundle.bundle_mesh_toolbar import install as install_mesh_toolbar
         install_mesh_toolbar(self,lay_canvas)
+        from meshbuilder.bundle.bundle_mesh_navigation import MeshNavigation
+        self.mesh_navigation=MeshNavigation(self)
         self.canvas_mesh.mpl_connect('button_press_event',self.on_diagnostic_click)
         self.canvas_mesh.mpl_connect('button_press_event',self.on_select_mesh_block)
 

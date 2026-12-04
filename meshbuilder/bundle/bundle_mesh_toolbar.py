@@ -32,7 +32,7 @@ def install(owner,layout):
         button.clicked.connect(zoom);bar.addWidget(button)
     owner.btn_ruler=QPushButton('Линейка ячеек');owner.btn_ruler.setCheckable(True)
     owner.btn_ruler.setToolTip('Выберите две точки на сетке. Повторное нажатие выключает линейку.')
-    owner.btn_ruler.setStyleSheet('QPushButton:checked { background-color: #ffcc80; font-weight: bold; }')
+    owner.btn_ruler.setStyleSheet('QPushButton:checked { background-color: #ffcc80; }')
     owner.btn_ruler.toggled.connect(owner.on_toggle_ruler);bar.addWidget(owner.btn_ruler)
     bar.addStretch()
     owner.mesh_tool_panels=QWidget()

@@ -904,6 +904,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         if self._peripheral_settings is not None:
             self.append_mesh_message('В проекте сохранены настройки прежнего отдельного периферийного режима. Они сохранены как архивные; активны общие настройки и шаблоны. Проверьте их перед построением.')
         self.append_mesh_message('Параметры проекта восстановлены. Построенная сетка и результаты проверки не загружаются; требуется построение.')
+        if view['tab']==1 and self.instances_lookup:
+            from meshbuilder.bundle.bundle_wall_topology import preview
+            preview(p,announce=False)
 
 
     def switch_to_mesh_mode(self):
@@ -936,6 +939,10 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         if any(self.model.subchannels[sid].sub_type in ('peripheral','corner') for sid in self.model.selected_subchannels):
             self.append_mesh_message('Периферийные и угловые блоки используют общие законы сетки. Шаблоны «Оболочка» позволяют задать отдельный слой стенки; без переопределений используются общие параметры. Внутренний узел подбирается по геометрии независимо от слоя.')
         self.mesh_subpanel.update_live_advisor_hint()
+
+        if self.current_mesh_result is None and not self._mesh_fragments:
+            from meshbuilder.bundle.bundle_wall_topology import preview
+            preview(self.mesh_subpanel,announce=False)
 
     def switch_to_geometry_mode(self):
         self.left_stack.setCurrentIndex(0)
@@ -1261,6 +1268,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_mesh_scroll(self, event):
         if event.inaxes != self.ax_mesh or event.xdata is None or event.ydata is None:
             return
+        self.mesh_navigation.begin()
         base_scale = 1.2
         scale = 1.0 / base_scale if event.button == "up" else base_scale
         cur_xlim = self.ax_mesh.get_xlim()
@@ -1280,6 +1288,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.mesh_object_panel.setVisible(index > 0)
         self.mesh_console_panel.setVisible(index > 0)
         self._mesh_pan_start = None
+        if index==1 and self.current_mesh_result is None and not self._mesh_fragments and self.instances_lookup:
+            from meshbuilder.bundle.bundle_wall_topology import preview
+            preview(self.mesh_subpanel)
 
     def configure_mesh_axes(self):
         """Use the whole canvas as an equal-scale, frameless workspace."""
@@ -1301,6 +1312,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_mesh_pan_motion(self, event):
         if self._mesh_pan_start is None or event.x is None or event.y is None:
             return
+        self.mesh_navigation.begin()
         x, y, xlim, ylim, inverse = self._mesh_pan_start
         delta = inverse.transform((event.x, event.y)) - inverse.transform((x, y))
         self.ax_mesh.set_xlim(xlim[0] - delta[0], xlim[1] - delta[0])
@@ -1310,6 +1322,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_mesh_pan_release(self, event):
         if event.button in (2, 3):
             self._mesh_pan_start = None
+            self.mesh_navigation.settle()
 
     def on_toggle_ruler(self, checked):
         self.ruler_active = checked
@@ -1410,8 +1423,13 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.canvas_mesh.draw_idle()
 
     def redraw_mesh_views(self):
+        self.mesh_navigation.finish(redraw=False)
         self.btn_mesh_diagnostic.setEnabled(self.current_mesh_result is not None)
         if self.current_mesh_result is None:
+            if not self._mesh_fragments and self.instances_lookup:
+                from meshbuilder.bundle.bundle_wall_topology import preview
+                preview(self.mesh_subpanel,announce=False)
+                return
             from meshbuilder.bundle.bundle_mesh_reset import draw_fragments
             draw_fragments(self)
             return
@@ -1466,6 +1484,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 va="center",
                 bbox=dict(boxstyle="round,pad=0.2", facecolor=badge_col, alpha=0.9, edgecolor=border_col, linewidth=0.8),
                 visible=self.chk_mesh_block_labels.isChecked(),
+                gid='mesh-block-label',
             )
 
         if prev_xlim is not None and prev_ylim is not None:

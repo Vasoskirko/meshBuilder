@@ -74,7 +74,7 @@ def change(panel):
     preview(panel)
 
 
-def preview(panel):
+def preview(panel,announce=True):
     owner=panel.parent_window
     # Do not replace an actual, current mesh with a geometry-only diagram.
     if owner.current_mesh_result is not None and owner.can_export_mesh():
@@ -84,6 +84,7 @@ def preview(panel):
         layouts=outlines(owner.model,panel.combo_center_method.currentData())
     except ValueError as error:
         QMessageBox.warning(owner,'Предпросмотр разбиения',str(error));return
+    owner.mesh_navigation.finish(redraw=False)
     ax=owner.ax_mesh;ax.clear();count=0
     for sid,rows in layouts:
         for arc,mid in rows:
@@ -93,5 +94,5 @@ def preview(panel):
             for k in (0,-1):ax.plot([arc[k,0],mid[k,0]],[arc[k,1],mid[k,1]],color='#49566a',lw=.8)
         count+=len(rows)
     owner.configure_mesh_axes()
-    owner.append_mesh_message(f'Предпросмотр разбиения: {len(layouts)} подканалов, {count} блоков · без ячеек')
+    if announce:owner.append_mesh_message(f'Предпросмотр разбиения: {len(layouts)} подканалов, {count} блоков · без ячеек')
     owner._mesh_drawn=False;owner.canvas_mesh.draw_idle()
