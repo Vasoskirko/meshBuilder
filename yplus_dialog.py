@@ -23,7 +23,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
             return
         super().__init__(parent)
         self.setWindowTitle("Инженерный CFD-калькулятор y⁺ (IAPWS-97 / Идеальный газ)")
-        self.resize(640, 720)
+        self.resize(760, 780)
         self.target_field = target_field
         self.d_hyd_mm = d_hyd_mm
         self.a_fluid_mm2 = a_fluid_mm2
@@ -34,6 +34,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
         self.combo_water_conductivity = self.properties_dialog.combo_conductivity
         outer_lay = QVBoxLayout(self)
         scroll = QScrollArea(self); scroll.setWidgetResizable(True)
+        self.scroll = scroll
         content = QWidget(); lay = QVBoxLayout(content)
         scroll.setWidget(content); outer_lay.addWidget(scroll)
 
@@ -67,6 +68,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
         self.combo_gas = QComboBox(self)
         for gname in GAS_PRESETS:
             self.combo_gas.addItem(gname)
+        self.combo_gas.setCurrentText(self.state_dict.get("gas",self.combo_gas.currentText()))
         self.combo_gas.currentIndexChanged.connect(self.recalc)
         f_fluid.addRow("Выбор газа:", self.combo_gas)
 
@@ -91,7 +93,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
 
         lay.addWidget(g_fluid)
 
-        g_geom = QGroupBox("2. Гидравлический масштаб ВЫБРАННОЙ области ТВС", self)
+        g_geom = QGroupBox("2. Геометрия выбранной области ТВС", self)
         f_geom = QFormLayout(g_geom)
         self.lbl_dh = QLabel(f"D_h = {self.d_hyd_mm:.3f} мм | A_fluid = {self.a_fluid_mm2:.3f} мм²")
         self.lbl_dh.setStyleSheet("font-weight: bold; color: #1a237e;")
@@ -104,7 +106,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
         self.btn_group = QButtonGroup(self)
 
         r_re = QHBoxLayout()
-        self.rad_re = QRadioButton("По числу Рейнольдса (Re):", self)
+        self.rad_re = QRadioButton("Число Рейнольдса Re:", self)
         self.btn_group.addButton(self.rad_re)
         self.edit_re = QLineEdit(str(self.state_dict.get("re", "50000")), self)
         self.edit_re.textEdited.connect(self.recalc)
@@ -113,7 +115,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
         l_flow.addLayout(r_re)
 
         r_vel = QHBoxLayout()
-        self.rad_vel = QRadioButton("По скорости потока (U_bulk, м/с):", self)
+        self.rad_vel = QRadioButton("Скорость потока, м/с:", self)
         self.btn_group.addButton(self.rad_vel)
         self.edit_vel = QLineEdit(str(self.state_dict.get("vel", "2.0")), self)
         self.edit_vel.textEdited.connect(self.recalc)
@@ -122,13 +124,22 @@ class YPlusDialog(QDialog if HAS_QT else object):
         l_flow.addLayout(r_vel)
 
         r_flow = QHBoxLayout()
-        self.rad_flow = QRadioButton("По массовому расходу (Q, кг/с):", self)
+        self.rad_flow = QRadioButton("Массовый расход, кг/с:", self)
         self.btn_group.addButton(self.rad_flow)
         self.edit_flow = QLineEdit(str(self.state_dict.get("flow", "0.15")), self)
         self.edit_flow.textEdited.connect(self.recalc)
         r_flow.addWidget(self.rad_flow)
         r_flow.addWidget(self.edit_flow)
         l_flow.addLayout(r_flow)
+
+        self.flow_calculated = []
+        for row,radio,edit in ((r_re,self.rad_re,self.edit_re),(r_vel,self.rad_vel,self.edit_vel),(r_flow,self.rad_flow,self.edit_flow)):
+            radio.setFixedWidth(230)
+            calculated = QLabel('—',self)
+            calculated.setStyleSheet('color: #607080; padding: 4px;')
+            calculated.setToolTip('Рассчитано по выбранному способу задания потока.')
+            row.addWidget(calculated,1)
+            self.flow_calculated.append(calculated)
 
         init_flow_mode = self.state_dict.get("flow_mode", "reynolds")
         if init_flow_mode == "velocity":
@@ -143,7 +154,8 @@ class YPlusDialog(QDialog if HAS_QT else object):
         self.rad_flow.toggled.connect(self.recalc)
 
         r_yp = QHBoxLayout()
-        r_yp.addWidget(QLabel("Целевой y⁺ (для стенки):"))
+        label_yplus=QLabel("Целевой y⁺:");label_yplus.setFixedWidth(230)
+        r_yp.addWidget(label_yplus)
         self.edit_yplus = QLineEdit(str(self.state_dict.get("yplus", "1.0")), self)
         self.edit_yplus.textEdited.connect(self.recalc)
         r_yp.addWidget(self.edit_yplus)
@@ -163,11 +175,13 @@ class YPlusDialog(QDialog if HAS_QT else object):
 
         self.lbl_step_res = QLabel(self)
         self.lbl_step_res.setStyleSheet("font-size: 13px; font-weight: bold; color: #2e7d32; padding: 4px; background: #e8f5e9; border-radius: 4px;")
-        f_res.addRow("Искомый размер ячейки:", self.lbl_step_res)
+        self.lbl_step_res.setWordWrap(True)
+        f_res.insertRow(0,self.lbl_step_res)
         lay.addWidget(g_res)
+        lay.addStretch()
 
         b_box = QHBoxLayout()
-        self.btn_apply = QPushButton("Применить Δy₁ как h1 в сетку", self)
+        self.btn_apply = QPushButton("Применить h₁ к сетке", self)
         self.btn_apply.setStyleSheet("background: #2e7d32; color: white; font-weight: bold; padding: 7px;")
         self.btn_apply.clicked.connect(self.apply_result)
         b_box.addWidget(self.btn_apply)
@@ -177,6 +191,14 @@ class YPlusDialog(QDialog if HAS_QT else object):
         b_box.addWidget(btn_close)
         outer_lay.addLayout(b_box)
 
+        for form in (f_fluid,f_geom,f_res):
+            form.setHorizontalSpacing(8);form.setVerticalSpacing(5)
+            for row in range(form.rowCount()):
+                item=form.itemAt(row,QFormLayout.LabelRole)
+                if item and isinstance(item.widget(),QLabel):
+                    item.widget().setFixedWidth(230);item.widget().setWordWrap(True)
+        for label in (self.lbl_dh,self.lbl_flow_summary,self.lbl_tau_summary):label.setWordWrap(True)
+        lay.setSpacing(7)
         self.calculated_delta_y1_um = 2.5
         self.on_fluid_mode_changed(0)
 
@@ -198,6 +220,7 @@ class YPlusDialog(QDialog if HAS_QT else object):
     def save_state(self):
         self.state_dict["conductivity_model"] = self.combo_water_conductivity.currentData()
         self.state_dict["fluid_mode"] = self.combo_fluid_mode.currentText()
+        self.state_dict["gas"] = self.combo_gas.currentText()
         self.state_dict["temp_c"] = self.edit_temp.text().strip()
         self.state_dict["press_mpa"] = self.edit_press.text().strip()
         self.state_dict["density"] = self.edit_density.text().strip()
@@ -231,11 +254,17 @@ class YPlusDialog(QDialog if HAS_QT else object):
         super().done(result)
 
     def recalc(self):
+        for radio,edit,label in zip((self.rad_re,self.rad_vel,self.rad_flow),
+                (self.edit_re,self.edit_vel,self.edit_flow),self.flow_calculated):
+            edit.setVisible(radio.isChecked());edit.setEnabled(radio.isChecked())
+            label.setVisible(not radio.isChecked());label.setText('—')
         properties_ready = False
         try:
             m_name = self.combo_fluid_mode.currentText()
             t_c = float(self.edit_temp.text().strip().replace(",", "."))
             p_mpa = float(self.edit_press.text().strip().replace(",", "."))
+            if not math.isfinite(t_c) or not math.isfinite(p_mpa) or t_c<=-273.15 or p_mpa<=0:
+                raise ValueError("Нужны конечные T > -273.15 °C и P > 0 МПа")
 
             if "IAPWS" in m_name:
                 p_props = water_iapws97(t_c, p_mpa, conductivity_model=self.combo_water_conductivity.currentData())
@@ -292,15 +321,21 @@ class YPlusDialog(QDialog if HAS_QT else object):
                 y_plus=y_target
             )
 
+            if not all(math.isfinite(res[k]) and res[k]>0 for k in ('re','u','cf','tau_w','nu','u_tau','delta_y1_um')):
+                raise ValueError('Параметры y+ должны давать конечный положительный вязкий масштаб')
             self.calculated_delta_y1_um = res["delta_y1_um"]
             self.last_yplus_result = res
             self.lbl_flow_summary.setText(
-                f"Re = {res['re']:,.0f} | U_bulk = {res['u']:.3f} м/с | Q = {res['mass_flow']:.4f} кг/с"
+                f"Re = {res['re']:,.0f} | U_bulk = {res['u']:.3f} м/с | Расход = {res['mass_flow']:.4f} кг/с"
             )
             self.lbl_tau_summary.setText(
                 f"Cf = {res['cf']:.5f} | τ_w = {res['tau_w']:.2f} Па | u_τ = {res['u_tau']:.4f} м/с\nℓν = ν/uτ = {res['viscous_length_m']*1e6:.4g} мкм"
             )
-            self.lbl_step_res.setText(res["step_display_str"])
+            for label,value in zip(self.flow_calculated,(f"{res['re']:,.0f}",f"{res['u']:.4g} м/с",f"{res['mass_flow']:.5g} кг/с")):
+                label.setText(value+' · рассчитано')
+            self.lbl_step_res.setText(
+                f"Толщина первой ячейки h₁ = {res['delta_y1_um']:.3f} мкм\n"
+                f"От стенки до центра первой ячейки ≈ {res['delta_y1_um']/2:.3f} мкм")
             self.btn_apply.setEnabled(True)
             self.save_state()
         except Exception as exc:

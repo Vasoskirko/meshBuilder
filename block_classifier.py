@@ -42,6 +42,37 @@ def classify_subchannel_blocks(bundle_model, selected_sub_ids=None):
 
     for sid in sub_ids:
         sub = bundle_model.subchannels.get(sid)
+        if sub and sub.sub_type in ('peripheral','corner') and len(sub.rod_ids)==2:
+            from meshbuilder.geometry.peripheral_common import wall_layout
+            rows,centre=wall_layout(bundle_model,sid)
+            rods=[bundle_model.rods[r] for r in sub.rod_ids]
+            equal=abs(rods[0].diameter-rods[1].diameter)<1e-10 and rods[0].rod_type==rods[1].rod_type
+            # Mirrored pairs share a template only for geometrically identical rods.
+            roles=list((0,1,2,2,1,0) if equal else range(6))+list(range(6,len(rows)))
+            for idx,row in enumerate(rows):
+                rod=bundle_model.rods.get(row['rod_id'])
+                arc=row['sample'](3);lengths=np.linalg.norm(row['opposite']-arc[[0,-1]][::-1 if row['reverse'] else 1],axis=1)*1000
+                signature=('peripheral',roles[idx],tuple((r.rod_type,round(r.diameter,8)) for r in rods),
+                           round(float(min(lengths)),8),round(float(max(lengths)),8))
+                if 'role' in row:
+                    role=row['role'];segment=row['segment']
+                    if equal and role<6:
+                        role={0:0,5:0,1:1,4:1,2:2,3:2}[role]
+                        if row['role'] in (3,4):segment=bundle_model.wall_topology['corner_divisions']-1-segment if sub.sub_type=='corner' else 0
+                    signature=('wall_curved',role,segment,*signature[2:])
+                if signature not in sig_to_template:
+                    tid=len(sig_to_template)+1
+                    kind={'fuel':'ТВЭЛ','guide':'НК','instrument':'ИК'}.get(rod.rod_type,rod.rod_type) if rod else ''
+                    name=('Оболочка'+('' if equal else f', участок {idx+1}')) if rod is None else f'{kind} D={rod.diameter:g} → '+('зазор' if row.get('role',idx) in (0,5) else 'оболочка')
+                    if 'segment' in row:name+=f', часть {row["segment"]+1}'
+                    if row.get('role',idx)>=6:name='Угловой остаток: '+('оболочка' if rod is None else f'{kind} D={rod.diameter:g}')
+                    sig_to_template[signature]=BlockTemplate(tid,f'Стеночный: {name}' if 'role' in row else f'Периферийный: {name}' if idx<6 else name,
+                        rod.rod_type if rod else 'shell',rod.diameter if rod else 0.,0.,float(2*min(lengths)),
+                        float(min(lengths)),float(max(lengths)),signature)
+                tmpl=sig_to_template[signature];tmpl.blocks_count+=1
+                instances.append(BlockInstance(sid,idx,tmpl.template_id,row['rod_id'],-1,float(min(lengths)),float(max(lengths)),global_counter))
+                global_counter+=1
+            continue
         if not sub or sub.sub_type not in ("interior", "guide_sub", "instrument_sub") or len(sub.rod_ids) != 3:
             continue
 

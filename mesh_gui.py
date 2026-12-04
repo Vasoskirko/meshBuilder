@@ -6,6 +6,7 @@ os.environ["QT_API"] = "pyside6"
 import math
 import sys
 import traceback
+from dataclasses import replace
 
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -239,6 +240,10 @@ class MeshWindow(QMainWindow):
         group = QGroupBox("Разрешение")
         box = QVBoxLayout(group)
         self.row(box, "Узлы по азимуту", self.integer("ni", 120, 2))
+        from mesh_azimuth_ui import AzimuthControls
+        self.azimuth=AzimuthControls(self)
+        self.azimuth.changed.connect(self.invalidate)
+        box.addWidget(self.azimuth)
         self.row(box, "Ячейки по высоте", self.integer("nz", 10, 1, 1000000))
         left.addWidget(group)
 
@@ -756,6 +761,9 @@ class MeshWindow(QMainWindow):
         self.change_units("cell", new)
 
     def read_params(self):
+        return replace(self._read_normal_params(),**self.azimuth.values())
+
+    def _read_normal_params(self):
         f = self.fields
         law = self.current_law()
         mode = self.mode.currentData()
@@ -818,6 +826,7 @@ class MeshWindow(QMainWindow):
         }
         integers = {k: w.value() for k, w in self.fields.items() if isinstance(w, QSpinBox)}
         return dict(
+            azimuth=self.azimuth.values(False),
             gu=self.geometry_unit,
             cu=self.cell_unit,
             law=self.law.currentData(),
@@ -831,6 +840,7 @@ class MeshWindow(QMainWindow):
         )
 
     def restore_state(self, s):
+        self.azimuth.load(MeshParams(**s["azimuth"]))
         self.geometry_unit, self.cell_unit = s["gu"], s["cu"]
         self.gu.setCurrentText(s["gu"])
         self.cu.setCurrentText(s["cu"])
@@ -884,6 +894,7 @@ class MeshWindow(QMainWindow):
         was_updating = self.updating
         self.updating = True
         try:
+            self.azimuth.load(p)
             self.geometry_unit, self.cell_unit = gu, cu
             self.gu.setCurrentText(gu)
             self.cu.setCurrentText(cu)
@@ -931,6 +942,7 @@ class MeshWindow(QMainWindow):
         was_updating = self.updating
         self.updating = True
         try:
+            self.azimuth.load(p)
             self.geometry_unit, self.cell_unit = gu, cu
             self.gu.setCurrentText(gu)
             self.cu.setCurrentText(cu)

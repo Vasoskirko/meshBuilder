@@ -73,7 +73,12 @@ class CoreRegressionTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def compare(self, a, b):
-        self.assertEqual(dataclasses.asdict(a.params), dataclasses.asdict(b.params))
+        from bundle_local_core import DEFAULTS
+        actual=dataclasses.asdict(b.params)
+        expected=dataclasses.asdict(a.params)
+        expected.update(DEFAULTS)
+        expected.update(azimuth_law='uniform',azimuth_focus='gap',azimuth_strength=1.05)
+        self.assertEqual(expected,actual)
         self.assertEqual(len(a.blocks), len(b.blocks))
         for ba, bb in zip(a.blocks, b.blocks):
             for xa, xb in zip(ba, bb):

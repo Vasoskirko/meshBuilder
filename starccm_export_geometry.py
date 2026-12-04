@@ -1,4 +1,5 @@
 """Geometry fingerprints and source-subchannel masks for STAR-CCM+ export."""
+import math
 from collections import defaultdict
 import numpy as np
 
@@ -19,6 +20,11 @@ def surface_signature(lines, height):
 
 def export_geometry(result, model):
     """Use the actual block order, not the mutable GUI selection order."""
+    from mesh_interface_diagnostics import require_star_conformity
+    require_star_conformity(result)
+    if getattr(result,'physical_plan',None) is not None:
+        from starccm_prepared_mesh import prepared_geometry
+        return prepared_geometry(result,model)
     blocks = result.blocks
     instances = getattr(result, 'instances_map', [])
     signatures = []
@@ -81,6 +87,56 @@ def export_geometry(result, model):
                         changed = True
             signatures.append((1, rid, *surface_signature(component, result.params.z_len)))
     return signatures, domains
+
+
+def nominal_sections(result, model, domains):
+    """Original source areas and wetted perimeters, keyed by export number (SI)."""
+    sections = {}
+    if domains:
+        for domain in domains:
+            sub = model.subchannels[domain['source_id']]
+            sections[domain['number']] = (sub.a_fluid_mm2 * 1e-6, sub.p_wet_mm * 1e-3)
+    else:
+        from mesh_core import MeshResult
+        if not isinstance(result, MeshResult):
+            raise ValueError('Для номинальной площади и периметра нужна исходная модель подканалов.')
+        # The standalone builder uses six 30° rod sectors per triangular source.
+        p = result.params
+        fraction = len(result.blocks) / 6
+        sections[1] = (fraction * (math.sqrt(3) * p.pitch**2 / 4 - math.pi * p.d_rod**2 / 8),
+                       fraction * math.pi * p.d_rod / 2)
+    for number, (area, perimeter) in sections.items():
+        if not math.isfinite(area) or area <= 0:
+            raise ValueError(f'Номинальная площадь подканала {number} должна быть положительной и конечной.')
+        if not math.isfinite(perimeter) or perimeter <= 0:
+            raise ValueError(f'Номинальный смоченный периметр подканала {number} должен быть положительным и конечным.')
+    return sections
+
+
+def mesh_section_geometry(result):
+    """Area and wetted perimeter of the exported 2D cells and physical walls (SI)."""
+    blocks = result.blocks
+    area = 0.
+    for x, y in blocks:
+        dx1, dy1 = x[1:, 1:] - x[:-1, :-1], y[1:, 1:] - y[:-1, :-1]
+        dx2, dy2 = x[:-1, 1:] - x[1:, :-1], y[:-1, 1:] - y[1:, :-1]
+        area += float((.5 * np.abs(dx1 * dy2 - dy1 * dx2)).sum())
+    plan = getattr(result, 'physical_plan', None)
+    if plan is not None:
+        from mesh_interface_diagnostics import face_nodes
+        lines = (face_nodes(blocks[f.block], f.face) for f in plan.physical_faces if f.kind in ('rod', 'shell'))
+        perimeter = math.fsum(float(np.linalg.norm(np.diff(line, axis=0), axis=1).sum()) for line in lines)
+    else:
+        starts = getattr(result, 'wall_starts', getattr(result, 'wall_start', ()))
+        perimeter = 0.
+        for i, (x, y) in enumerate(blocks):
+            column = 0 if i >= len(starts) or starts[i] else -1
+            perimeter += float(np.hypot(np.diff(x[:, column]), np.diff(y[:, column])).sum())
+    if not math.isfinite(area) or area <= 0:
+        raise ValueError('Площадь построенной сетки должна быть положительной и конечной.')
+    if not math.isfinite(perimeter) or perimeter <= 0:
+        raise ValueError('Смоченный периметр построенной сетки должен быть положительным и конечным.')
+    return area, perimeter
 
 
 def plane_positions(count, keys):

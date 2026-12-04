@@ -3,15 +3,16 @@ GROUP_SUPPORT = r'''
     private String managedBucket(NamedObject object, String category) {
         String name=object.getPresentationName();
         if (category.equals("Parameters")) {
-            if (name.equals("TimeStep")) return "Transient";
+            if (Arrays.asList("TimeStep","timeStep","N_prolet_start","N_prolet_stat","t_prolet","t_statistic","t_end").contains(name)) return "Transient";
             if (Arrays.asList("rho","dynvis","kinvis","Cp","lambda","Pr").contains(name)) return "Properties";
             if (Arrays.asList("P_ref","T_ref").contains(name)) return "Reference";
             if (Arrays.asList("P_init","T_init","U_init").contains(name)) return "Initial";
-            if (Arrays.asList("P_wet","S_in","D_hyd","ExportHeight","MB_ExportHeight").contains(name)) return "Geometry";
+            if (Arrays.asList("P_wet","S_in","D_hyd","P_wet_Mesh","S_in_Mesh","D_hyd_Mesh","ExportHeight","MB_ExportHeight").contains(name) || name.matches("S_in_Sub[0-9]+")) return "Geometry";
             if (Arrays.asList("y_plus_target","h1_wall").contains(name)) return "Grid_YPlus";
             return "FlowReference";
         }
         if (category.equals("FieldFunctions")) {
+            if (name.matches("q[1-9][0-9]*")) return "Thermal";
             if (name.startsWith("Bad") || Arrays.asList("CellQuality","FaceValidity","VolumeChange","SkewnessAngle").contains(name)) return "MeshQuality";
             if (Arrays.asList("One","X","Y","Z","ZFraction").contains(name)) return "Coordinates";
             if (name.contains("Mask")) return "SubchannelMasks";
@@ -20,6 +21,8 @@ GROUP_SUPPORT = r'''
             return "Flow";
         }
         if (category.equals("Monitors")) {
+            if(name.startsWith("Mean_AllTime_"))return "Mean_AllTime";
+            if(name.matches("Mean_Block_[0-9]+_.*"))return name.substring(0,name.indexOf('_',11));
             if (name.startsWith("TimeMean_") || name.startsWith("MB_TimeMean_")) return "MeanFields";
             try {
                 Object report=object.getClass().getMethod("getReport").invoke(object);
@@ -29,7 +32,7 @@ GROUP_SUPPORT = r'''
         }
         if (name.startsWith("Quality_")) return "MeshQuality";
         if (meshOnlyReport(name)) return "Geometry";
-        if (name.contains("Imbalance") || name.contains("Balance") || name.startsWith("Energy_Flow_")) return "Balances";
+        if (name.equals("EnergyFluxMismatch") || name.contains("Imbalance") || name.contains("Balance") || name.startsWith("Energy_Flow_")) return "Balances";
         if (name.contains("Temperature") || name.contains("Heat") || name.contains("Enthalpy")) return "Thermal";
         if (name.contains("Shear") || name.contains("Cf_") || name.contains("Darcy")) return "Wall";
         if (name.startsWith("Gap_") || name.contains("_Gap_")) return "Gaps";
@@ -38,15 +41,19 @@ GROUP_SUPPORT = r'''
         return "Flow";
     }
     private void nativeGroupObjects(Object manager, String name, List<NamedObject> members) throws Exception {
-        for (java.lang.reflect.Method method : manager.getClass().getMethods()) {
-            if (!method.getName().equals("groupObjects") || method.getParameterCount()!=3) continue;
-            Class<?> expected=method.getParameterTypes()[1];
-            Object collection=expected.isAssignableFrom(ArrayList.class) ? new ArrayList<>(members)
-                : expected.isAssignableFrom(Vector.class) ? new Vector<>(members) : new NeoObjectVector(members.toArray());
-            try { method.invoke(manager,name,collection,true); return; }
-            catch (IllegalArgumentException mismatch) { /* Try compatible overload. */ }
+        Object folder=managedRootGroup(manager,name);
+        Object destination=folder.getClass().getMethod("getGroupsManager").invoke(folder);
+        for(java.lang.reflect.Method method:destination.getClass().getMethods()) {
+            if(!method.getName().equals("groupObjects")||method.getParameterCount()!=2||method.getParameterTypes()[0]!=String.class)continue;
+            Class<?> expected=method.getParameterTypes()[1];Object collection;
+            if(expected.isAssignableFrom(ArrayList.class))collection=new ArrayList<>(members);
+            else if(expected.isAssignableFrom(Vector.class))collection=new Vector<>(members);
+            else if(expected.getName().equals("star.base.neo.NeoObjectVector"))collection=new NeoObjectVector(members.toArray());
+            else continue;
+            try{method.invoke(destination,name,collection);return;}
+            catch(IllegalArgumentException mismatch){/* Try another two-argument overload. */}
         }
-        throw new IllegalStateException("groupObjects API unavailable");
+        throw new IllegalStateException("Existing-folder groupObjects(String,List) API unavailable");
     }
     private Object managedRootGroup(Object manager, String name) throws Exception {
         Object group=null;

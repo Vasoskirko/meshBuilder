@@ -167,7 +167,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         init_info = QLabel(
             f"Reference Pressure (абсолютное): {self.fluid_props.get('p_ref_mpa', 15.0):g} МПа. "
             f"Initial Pressure (избыточное): 0 Па; температура: {self.fluid_props.get('t_ref_c', 300.0)+273.15:g} K; "
-            f"скорость: (0, 0, {self.yplus_data.get('velocity', 5.62):g}) м/с. "
+            "Скорость U_b вычисляется по Re и исходной геометрии экспортируемой области. "
             "Свойства и начальные поля связаны с параметрами. Условия на границах задаются вручную.", tab_phys)
         init_info.setWordWrap(True); l_tab2.addWidget(init_info)
         self.chk_initialize = QCheckBox("Инициализировать начальные поля при первом запуске (без итераций решателя)", tab_phys)
@@ -190,7 +190,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         lbl_p_info = QLabel(
             f"Текущие значения: ρ = {self.fluid_props.get('density', 725.553):.2f} кг/м³, "
             f"μ = {self.fluid_props.get('dyn_vis', 8.835e-5):.2e} Па·с, "
-            f"Ub = {self.yplus_data.get('velocity', 5.62):.2f} м/с, "
+            f"номинальный Re = {self.yplus_data['reynolds']:g}, "
             f"h1 = {self.yplus_data.get('delta_y1_um', 2.5):.2f} мкм",
             grp_param
         )
@@ -386,7 +386,7 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         mean_note.setWordWrap(True); means_layout.addWidget(mean_note)
         analysis_layout.addWidget(self.mean_group); analysis_layout.addStretch()
         self.rb_turb_srh.toggled.connect(self.mean_group.setEnabled)
-        self.mean_group.setEnabled(self.rb_turb_srh.isChecked())
+        self.mean_group.setEnabled(self.rb_turb_srh.isChecked() or (hasattr(self,'simulation_mode') and self.simulation_mode.currentData()=='unsteady'))
         self.tabs.addTab(tab_analysis, "6. Анализ")
         # Scroll long tabs rather than growing the dialog beyond the screen.
         for index in range(self.tabs.count()):
@@ -421,6 +421,30 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         btn_cancel.clicked.connect(self.reject)
         b_box.addWidget(btn_cancel)
         main_lay.addLayout(b_box)
+        self.generate_button = btn_gen
+        from starccm_unified_ui import install
+        install(self, main_lay, lbl_header)
+        self.rb_turb_srh.setChecked(True)
+        self.simulation_mode.setCurrentIndex(self.simulation_mode.findData('unsteady'))
+        self.turbulence_choice.setCurrentIndex(self.turbulence_choice.findData('hybrid_srh'))
+        self.restrict_prepared_controls()
+        # Keep internal indices stable for profile/navigation compatibility while
+        # presenting setup as one page.
+        target=self.tabs.widget(0).widget().layout();source=self.tabs.widget(1).widget().layout()
+        while source.count():
+            item=source.takeAt(0)
+            if item.widget():target.addWidget(item.widget())
+            elif item.layout():
+                child=item.layout();child.setParent(None);target.addLayout(child)
+        self.tabs.setTabVisible(1,False)
+        for index,title in ((0,'1. Сетка и физика'),(2,'2. Производные части'),(3,'3. Отчёты'),(4,'4. Среднее по времени'),(5,'5. Качество сетки'),(6,'6. TDC'),(7,'7. Сводка')):self.tabs.setTabText(index,title)
+
+    def restrict_prepared_controls(self):
+        if getattr(self.mesh_result,'physical_plan',None) is not None:
+            self.tdc_enabled.setChecked(False);self.tdc_enabled.setEnabled(False)
+            self.tdc_enabled.setToolTip('TDC подготовленной стеночной схемы ещё не проверен.')
+            self.rb_wall_60.setText('По исходным участкам стержней')
+            self.export_mode.setCurrentIndex(self.export_mode.findData('general'))
 
     def update_dependencies(self):
         self.spin_n_planes.setEnabled(self.chk_g_n_planes.isChecked())
@@ -430,11 +454,13 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         self.spin_sub_n_planes.setEnabled(sub_series); self.lbl_sub_dz_hint.setEnabled(sub_series)
         self.chk_sub_n_planes.setEnabled(self.chk_sub_planes.isChecked() and selected > 0)
         thermal = self.chk_thermal.isChecked() or self.rb_eos_iapws.isChecked()
+        if hasattr(self,'chk_thermal_monitors'):self.chk_thermal_monitors.setEnabled(thermal)
         self.chk_thermal.setEnabled(not self.rb_eos_iapws.isChecked())
         self.chk_thermal.setToolTip("IAPWS требует энергии независимо от сохранённого положения флажка.")
         self.report_checkboxes['thermal'].setEnabled(thermal)
+        if hasattr(self,'_report_gates'):self._report_gates()
         for key in ('temperature','wall_heat_flux'): self.mean_checkboxes[key].setEnabled(thermal)
-        self.mean_group.setEnabled(self.rb_turb_srh.isChecked())
+        self.mean_group.setEnabled(self.rb_turb_srh.isChecked() or (hasattr(self,'simulation_mode') and self.simulation_mode.currentData()=='unsteady'))
         text = f"Подканалы анализа: {selected}/{self.sub_count}. "
         if not selected: text += "Индивидуальные сечения, зонды и расчётные отчёты не создаются. "
         text += "Повторный запуск сохраняет физику, граничные условия и решение."
@@ -456,11 +482,11 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             self.rb_io_split.setChecked(True)
             self.rb_io_split.setEnabled(True)
             self.rb_io_single.setEnabled(False)
-            if self.rb_wall_rod.isChecked():self.rb_wall_by_rod.setChecked(True)
-            self.rb_wall_by_rod.setEnabled(True)
+            if self.rb_wall_by_rod.isChecked():self.rb_wall_60.setChecked(True)
+            self.rb_wall_by_rod.setEnabled(False)
             self.rb_wall_60.setEnabled(True)
             self.rb_wall_60.setToolTip("")
-            self.rb_wall_rod.setEnabled(False)
+            self.rb_wall_rod.setEnabled(True)
         else:
             self.rb_io_single.setChecked(True)
             self.rb_io_single.setEnabled(True)
@@ -481,6 +507,8 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             self.lbl_sub_dz_hint.setText(f"• Шаг между сечениями ячейки при M = {m}: Δz_sub = {dz_sub_mm:.2f} мм")
 
     def read_options(self):
+        from starccm_unified_ui import read_workflow
+        workflow = read_workflow(self)
         w_mode = "by_rod"
         if self.rb_wall_60.isChecked():
             w_mode = "sectors_60"
@@ -489,7 +517,10 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
 
         sel_subs = [idx + 1 for idx, cb in enumerate(self.sub_checkboxes) if cb.isChecked()]
 
-        return {
+        values = {
+            "workflow": workflow,
+            "export_mode": "tdc" if workflow["tdc_enabled"] else "general",
+            "tmc_settings": dict(self._tmc_last_valid),
             "import_mesh": self.chk_import.isChecked(),
             "inner_fuse": True,
             "inter_fuse": self.rb_inter_fuse.isChecked(),
@@ -507,8 +538,11 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             "create_physics": True,
             "initialize_solution": self.chk_initialize.isChecked(),
             "create_mass_reports": self.chk_reports.isChecked(),
-            "create_quality_scene": self.chk_scene.isChecked(),
-            "create_quality_histograms": self.chk_histograms.isChecked(),
+            "flow_monitors": self.chk_flow_monitors.isChecked(),
+            "balance_monitors": self.chk_balance_monitors.isChecked(),
+            "thermal_monitors": self.chk_thermal_monitors.isChecked(),
+            "create_quality_scene": workflow["quality_enabled"] and self.chk_scene.isChecked(),
+            "create_quality_histograms": workflow["quality_enabled"] and self.chk_histograms.isChecked(),
             "quality_bins": self.spin_quality_bins.value(),
             "gap_sections": self.chk_gap_sections.isChecked() and self.chk_gap_sections.isEnabled(),
             "n_planes": self.spin_n_planes.value() if self.chk_g_n_planes.isChecked() else 0,
@@ -516,27 +550,46 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             "key_planes": self.chk_g_key_planes.isChecked(),
             "sub_planes": self.chk_sub_planes.isChecked(),
             "axis_probes": self.chk_axis_probes.isChecked(),
-            "create_bad_cells": self.chk_bad_cells.isChecked(),
+            "create_bad_cells": workflow["quality_enabled"] and self.chk_bad_cells.isChecked(),
             "group_objects": self.chk_group_objects.isChecked(),
             "create_summary": self.chk_summary.isChecked(),
             "create_field_functions": self.chk_field_functions.isChecked(),
             "field_functions": [k for k, cb in self.field_checkboxes.items() if cb.isChecked()],
-            "subchannel_reports": [k for k, cb in self.report_checkboxes.items() if cb.isChecked()],
-            "time_mean_fields": [k for k, cb in self.mean_checkboxes.items() if cb.isChecked()],
+            "subchannel_reports": [k for k, cb in self.report_checkboxes.items() if cb.isChecked() and cb.isEnabled() and k!='wall'],
+            "time_mean_fields": [k for k, cb in self.mean_checkboxes.items() if cb.isChecked() and k not in ('velocity','wall_shear')],
             "mean_start_step": self.spin_mean_start.value(),
-            "time_step": self.field_time_step.value(),
+            "time_step": self.field_time_step.value() if workflow["run_mode"]=="unsteady" or self.rb_turb_srh.isChecked() else self.field_time_step.model.raw,
             "selected_subchannels": sel_subs
         }
 
+        if workflow['tdc_enabled']:
+            from starccm_tdc_plan import build_plan
+            build_plan(self.mesh_result,self.bundle_model,values,self.read_fluid(),self.yplus_data)
+        return values
+
     def apply_options(self, options):
         values = validate_options(options, self.sub_count)
+        workflow=values['workflow']
+        if values['export_mode']=='tmc_reference':
+            raise ValueError('Это старый эталонный профиль TMC. Новый TDC требует явных общих периодических пар и нагрева: настройте сетку и физику, усреднение и TDC. Файл профиля сохранён без изменений.')
+        if workflow['boundary_conditions'] or workflow['boundary_pairs'] or workflow['disabled_internal_pairs'] or (workflow['heat_enabled'] and workflow['heat_values']):
+            from starccm_surface_catalog import validate_surface_settings
+            validate_surface_settings(self.mesh_result,self.bundle_model,values)
+        unsteady = workflow['run_mode']=='unsteady' or (workflow['run_mode']=='auto' and values['turbulence_model']=='hybrid_srh')
+        if unsteady:
+            from starccm_time_schedule import schedule
+            fluid = dict(self.fluid_props, **workflow['fluid'])
+            schedule(workflow,self._surface_catalog,fluid,self.yplus_data,self.lz_m,values['time_step'])
+        if values['export_mode']=='tdc':
+            from starccm_tdc_plan import build_plan
+            build_plan(self.mesh_result,self.bundle_model,values,dict(self.fluid_props,**workflow['fluid']),self.yplus_data)
         # Validate everything before changing the GUI.
         self.rb_inter_fuse.setChecked(values['inter_fuse'])
         self.rb_inter_intf.setChecked(not values['inter_fuse'])
         self.on_topology_mode_changed()
         for key, attr in dict(initialize_solution='chk_initialize', import_mesh='chk_import', use_iapws='rb_eos_iapws',
             enable_thermal='chk_thermal', enable_gravity='chk_gravity', evaluate_solution_reports='chk_evaluate_solution', create_parameters='chk_params',
-            create_mass_reports='chk_reports', create_quality_scene='chk_scene',
+            create_mass_reports='chk_reports', flow_monitors='chk_flow_monitors', thermal_monitors='chk_thermal_monitors', balance_monitors='chk_balance_monitors', create_quality_scene='chk_scene',
             create_quality_histograms='chk_histograms', gap_sections='chk_gap_sections',
             key_planes='chk_g_key_planes', sub_planes='chk_sub_planes', axis_probes='chk_axis_probes',
             create_bad_cells='chk_bad_cells', group_objects='chk_group_objects',
@@ -557,11 +610,38 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         for i, checkbox in enumerate(self.sub_checkboxes,1):
             checkbox.setChecked(i in values['selected_subchannels'])
         for key, checkboxes in (('field_functions', self.field_checkboxes), ('subchannel_reports', self.report_checkboxes), ('time_mean_fields', self.mean_checkboxes)):
-            for name, checkbox in checkboxes.items(): checkbox.setChecked(name in values[key])
+            for name, checkbox in checkboxes.items(): checkbox.setChecked(name in values[key] or (key=='time_mean_fields' and any(name==base+'_'+axis and base in values[key] for base in ('velocity','wall_shear') for axis in ('i','j','k'))))
         self.spin_mean_start.setValue(values['mean_start_step'])
         self.field_time_step.setValue(values['time_step'])
+        from starccm_tmc_ui import apply_tmc_settings
+        apply_tmc_settings(self, values["tmc_settings"])
+        self.export_mode.setCurrentIndex(self.export_mode.findData(values["export_mode"]))
+        from starccm_unified_ui import apply_workflow
+        apply_workflow(self,values["workflow"])
+        # Applying a profile preserves its explicit field selection, including none;
+        # enabling TDC interactively may otherwise select the recommended defaults.
+        for name,checkbox in self.mean_checkboxes.items():
+            checkbox.setChecked(name in values['time_mean_fields'] or any(name==base+'_'+axis and base in values['time_mean_fields'] for base in ('velocity','wall_shear') for axis in ('i','j','k')))
+        self.restrict_prepared_controls()
         self.update_dz_hint()
         self.update_dependencies()
+        if self.report_checkboxes['wall'].isChecked():
+            self.report_checkboxes['wall'].setChecked(False);self.report_checkboxes['hydraulics'].setChecked(True)
+        if self.chk_reports.isChecked():
+            self.chk_reports.setChecked(False);self.report_checkboxes['balance_mass'].setChecked(True)
+            if self.report_checkboxes['balance_energy'].isEnabled():self.report_checkboxes['balance_energy'].setChecked(True)
+            self.report_targets.item(0).setCheckState(Qt.Checked)
+
+    def read_fluid(self):
+        values=dict(self.fluid_props)
+        for key,field in self.fluid_fields.items():values[key]=field.value() if field.isEnabled() else field.model.raw
+        rho,mu=values['density'],values['dyn_vis']
+        values['kin_vis']=mu/rho;values['prandtl']=mu*values['cp']/values['lambda']
+        return values
+
+    def read_tdc_options(self, workflow):
+        from starccm_unified_export import tdc_options
+        return tdc_options(self,workflow)
 
     def save_export_profile(self):
         path, _ = QFileDialog.getSaveFileName(self, "Сохранить профиль экспорта", "star_export.json", "JSON (*.json)")
@@ -576,9 +656,19 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             except (OSError, ValueError) as exc:QMessageBox.warning(self, "Профиль экспорта", str(exc))
 
     def generate_and_save(self):
+        if getattr(self.mesh_result,'physical_plan',None) is not None and self.export_mode.currentData()!='general':
+            QMessageBox.warning(self,'TDC недоступен','TDC для подготовленной стеночной схемы ещё не проверен.');return
         if getattr(self,'_export_job',None) is not None:return
+        if self.export_mode.currentData() in ('tmc_reference','tdc'):
+            from starccm_unified_export import export_tdc
+            export_tdc(self)
+            return
         if not getattr(self.mesh_result,'complete',True):
             QMessageBox.warning(self,'Экспорт недоступен','Сначала заполните ядро сетки.');return
+        from mesh_interface_diagnostics import require_star_conformity
+        try:require_star_conformity(self.mesh_result)
+        except ValueError as exc:
+            QMessageBox.warning(self,'Экспорт недоступен',str(exc));return
         import starccm_macro_generator as smg
         import mesh_subchannel as ms
 
@@ -601,7 +691,13 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
             return
 
         # Read all widgets in GUI thread before starting file work.
-        try:opts=self.read_options()
+        try:
+            opts=self.read_options()
+            from starccm_tmc_export import bundle_names
+            bundle_names(p_xyz.name)
+            import re
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",p_macro.stem):raise ValueError("Имя Java-файла должно быть допустимым именем класса")
+            fluid=self.read_fluid()
         except Exception as exc:
             QMessageBox.critical(self,'Проверьте параметры',str(exc));return
         parent=self.parent()
@@ -611,13 +707,29 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
         import os,tempfile
         from mesh_export_jobs import run_export,ExportCancelled
         result=self.mesh_result;model=deepcopy(self.bundle_model)
-        fluid=deepcopy(self.fluid_props);yp=deepcopy(self.yplus_data)
+        yp=deepcopy(self.yplus_data)
         def log(text):
             if parent is not None and hasattr(parent,'append_mesh_message'):parent.append_mesh_message(text)
         def compute(progress):
+            if getattr(result,'physical_plan',None) is not None:
+                from starccm_prepared_mesh import write_prepared_star_bundle
+                from starccm_tmc_export import _publish
+                import json
+                progress(5,'Подготовка комплекта стеночной сетки')
+                with tempfile.TemporaryDirectory(prefix='.peripheral_export_',dir=p_macro.parent) as tmp:
+                    staged=write_prepared_star_bundle(tmp,p_xyz.name,result.physical_plan,result.params,model,fluid,yp,opts)
+                    code=staged[2].read_text(encoding='utf-8').replace('public class setup_starccm_subchannels ','public class '+p_macro.stem+' ')
+                    staged[2].write_text(code,encoding='utf-8')
+                    metadata=json.loads(staged[1].read_text(encoding='utf-8'));metadata['macro']=p_macro.name
+                    staged[1].write_text(json.dumps(metadata,ensure_ascii=False),encoding='utf-8')
+                    progress(97,'Публикация сетки, связности и макроса')
+                    meta_path=Path(str(p_xyz)+'.topology.json')
+                    _publish({p_xyz:staged[0],meta_path:staged[1],p_macro:staged[2]})
+                return p_xyz,p_macro,meta_path
             progress(2,'Генерация Java-макроса')
             java_code=smg.generate_starccm_java_macro(xyz_filename=p_xyz.name,
                 mesh_result=result,bundle_model=model,fluid_props=fluid,yplus_data=yp,options=opts)
+            java_code=java_code.replace("public class setup_starccm_subchannels ","public class "+p_macro.stem+" ")
             # Stage in destination directories; cancellation never publishes a
             # partial file. The two final replacements are separate OS actions.
             temporary=[]
@@ -631,10 +743,8 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
                 progress(91,'Сохранение Java-макроса')
                 Path(temporary[1]).write_text(java_code,encoding='utf-8')
                 progress(97,'Публикация готовых файлов')
-                os.replace(temporary[0],p_xyz)
-                try:os.replace(temporary[1],p_macro)
-                except OSError as exc:
-                    raise OSError(f'Сетка сохранена: {p_xyz}. Макрос не заменён: {p_macro}. {exc}') from exc
+                from starccm_tmc_export import _publish
+                _publish({p_xyz:Path(temporary[0]),p_macro:Path(temporary[1])})
             finally:
                 for name in temporary:
                     if os.path.exists(name):os.unlink(name)
@@ -650,6 +760,14 @@ class StarCcmExportDialog(QDialog if HAS_QT else object):
                 QMessageBox.critical(self,'Ошибка экспорта',f'Не удалось завершить экспорт:\n{exc}')
         log('Экспорт STAR-CCM+: подготовка сетки и макроса')
         run_export(self,'Экспорт STAR-CCM+',compute,success,failure)
+
+    def done(self, result):
+        parent=self.parent()
+        if parent is not None and hasattr(parent,'star_export_options'):
+            try:parent.star_export_options=validate_options(self.read_options(),self.sub_count)
+            except ValueError as exc:
+                if hasattr(parent,'append_mesh_message'):parent.append_mesh_message(f'Некорректные настройки экспорта не сохранены: {exc}')
+        super().done(result)
 
     def reject(self):
         from mesh_export_jobs import defer_export_close

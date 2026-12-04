@@ -22,26 +22,28 @@ class AnalysisExportTests(unittest.TestCase):
     def macro(self, **options):
         from starccm_macro_generator import generate_starccm_java_macro
         return generate_starccm_java_macro('mesh.xyz',self.result,self.model,{}, {},options)
-    def test_controls_are_on_the_requested_six_tabs(self):
-        d=self.dialog();self.assertEqual(d.tabs.count(),6)
+    def test_controls_are_on_the_requested_eight_tabs(self):
+        d=self.dialog();self.assertEqual(d.tabs.count(),8)
         self.assertEqual(d.tabs.currentIndex(),0)
         def contained(index, control):
             self.assertIsInstance(d.tabs.widget(index), QScrollArea)
             self.assertTrue(d.tabs.widget(index).isAncestorOf(control))
         contained(0,d.chk_group_objects)
-        contained(2,d.chk_field_functions)
-        contained(2,d.chk_summary)
-        for control in (d.chk_scene,d.chk_histograms,d.chk_bad_cells,d.local_quality_text):contained(4,control)
-        for control in (*d.report_checkboxes.values(),d.mean_group):contained(5,control)
-        self.assertFalse(d.mean_group.isEnabled())
+        self.assertFalse(d.field_checkboxes['z_fraction'].isVisible())
+        contained(7,d.chk_summary)
+        for control in (d.chk_scene,d.chk_histograms,d.chk_bad_cells,d.local_quality_text):contained(5,control)
+        for key,control in d.report_checkboxes.items():
+            if key!='wall':contained(3,control)
+        contained(4,d.mean_group)
+        d.simulation_mode.setCurrentIndex(0);self.assertFalse(d.mean_group.isEnabled())
         d.rb_turb_srh.setChecked(True);self.assertTrue(d.mean_group.isEnabled())
-        d.rb_turb_rst.setChecked(True);self.assertFalse(d.mean_group.isEnabled())
+        d.rb_turb_rst.setChecked(True);d.simulation_mode.setCurrentIndex(0);self.assertFalse(d.mean_group.isEnabled())
     def test_selected_fields_reports_and_start_step_roundtrip(self):
         d=self.dialog();d.rb_inter_fuse.setChecked(True);d.rb_eos_iapws.setChecked(True);d.rb_turb_srh.setChecked(True)
         for key,cb in d.field_checkboxes.items():cb.setChecked(key=='z_fraction')
         for cb in d.report_checkboxes.values():cb.setChecked(True)
         for cb in d.mean_checkboxes.values():cb.setChecked(True)
-        d.spin_mean_start.setValue(125)
+        d.mean_start_auto.setChecked(False);d.spin_mean_start.setValue(125)
         original=d.read_options()
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'profile.json';save_profile(original,path)
@@ -59,13 +61,13 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('min',text)
     def test_height_uses_dimensioned_parameter_and_field_selection(self):
         macro=self.macro(field_functions=['z_fraction'])
-        self.assertIn('"MB_ZFraction","${MB_Z} / ${ExportHeight}"',macro)
+        self.assertIn('"MB_ZFraction","$${Position}[2] / ${ExportHeight}"',macro)
         self.assertIn('height.getQuantity().setValueAndUnits(length,sim.getUnitsManager().getObject("m"))',macro)
         self.assertNotIn('" [m])"',macro)
         self.assertIn('Arrays.asList("z_fraction")',macro)
         self.assertNotIn('UserFieldFunction alias =',macro)
         self.assertNotIn('getOrCreateFF(sim,"MB_MassBalanceSigned"',macro)
-        self.assertIn('coordZFF.setDimensions(Dimensions.Builder().length(1).build())',macro)
+        self.assertIn('getFunction("Position").getComponentFunction(2)',macro)
         aliases=self.macro(field_functions=['quality'],create_quality_scene=False,create_quality_histograms=False,create_bad_cells=False)
         self.assertIn('UserFieldFunction alias = getOrCreateFF(sim,"MB_CellQuality"',aliases)
         self.assertNotIn('createQualityExtrema(sim, subchannelRegions',aliases)
@@ -78,19 +80,77 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('Subchannel_2_Section_Z_50mm',execute)
         self.assertIn('createSubchannelAnalysis(sim,2,sourceParts.get(1)',execute)
         self.assertNotIn('createSubchannelAnalysis(sim,1,',execute)
-        self.assertIn('threshold(sim,allRods,wallMask2,"Subchannel_2_RodWalls")',execute)
+        self.assertIn('threshold(sim,rodWalls,wallMask2,"Subchannel_2_RodWalls")',execute)
         self.assertNotIn('"MassFlow_Inlet_Total"',execute)
         # Always use current material fields; no dependence on exported constant properties.
         helpers=macro[macro.index('    private void createSubchannelAnalysis'):macro.index('    private void createTimeMean')]
         for name in ('Density','DynamicViscosity','Pressure','Temperature','BoundaryHeatFlux','WallShearStress'):
             self.assertIn(f'analysisField(sim,"{name}")',helpers)
-        self.assertNotIn('${rho}',helpers);self.assertNotIn('${dynvis}',helpers)
+        self.assertIn('constantDensity?"${rho}"',helpers);self.assertIn('constantDensity?"${dynvis}"',helpers)
         self.assertIn('"massflow",prefix+"BulkTemperature_In"',helpers)
         self.assertIn('prefix+"Darcy_Wall","4 * "',helpers)
         self.assertNotIn('Darcy_PressureDrop',helpers)
         self.assertIn('prefix+"Reynolds_Out"',helpers)
         self.assertIn('"MB_Reynolds_Sub"+number',helpers)
         self.assertIn('${Density} * mag($$Velocity)',helpers)
+    def test_prepared_sources_keep_shell_and_rod_report_selections_separate(self):
+        from bundle_geometry import BundleModel
+        from starccm_macro_generator import generate_starccm_java_macro
+        from test_corner_mesh import CornerMeshTests
+
+        model = BundleModel(s_flat=80)
+        ids = [next(sid for sid, sub in model.subchannels.items() if sub.sub_type == kind)
+               for kind in ('interior', 'peripheral', 'corner')]
+        _, result = CornerMeshTests().full(model, ids)
+        for fuse in (False, True):
+            with self.subTest(fuse=fuse):
+                macro = generate_starccm_java_macro('mesh.xyz', result, model, {}, {},
+                    dict(inter_fuse=fuse, subchannel_reports=['hydraulics', 'wall', 'thermal']))
+                self.assertIn('for(Boundary rod:allRods)if(rod.getBoundaryType() instanceof WallBoundary)thermalRods.add(rod);', macro)
+                self.assertIn('createHeatReport(sim, "Heat_Flux_Rods_Total", thermalRods, reportCounts);', macro)
+                for number, sid in enumerate(dict.fromkeys(result.physical_plan.block_source_ids), 1):
+                    call = next(line for line in macro.splitlines()
+                                if f'createSubchannelAnalysis(sim,{number},' in line)
+                    with self.subTest(source=model.subchannels[sid].sub_type):
+                        self.assertIn('for (Boundary rod : allRods) if (isPhysicalWall(rod)) rodWalls.add(rod);', macro)
+                        self.assertIn(f'threshold(sim,rodWalls,wallMask{number},"Subchannel_{number}_RodWalls")', call)
+                        if model.subchannels[sid].sub_type == 'interior':
+                            self.assertIn(f'"Subchannel_{number}_RodWalls")),Collections.emptyList(),', call)
+                        elif fuse:
+                            self.assertIn(f'threshold(sim,shellWalls,wallMask{number},"Subchannel_{number}_ShellWalls")', call)
+                        else:
+                            self.assertIn(f'shellBoundaries(subchannelRegions.get({number-1}))', call)
+
+    def test_darcy_uses_axial_shear_force_not_shear_magnitude(self):
+        code = self.macro(subchannel_reports=['wall'])
+        self.assertIn('ForceReport force=ownedReport(sim,name,ForceReport.class)', code)
+        self.assertIn('force.getDirection().setComponentsAndUnits(0.0,0.0,1.0', code)
+        self.assertIn('ForceReportForceOption.Type.SHEAR', code)
+        self.assertIn('createShearForceReport(sim,prefix+"ShearForce_Wall",rods,counts)', code)
+        self.assertIn('createShearForceReport(sim,prefix+"ShearForce_Shell",shell,counts)', code)
+        self.assertIn('reportRef(prefix+"ShearForce_Wall")', code)
+        self.assertIn('reportRef(prefix+"RodArea")+" * "+reportRef(prefix+"DynamicPressure_In")', code)
+        self.assertNotIn('reportRef(prefix+"WallShearMean")+" / "+reportRef(prefix+"DynamicPressure_In")', code)
+
+    def test_optional_monitors_roundtrip_without_disabling_report_dependencies(self):
+        d=self.dialog()
+        self.assertFalse(d.chk_flow_monitors.isChecked())
+        self.assertFalse(d.chk_thermal_monitors.isChecked())
+        d.chk_flow_monitors.setChecked(True);d.chk_thermal_monitors.setChecked(True)
+        values=d.read_options()
+        other=self.dialog();other.apply_options(values)
+        self.assertTrue(other.chk_flow_monitors.isChecked())
+        self.assertTrue(other.chk_thermal_monitors.isChecked())
+        for enabled in (False,True):
+            code=self.macro(subchannel_reports=['hydraulics','thermal'],
+                flow_monitors=enabled,thermal_monitors=enabled)
+            self.assertIn('flowMonitors='+str(enabled).lower(),code)
+            self.assertIn('thermalMonitors='+str(enabled).lower(),code)
+            self.assertIn('prefix+"BulkAxialVelocity_In"',code)
+            self.assertIn('prefix+"RodHeatPower"',code)
+            self.assertNotIn('derivedReport(sim,prefix+"BulkSpeed_',code)
+            self.assertNotIn('scalarReport(sim,"surface",prefix+"Area_Out"',code)
+
     def test_time_means_only_generated_for_hybrid_and_energy_enabled(self):
         steady=self.macro(time_mean_fields=list(MEAN_CHOICES))
         execute=steady[:steady.index('    private double[][] boundaryGeometry')]
@@ -120,12 +180,17 @@ class AnalysisExportTests(unittest.TestCase):
             path=Path(tmp)/'CheckAnalysis.java';path.write_text(source)
             run=subprocess.run([java,str(path)],capture_output=True,text=True,timeout=60)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            from test_tdc_physics_revision import evaluate
+            residual=next(line.removeprefix('BALANCE=') for line in run.stdout.splitlines() if line.startswith('BALANCE='))
+            for incoming,outgoing,wall,source,expected in ((-1000,1600,-600,0,0),(-1000,1000,-600,-600,0),(-1000,1000,-600,-500,-100)):
+                values=dict(Time=0.,All_EnergyFlow_InReport=incoming,All_EnergyFlow_OutReport=outgoing,All_WallHeatPowerReport=wall,All_VolumeSourceReport=source)
+                self.assertEqual(evaluate(residual,values),expected)
 
     def test_shared_source_selection_and_dependencies_preserve_choices(self):
         d=self.dialog()
         for checkbox in d.sub_checkboxes:
             self.assertTrue(d.grp_sources.isAncestorOf(checkbox))
-            self.assertFalse(d.tabs.isAncestorOf(checkbox))
+            self.assertTrue(d.tabs.widget(2).isAncestorOf(checkbox))
         d.chk_g_n_planes.setChecked(False);self.assertFalse(d.spin_n_planes.isEnabled())
         d.chk_g_n_planes.setChecked(True);self.assertTrue(d.spin_n_planes.isEnabled())
         d.chk_sub_planes.setChecked(False);self.assertFalse(d.spin_sub_n_planes.isEnabled())
@@ -133,7 +198,8 @@ class AnalysisExportTests(unittest.TestCase):
         d.report_checkboxes['thermal'].setChecked(True)
         d.chk_thermal.setChecked(False);self.assertFalse(d.report_checkboxes['thermal'].isEnabled())
         self.assertTrue(d.report_checkboxes['thermal'].isChecked())
-        d.rb_eos_iapws.setChecked(True);self.assertTrue(d.report_checkboxes['thermal'].isEnabled())
+        d.rb_eos_iapws.setChecked(True);self.assertFalse(d.report_checkboxes['thermal'].isEnabled())
+        next(iter(d._heat_fields.values())).setValue(10000.);d.heat_enabled.setChecked(True);self.assertTrue(d.report_checkboxes['thermal'].isEnabled())
         self.assertFalse(d.chk_thermal.isEnabled())
         for checkbox in d.sub_checkboxes:checkbox.setChecked(False)
         self.assertIn('0/2',d.selection_hint.text())
@@ -144,7 +210,7 @@ class AnalysisExportTests(unittest.TestCase):
         execute=macro[:macro.index('    private double[][] boundaryGeometry')]
         self.assertIn('cleanManagedDisplayNames(sim);',execute)
         self.assertIn('ff.setPresentationName(displayName(name))',macro)
-        self.assertIn('ff.setFunctionName(name)',macro)
-        self.assertIn('"MB_ZFraction","${MB_Z} / ${ExportHeight}"',macro)
+        self.assertIn('ff.setFunctionName(displayName(name))',macro)
+        self.assertIn('"MB_ZFraction","$${Position}[2] / ${ExportHeight}"',macro)
         self.assertNotIn('createMassFlowReport(sim, "MassFlow_In_Sub2"',execute)
         self.assertIn('createMassFlowReport(sim, "MassFlow_In_Sub1"',execute)

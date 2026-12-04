@@ -176,16 +176,19 @@
 | `Area_In`, `Area_Out` | Интеграл 1 по соответствующему сечению, м² |
 | `Volume` | Объёмный интеграл 1 по домену, м³ |
 | `RodArea` | Интеграл 1 по стенкам стержней внутри подканала, м² |
-| `WettedPerimeter` | `RodArea / L`, м; для прямого экструдированного канала |
+| `ShellArea` | Интеграл 1 по физической стенке оболочки внутри подканала, м². Для внутренних подканалов отсутствует |
+| `WettedPerimeter` | `(RodArea + ShellArea) / L`, м; для внутреннего подканала `RodArea / L` |
 | `HydraulicDiameter` | `4 Area_In / WettedPerimeter`, м |
 | `MassFlow_In`, `MassFlow_Out` | Знаковый расход через сечения с нормалью +Z, кг/с |
 | `Density_In/Out`, `Viscosity_In/Out` | Средние по площади нативные Density и DynamicViscosity на входе/выходе |
+| `BulkSpeed_In/Out` | Модуль массового расхода, делённый на плотность и измеренную сеточную площадь, м/с. Для постоянной плотности |
 | `BulkAxialVelocity_In/Out` | Средняя по площади осевая скорость `Velocity[2]`, м/с; знак сохраняется |
 | `Pressure_In/Out`, `PressureDrop` | Средние по площади статические давления и разность вход−выход, Па |
 | `Reynolds_In/Out` | `abs(mdot) Dh / (A mu_A)` для соответствующего сечения |
 | `WallShearMean` | Средний по площади модуль вектора WallShearStress на стенках стержней, Па |
 | `Cf_Wall` | `WallShearMean / (0.5 rho_In Ub_In²)` |
-| `Darcy_Wall` | `4 Cf_Wall`, коэффициент по среднему модулю напряжения трения |
+| `Darcy_Wall` | `4 Cf_Wall`, коэффициент по среднему модулю напряжения трения на стержнях |
+| `ShellShearMean`, `Cf_Shell`, `Darcy_Shell` | Аналогичные отчёты по оболочке, если у подканала есть её стенка |
 | `BulkTemperature_In/Out` | Нативное Mass Flow Average температуры на сечениях, K |
 | `WallTemperature`, `WallHeatFluxMean` | Средние по площади температура и BoundaryHeatFlux на стенках стержней |
 | `RodHeatPower` | Интеграл BoundaryHeatFlux по стенкам стержней, Вт |
@@ -227,7 +230,7 @@
 2. Создаёт базовые параметры материала и начальных полей, назначает созданный континуум всем экспортированным регионам.
 3. Для постоянной жидкости связывает свойства материала: Density → `${rho}`, Dynamic Viscosity → `${dynvis}`, а при энергии Specific Heat → `${Cp}` и Thermal Conductivity → `${lambda}`. Используется Constant Material Property Method. Вязкость здесь **динамическая**; кинематическая вязкость не подставляется в её поле. Молекулярный Pr не подставляется вместо Turbulent Prandtl Number.
 4. В Reference Values задаёт **абсолютное** Reference Pressure → `${P_ref}`, в Па, из давления задачи (МПа → Па).
-5. Задаёт Initial Conditions: избыточное давление `${P_init}` (по умолчанию 0 Па), температуру `${T_init}` (по умолчанию `${T_ref}`, °C → K) при энергии/IAPWS, скорость `[0, 0, ${U_init}]` по скорости из расчёта y+. Таким образом начальное абсолютное давление равно `P_ref + P_init`, а не удвоенному `P_ref`. Начальная скорость является начальным полем, а не условием входа. Турбулентные начальные профили сохраняют нативные значения/методы STAR, поскольку отдельных исходных данных для них в экспорте пока нет. Опорная температура задачи не используется для произвольного изменения термодинамического нуля энтальпии или допустимых пределов температуры модели.
+5. Задаёт Initial Conditions: избыточное давление `${P_init}` (по умолчанию 0 Па), температуру `${T_init}` (по умолчанию `${T_ref}`, °C → K) при энергии/IAPWS, скорость `[0, 0, ${U_b}]` по аналитической опорной скорости. Таким образом начальное абсолютное давление равно `P_ref + P_init`, а не удвоенному `P_ref`. Начальная скорость является начальным полем, а не условием входа. Турбулентные начальные профили сохраняют нативные значения/методы STAR, поскольку отдельных исходных данных для них в экспорте пока нет. Опорная температура задачи не используется для произвольного изменения термодинамического нуля энтальпии или допустимых пределов температуры модели.
 6. При включённом новом флажке на вкладке физики вызывает `initializeSolution()` **один раз при первом запуске**. Инициализация включена по умолчанию; итерации/временные шаги решения не запускаются. При ошибке настройки физических значений инициализация не вызывается.
 7. Создаёт анализ и записывает сводку. Перед вычислением отчётов сводка проверяет `Solution.isInitialized()`: без инициализации вычисляет только известные геометрические/сеточные отчёты. Остальные строки CSV получают статус `deferred: solution not initialized`, без вызова их вычисления. После ручной инициализации можно повторить макрос, чтобы получить их значения.
 
@@ -269,7 +272,7 @@ IAPWS не заменяется постоянными свойствами: д�
 
 | Корень | Подгруппы |
 |---|---|
-| `meshBuilder_Parameters` | `Properties` (rho, dynvis, kinvis, Cp, lambda, Pr), `Reference` (P_ref, T_ref), `Initial` (P_init, T_init, U_init), `Geometry` (P_wet, S_in, D_hyd, ExportHeight), `FlowReference` (Re_in, rhoW_in, U_b, G_subchannel), `Grid_YPlus` (y_plus_target, h1_wall) |
+| `meshBuilder_Parameters` | `Properties` (rho, dynvis, kinvis, Cp, lambda, Pr), `Reference` (P_ref, T_ref), `Initial` (P_init, T_init), `Geometry` (номинальные P_wet, S_in, D_hyd, площади S_in_SubN, сеточные P_wet_Mesh, S_in_Mesh, D_hyd_Mesh, ExportHeight), `FlowReference` (Re_in, rhoW_in, U_b, G_subchannel), `Grid_YPlus` (y_plus_target, h1_wall) |
 | `meshBuilder_FieldFunctions` | `MeshQuality` (нативные ссылки качества и бинарные маски Bad), `Coordinates`, `SubchannelMasks`, `Flow`, `Wall`, `Balances` |
 | `meshBuilder_Reports` | `MeshQuality`, `Geometry`, `Flow`, `Wall`, `Thermal`, `Balances`, при наличии — `Gaps` |
 | `meshBuilder_Monitors` | `MeanFields` (Field Mean Monitors), `Flow`, `Wall`, `Thermal`, `Balances`; для ранее созданных статических мониторов — `LegacyStatic` |

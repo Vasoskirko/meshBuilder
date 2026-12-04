@@ -17,12 +17,17 @@ class GeometryParams:
     ni: int = 120
     nz: int = 10
     full: bool = True
+    azimuth_law: str = "uniform"
+    azimuth_focus: str = "gap"
+    azimuth_strength: float = 1.05
 
     @classmethod
     def from_mesh_params(cls, p):
         return cls(**{name: getattr(p, name) for name in cls.__dataclass_fields__})
 
     def validate(self):
+        from mesh_azimuth import validate as validate_azimuth
+        validate_azimuth(self)
         for name in ("d_rod", "pitch", "z_len"):
             value = getattr(self, name)
             if not np.isfinite(value) or value <= 0:

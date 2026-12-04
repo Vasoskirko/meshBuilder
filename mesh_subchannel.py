@@ -4,10 +4,12 @@ import math, os, sys
 import tempfile
 from dataclasses import dataclass, field
 import numpy as np
+from scipy.spatial import cKDTree
 
 import mesh_core as mc
 import mesh_quality as mq
 from block_classifier import classify_subchannel_blocks
+from mesh_interface_diagnostics import partition_interfaces
 
 LAW_DISPLAY_NAMES = {
     "geometric": "Геометрический",
@@ -54,6 +56,10 @@ class SubchannelMeshResult:
     geom_data: list = field(default_factory=list)
     block_metrics: list = field(default_factory=list)
     all_block_widths: list = field(default_factory=list)
+    block_params: list = field(default_factory=list)
+    intended_interfaces: tuple = ()
+    composite_interfaces: tuple = ()
+    physical_plan: object = None
 
 def _face_nodes(block, face):
     v = np.stack(block, axis=-1)
@@ -160,10 +166,19 @@ def hermite_tfi_rays(arc, opposite, s_norm, stiffness=0.45):
 def _build_sector_block(c_rod, r_rod, theta_start, theta_end, pt_O, pt_M, p, flip=False, auto_fill_core=False, hermite_tfi=False):
     ni = p.ni
     t_start, t_end = _unwrap_angle(theta_start, theta_end)
-    theta = np.linspace(t_start, t_end, ni)
+    from mesh_azimuth import nodes as azimuth_nodes
+    u=azimuth_nodes(p)
+    theta = np.linspace(t_start, t_end, ni) if p.azimuth_law=='uniform' else t_start+(t_end-t_start)*u
     arc = c_rod + r_rod * np.column_stack((np.cos(theta), np.sin(theta)))
 
-    opposite = pt_O + np.linspace(0, 1, ni)[:, None] * (pt_M - pt_O)
+    opposite = pt_O + u[:, None] * (pt_M - pt_O)
+    return _build_wall_block(arc,opposite,p,flip,auto_fill_core,hermite_tfi,
+                             abs(t_end-t_start)*r_rod/max(1,ni-1))
+
+
+def _build_wall_block(arc,opposite,p,flip=False,auto_fill_core=False,hermite_tfi=False,ds_wall=None):
+    """Shared normal laws for circular rods and straight shell walls."""
+    ni=p.ni
     direction = opposite - arc
     lengths = np.linalg.norm(direction, axis=1)
 
@@ -221,9 +236,8 @@ def _build_sector_block(c_rod, r_rod, theta_start, theta_end, pt_O, pt_M, p, fli
     jac = mc.cross2(b - a, d - a)
     if np.any(jac <= 0): x, y = x[:, ::-1], y[:, ::-1]
 
-    arc_len = abs(t_end - t_start) * r_rod
-    ds_wall = arc_len / max(1, ni - 1)
-    ds_opp = np.linalg.norm(pt_M - pt_O) / max(1, ni - 1)
+    ds_wall = ds_wall if ds_wall is not None else float(np.linalg.norm(np.diff(arc,axis=0),axis=1).mean())
+    ds_opp = np.linalg.norm(opposite[-1] - opposite[0]) / max(1, ni - 1)
 
     geom_info = {
         "arc": arc, "opposite": opposite, "direction": direction, "lengths": lengths, "flip": flip,
@@ -313,15 +327,15 @@ def find_equi_clearance_point(cA, rA, cB, rB, cC, rC):
     best_cand = min(candidates, key=lambda c: np.linalg.norm(c[1] - centroid))[1]
     return best_cand
 
-def generate_subchannel_mesh(center_A, r_A, center_B, r_B, center_C, r_C, params_list_or_single, auto_fill_core=False, pt_center=None, center_method="equi_clearance", hermite_tfi=False):
+def generate_subchannel_mesh(center_A, r_A, center_B, r_B, center_C, r_C, params_list_or_single, auto_fill_core=False, pt_center=None, center_method="equi_clearance", hermite_tfi=False, allow_nonconformal=False):
     requested = list(params_list_or_single) if isinstance(params_list_or_single, (list, tuple)) else [params_list_or_single] * 6
     if len(requested) != 6:
         raise ValueError("Нужно шесть наборов параметров блоков")
     for p in requested:
         p.validate()
-    if len({(p.ni, p.nz, p.z_len) for p in requested}) != 1:
+    if len({(p.nz, p.z_len) for p in requested}) != 1 or (not allow_nonconformal and len({p.ni for p in requested})!=1):
         raise ValueError("Число узлов ni, nz и высота z_len должны совпадать у блоков подканала")
-    if len({p.law == "wall_core" for p in requested}) != 1:
+    if not allow_nonconformal and len({p.law == "wall_core" for p in requested}) != 1:
         raise ValueError("Нельзя смешивать независимый слой и полную сетку в одном подканале")
     cA, rA, cB, rB, cC, rC = order_ccw(center_A, r_A, center_B, r_B, center_C, r_C)
     cA = np.asarray(cA, dtype=float); cB = np.asarray(cB, dtype=float); cC = np.asarray(cC, dtype=float)
@@ -369,74 +383,107 @@ def generate_subchannel_mesh(center_A, r_A, center_B, r_B, center_C, r_C, params
     min_jac = _check_quad_jacobians(blocks)
     is_layer = any(p.law == "wall_core" and not auto_fill_core for p in (p0, p1, p2, p3, p4, p5))
 
-    _validate_interfaces(blocks, interfaces, requested[0].pitch * 1e-11, layer_only=is_layer)
+    intended=interfaces
+    if allow_nonconformal:
+        interfaces,problems=partition_interfaces(blocks,intended,requested[0].pitch*1e-11,is_layer)
+    else:
+        _validate_interfaces(blocks, interfaces, requested[0].pitch * 1e-11, layer_only=is_layer)
+        problems=[]
 
     diagnostics = {
         "blocks": 6,
         "cells_2d": sum((bx.shape[0] - 1) * (bx.shape[1] - 1) for bx, by in blocks),
         "cells_3d": sum((bx.shape[0] - 1) * (bx.shape[1] - 1) * p0.nz for bx, by in blocks),
-        "min_jacobian": min_jac, "internal_interfaces": len(interfaces), "complete": not is_layer
+        "min_jacobian": min_jac, "internal_interfaces": len(interfaces), "complete": not is_layer, "interface_problems":problems
     }
     return SubchannelMeshResult(
         params=act0, blocks=blocks, subchannels_count=1, interfaces=interfaces,
         diagnostics=diagnostics, complete=not is_layer, layer_widths=w0,
         wall_starts=[True, False, True, False, True, False],
         geom_data=[g0, g1, g2, g3, g4, g5],
+        block_params=requested,intended_interfaces=tuple(intended),
         all_block_widths=[w0, w1, w2, w3, w4, w5]
     )
 
-def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=None, block_custom_overrides=None, selected_sub_ids=None, auto_fill_core=False, center_method="equi_clearance", hermite_tfi=False):
+def _candidate_face_pairs(faces, tolerance):
+    """Spatial broad phase only; callers still validate every face node.
+
+    Index both endpoints so reversed faces and points on bin boundaries are
+    included. Sorted indices preserve the former deterministic traversal order.
+    """
+    if not faces:
+        return
+    endpoints = np.array([v[[0, -1]] for _, _, v in faces])
+    tree = cKDTree(endpoints.reshape(-1, 2))
+    radius = np.nextafter(float(tolerance), np.inf)
+    for i, (_, _, v) in enumerate(faces):
+        neighbors = tree.query_ball_point(v[0], radius, p=np.inf)
+        for j in sorted({n // 2 for n in neighbors if n // 2 > i}):
+            yield i, j
+
+
+def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=None, block_custom_overrides=None, selected_sub_ids=None, auto_fill_core=False, center_method="equi_clearance", hermite_tfi=False, progress_callback=None, allow_nonconformal=False):
     if template_overrides is None: template_overrides = {}
     if block_custom_overrides is None: block_custom_overrides = {}
 
-    sub_ids = list(bundle_model.selected_subchannels) if selected_sub_ids is None else list(selected_sub_ids)
+    sub_ids = sorted(bundle_model.selected_subchannels) if selected_sub_ids is None else list(selected_sub_ids)
+    from meshbuilder.geometry.mesh_support import require_supported_mesh
+    require_supported_mesh(bundle_model,sub_ids)
     templates, instances = classify_subchannel_blocks(bundle_model, selected_sub_ids=sub_ids)
     inst_lookup = {(inst.subchannel_id, inst.block_index): inst for inst in instances}
 
     all_blocks = []; base_act = None; base_widths = None; all_interfaces = []
     skipped_peripheral = 0; instances_map = []; all_wall_starts = []; all_geom_data = []
-    block_metrics = []; all_block_widths = []
+    block_metrics = []; all_block_widths = []; all_params=[]; intended_interfaces=[]; problems=[]
 
-    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub") and len(bundle_model.subchannels[sid].rod_ids) == 3]
+    valid_subs = [sid for sid in sub_ids if sid in bundle_model.subchannels and bundle_model.subchannels[sid].sub_type in ("interior", "guide_sub", "instrument_sub", "peripheral", "corner")]
     skipped_peripheral = len(sub_ids) - len(valid_subs)
-    if not valid_subs: raise ValueError("Нет внутренних треугольных подканалов среди выбранных.")
+    if not valid_subs: raise ValueError("Нет поддерживаемых подканалов среди выбранных.")
 
     for sub_idx, sid in enumerate(valid_subs):
+        if progress_callback:
+            progress_callback(.8 * sub_idx / len(valid_subs), f"Подканал {sub_idx+1}/{len(valid_subs)}")
         s = bundle_model.subchannels[sid]
-        rA, rB, rC = bundle_model.rods[s.rod_ids[0]], bundle_model.rods[s.rod_ids[1]], bundle_model.rods[s.rod_ids[2]]
-        cA = np.array([rA.x, rA.y]) * 1e-3; cB = np.array([rB.x, rB.y]) * 1e-3; cC = np.array([rC.x, rC.y]) * 1e-3
-        rA_m, rB_m, rC_m = rA.diameter * 0.5e-3, rB.diameter * 0.5e-3, rC.diameter * 0.5e-3
-        if center_method == "centroid":
-            pt_c = (cA + cB + cC) / 3.0
-        else:
-            pt_c = find_equi_clearance_point(cA, rA_m, cB, rB_m, cC, rC_m)
-
+        count=sum(inst.subchannel_id==sid for inst in instances)
+        offset=len(all_blocks)
         sub_p_list = []
-        for b_idx in range(6):
+        for b_idx in range(count):
             inst = inst_lookup.get((sid, b_idx))
-            gid = inst.global_block_id if inst else (sub_idx * 6 + b_idx + 1)
+            gid = inst.global_block_id if inst else (offset + b_idx + 1)
             tid = inst.template_id if inst else 1
             if (sid, b_idx) in block_custom_overrides: p_blk = block_custom_overrides[(sid, b_idx)]
             elif gid in block_custom_overrides: p_blk = block_custom_overrides[gid]
             elif tid in template_overrides: p_blk = template_overrides[tid]
             else: p_blk = base_params
-            if (p_blk.ni, p_blk.nz, p_blk.z_len) != (base_params.ni, base_params.nz, base_params.z_len):
+            if (p_blk.nz,p_blk.z_len)!=(base_params.nz,base_params.z_len) or (not allow_nonconformal and p_blk.ni!=base_params.ni):
                 raise ValueError("Переопределения должны сохранять общие ni, nz и z_len сетки")
             sub_p_list.append(p_blk)
             instances_map.append((sid, b_idx, tid, gid))
 
-        sub_res = generate_subchannel_mesh(cA, rA_m, cB, rB_m, cC, rC_m, sub_p_list, auto_fill_core=auto_fill_core, pt_center=pt_c, center_method=center_method, hermite_tfi=hermite_tfi)
+        if s.sub_type in ('peripheral','corner'):
+            from meshbuilder.geometry.peripheral_common import generate_wall_subchannel
+            sub_res=generate_wall_subchannel(bundle_model,sid,sub_p_list,auto_fill_core,hermite_tfi,allow_nonconformal)
+            rods_cycle=[bundle_model.rods.get(inst_lookup[sid,i].rod_id) for i in range(count)]
+        else:
+            rA, rB, rC = bundle_model.rods[s.rod_ids[0]], bundle_model.rods[s.rod_ids[1]], bundle_model.rods[s.rod_ids[2]]
+            cA = np.array([rA.x, rA.y]) * 1e-3; cB = np.array([rB.x, rB.y]) * 1e-3; cC = np.array([rC.x, rC.y]) * 1e-3
+            rA_m, rB_m, rC_m = rA.diameter * 0.5e-3, rB.diameter * 0.5e-3, rC.diameter * 0.5e-3
+            if center_method == "centroid":
+                pt_c = (cA + cB + cC) / 3.0
+            else:
+                pt_c = find_equi_clearance_point(cA, rA_m, cB, rB_m, cC, rC_m)
+            sub_res = generate_subchannel_mesh(cA, rA_m, cB, rB_m, cC, rC_m, sub_p_list, auto_fill_core=auto_fill_core, pt_center=pt_c, center_method=center_method, hermite_tfi=hermite_tfi,allow_nonconformal=allow_nonconformal)
+            rods_cycle = [rA, rB, rB, rC, rC, rA]
+        all_params.extend(sub_p_list)
         base_act = sub_res.params
         if base_widths is None: base_widths = sub_res.layer_widths
 
-        offset = sub_idx * 6
         all_blocks.extend(sub_res.blocks)
         all_wall_starts.extend(sub_res.wall_starts)
         all_geom_data.extend(sub_res.geom_data)
         all_block_widths.extend(sub_res.all_block_widths)
 
-        rods_cycle = [rA, rB, rB, rC, rC, rA]
-        for b_idx in range(6):
+        for b_idx in range(count):
             gid = offset + b_idx + 1
             inst = inst_lookup.get((sid, b_idx))
             tid = inst.template_id if inst else 1
@@ -466,26 +513,30 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
             elif p_curr.law == "power": spec_desc = f"Степень α = {p_curr.shape:.2f}"
             else: spec_desc = f"Рост q = {q_est:.3f}"
 
-            r_type_ru = "ТВЭЛ" if r_curr.rod_type == "fuel" else ("НК" if r_curr.rod_type == "guide" else "ИК")
+            r_type_ru = "Оболочка" if r_curr is None else ("ТВЭЛ" if r_curr.rod_type == "fuel" else ("НК" if r_curr.rod_type == "guide" else "ИК"))
 
             block_metrics.append(BlockMetricsInfo(
                 global_id=gid, subchannel_id=sid, sector_idx=b_idx + 1, template_id=tid,
-                law=p_curr.law, law_display=law_disp, rod_name=f"{r_type_ru} R{r_curr.rod_id}",
-                rod_diameter_mm=r_curr.diameter, ni=ni_val, nj=nj_val, nz=nz_val,
+                law=p_curr.law, law_display=law_disp, rod_name=f"{r_type_ru} R{r_curr.rod_id}" if r_curr else r_type_ru,
+                rod_diameter_mm=r_curr.diameter if r_curr else 0., ni=ni_val, nj=nj_val, nz=nz_val,
                 h1_um=h1_val * 1e6, h_last_um=h_last_val * 1e6,
                 azimuth_step_wall_um=ds_w * 1e6, azimuth_step_opp_um=ds_o * 1e6,
                 growth_q=q_est, aspect_ratio_wall=ar_wall, special_param_str=spec_desc
             ))
 
+        for it in sub_res.intended_interfaces or sub_res.interfaces:
+            intended_interfaces.append(mc.BlockInterface(it.block_a+offset,it.face_a,it.block_b+offset,it.face_b,it.reversed))
+        for issue in sub_res.diagnostics.get("interface_problems",[]):
+            problems.append(dict(issue,block_a=issue["block_a"]+offset,block_b=issue["block_b"]+offset))
         for it in sub_res.interfaces:
             all_interfaces.append(mc.BlockInterface(
                 it.block_a + offset, it.face_a, it.block_b + offset, it.face_b, it.reversed
             ))
 
     layer_flags = {g["layer_thickness"] is not None and not auto_fill_core for g in all_geom_data}
-    if len(layer_flags) != 1:
+    if not allow_nonconformal and len(layer_flags) != 1:
         raise ValueError("Нельзя смешивать независимый слой и полную сетку в одной сборке")
-    is_layer_only = layer_flags == {True}
+    is_layer_only = True in layer_flags
     tol = base_params.pitch * 1e-11 if hasattr(base_params, "pitch") else 1e-11
     faces = []
     for k, (bx, by) in enumerate(all_blocks):
@@ -494,26 +545,37 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         faces.append((k, "j_min", bv[:, 0])); faces.append((k, "j_max", bv[:, -1]))
 
     existing_pairs = {frozenset(((it.block_a, it.face_a), (it.block_b, it.face_b))) for it in all_interfaces}
-    for i in range(len(faces)):
+    if progress_callback:
+        progress_callback(.8, "Поиск общих граней")
+    pairs = () if is_layer_only else _candidate_face_pairs(faces, tol)
+    for i, j in pairs:
         ka, fa, va = faces[i]
-        for j in range(i + 1, len(faces)):
-            kb, fb, vb = faces[j]
-            if ka == kb: continue
-            if is_layer_only:
-                continue
-            endpoints_match = (np.allclose(va[[0, -1]], vb[[0, -1]], rtol=0, atol=tol)
-                               or np.allclose(va[[0, -1]], vb[[-1, 0]], rtol=0, atol=tol))
-            if endpoints_match and (va.shape != vb.shape or
-                    min(np.max(np.abs(va - vb)), np.max(np.abs(va - vb[::-1]))) > tol):
+        kb, fb, vb = faces[j]
+        if ka == kb: continue
+        endpoints_match = (np.allclose(va[[0, -1]], vb[[0, -1]], rtol=0, atol=tol)
+                           or np.allclose(va[[0, -1]], vb[[-1, 0]], rtol=0, atol=tol))
+        if endpoints_match and (va.shape != vb.shape or
+                min(np.max(np.abs(va - vb)), np.max(np.abs(va - vb[::-1]))) > tol):
+            if not allow_nonconformal:
                 raise ValueError("Несовместимые узлы на общей грани подканалов; согласуйте переопределения")
-            if va.shape != vb.shape: continue
-            pair_key = frozenset(((ka, fa), (kb, fb)))
-            if pair_key in existing_pairs: continue
-            diff1 = np.max(np.abs(va - vb)); diff2 = np.max(np.abs(va - vb[::-1]))
-            if min(diff1, diff2) <= tol:
-                all_interfaces.append(mc.BlockInterface(ka, fa, kb, fb, diff2 < diff1))
-                existing_pairs.add(pair_key)
+            reverse=bool(np.max(np.abs(va[[0,-1]]-vb[[-1,0]]))<np.max(np.abs(va[[0,-1]]-vb[[0,-1]])))
+            it=mc.BlockInterface(ka,fa,kb,fb,reverse)
+            # Internal intended pairs were already diagnosed above.
+            if not any({(t.block_a,t.face_a),(t.block_b,t.face_b)}=={(ka,fa),(kb,fb)} for t in intended_interfaces):
+                intended_interfaces.append(it)
+                _,issues=partition_interfaces(all_blocks,[it],tol)
+                problems.extend(issues)
+            continue
+        if va.shape != vb.shape: continue
+        pair_key = frozenset(((ka, fa), (kb, fb)))
+        if pair_key in existing_pairs: continue
+        diff1 = np.max(np.abs(va - vb)); diff2 = np.max(np.abs(va - vb[::-1]))
+        if min(diff1, diff2) <= tol:
+            all_interfaces.append(mc.BlockInterface(ka, fa, kb, fb, diff2 < diff1))
+            existing_pairs.add(pair_key)
 
+    if progress_callback:
+        progress_callback(.95, "Проверка ориентации ячеек")
     min_jac = _check_quad_jacobians(all_blocks)
 
     diagnostics = {
@@ -522,18 +584,29 @@ def build_mesh_from_bundle_model(bundle_model, base_params, template_overrides=N
         "cells_3d": sum((bx.shape[0] - 1) * (bx.shape[1] - 1) * base_params.nz for bx, by in all_blocks),
         "min_jacobian": min_jac, "matched_interfaces": len(all_interfaces),
         "skipped_peripheral": skipped_peripheral, "templates_count": len(templates),
-        "is_layer_only": is_layer_only
+        "is_layer_only": is_layer_only, "interface_problems":problems
     }
-    return SubchannelMeshResult(
+    result = SubchannelMeshResult(
         params=base_act, blocks=all_blocks, subchannels_count=len(valid_subs),
         interfaces=tuple(all_interfaces), diagnostics=diagnostics, complete=not is_layer_only,
         layer_widths=base_widths, templates=templates, instances_map=instances_map,
         wall_starts=all_wall_starts, geom_data=all_geom_data, block_metrics=block_metrics,
-        all_block_widths=all_block_widths
+        all_block_widths=all_block_widths,block_params=all_params,
+        intended_interfaces=tuple(dict.fromkeys([*intended_interfaces,*all_interfaces]))
     )
+    from meshbuilder.geometry.peripheral_common import attach_physical_plan
+    return attach_physical_plan(result,bundle_model)
 
-def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6, max_cells=5000, transition_ratio=1.0, core_mode="cfd_growth", core_layers=20, hermite_tfi=False, align_core=False, progress_callback=None):
+
+def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6, max_cells=5000, transition_ratio=1.0, core_mode="cfd_growth", core_layers=20, hermite_tfi=False, align_core=False, progress_callback=None, allow_nonconformal=False, core_overrides=None, _group=False):
     if layer_result.complete: return layer_result
+    if layer_result.composite_interfaces:
+        raise ValueError('Заполнение ядра с составными стыками пока не поддерживается; метаданные стыков нельзя отбрасывать.')
+    if allow_nonconformal and not _group:
+        from bundle_core_groups import fill_groups
+        return fill_groups(layer_result,bundle_model,dict(growth=growth,max_size=max_size,max_cells=max_cells,
+            transition_ratio=transition_ratio,core_mode=core_mode,core_layers=core_layers,
+            hermite_tfi=hermite_tfi,align_core=align_core),core_overrides or {},progress_callback)
     align_core = align_core or core_mode == 'aspect_alignment'
     p = layer_result.params; ni = p.ni; blocks = layer_result.blocks
     if any(x.shape != y.shape or x.shape[0] != ni for x, y in blocks):
@@ -556,7 +629,7 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
     combined_rem = np.concatenate(all_rem_lines)
     h0_combined = np.full(len(combined_rem), last_w, dtype=float)
 
-    if core_mode == 'controlled_growth' or align_core:
+    if core_mode in ('controlled_growth','fixed_count') or align_core:
         h0_combined = np.concatenate([np.asarray(layer_result.all_block_widths[i])[:,-1]
             if i<len(layer_result.all_block_widths) else np.full(ni,last_w) for i in range(len(blocks))])
     h0_first = last_w * float(transition_ratio)
@@ -611,14 +684,20 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
         orig_w = layer_result.all_block_widths[idx] if idx < len(layer_result.all_block_widths) else layer_result.layer_widths
         filled_block_widths.append(np.column_stack((orig_w, widths_block)))
 
-    _validate_interfaces(filled_blocks, layer_result.interfaces, p.pitch * 1e-11)
+    intended=layer_result.intended_interfaces or layer_result.interfaces
+    if allow_nonconformal:
+        final_interfaces,problems=partition_interfaces(filled_blocks,intended,p.pitch*1e-11)
+    else:
+        _validate_interfaces(filled_blocks, layer_result.interfaces, p.pitch * 1e-11)
+        final_interfaces=layer_result.interfaces;problems=[]
     new_nj = filled_blocks[0][0].shape[1]
     new_p = mc.replace(p, nj=new_nj)
     min_jac = _check_quad_jacobians(filled_blocks)
 
     diag = dict(layer_result.diagnostics)
     diag["complete"] = True
-    diag["cells_2d"] = len(filled_blocks) * (new_p.ni - 1) * (new_nj - 1)
+    diag["interface_problems"]=problems
+    diag["cells_2d"] = sum((x.shape[0]-1)*(x.shape[1]-1) for x,y in filled_blocks)
     diag["cells_3d"] = diag["cells_2d"] * new_p.nz
     diag["min_jacobian"] = min_jac
     diag["is_layer_only"] = False
@@ -637,28 +716,36 @@ def fill_subchannel_core(layer_result, bundle_model, growth=1.1, max_size=100e-6
         alignment_info.update(aspect_diagnostics(filled_blocks,[b[0].shape[1] for b in blocks],wall_starts))
         diag['core_alignment']=alignment_info
     updated_metrics = []
-    for m in layer_result.block_metrics:
+    for index,m in enumerate(layer_result.block_metrics):
         m_copy = BlockMetricsInfo(
             global_id=m.global_id, subchannel_id=m.subchannel_id, sector_idx=m.sector_idx,
             template_id=m.template_id, law=m.law, law_display=m.law_display, rod_name=m.rod_name,
-            rod_diameter_mm=m.rod_diameter_mm, ni=m.ni, nj=new_nj, nz=m.nz,
-            h1_um=m.h1_um, h_last_um=float(global_dist.widths.max()) * 1e6,
+            rod_diameter_mm=m.rod_diameter_mm, ni=m.ni, nj=filled_blocks[index][0].shape[1], nz=m.nz,
+            h1_um=m.h1_um, h_last_um=float(global_dist.widths[index*ni:(index+1)*ni,-1].mean()) * 1e6,
             azimuth_step_wall_um=m.azimuth_step_wall_um, azimuth_step_opp_um=m.azimuth_step_opp_um,
             growth_q=m.growth_q, aspect_ratio_wall=m.aspect_ratio_wall,
             special_param_str=f"Ядро: {global_dist.count} сл., плато {global_dist.plateau.min()*1e6:.1f}–{global_dist.plateau.max()*1e6:.1f} мкм"
         )
         updated_metrics.append(m_copy)
 
-    return SubchannelMeshResult(
+    result = SubchannelMeshResult(
         params=new_p, blocks=filled_blocks, subchannels_count=layer_result.subchannels_count,
-        interfaces=layer_result.interfaces, diagnostics=diag, complete=True,
+        interfaces=final_interfaces, diagnostics=diag, complete=True,
+        intended_interfaces=tuple(intended),block_params=layer_result.block_params,
         layer_widths=layer_result.layer_widths, templates=layer_result.templates,
         instances_map=layer_result.instances_map, wall_starts=layer_result.wall_starts,
         geom_data=layer_result.geom_data, block_metrics=updated_metrics,
         all_block_widths=filled_block_widths
     )
+    if not _group:
+        from meshbuilder.geometry.peripheral_common import attach_physical_plan
+        return attach_physical_plan(result,bundle_model)
+    return result
+
 
 def export_subchannel_plot3d(result, filename, progress_callback=None):
+    if any(i['kind']=='geometry_mismatch' for i in getattr(result,'diagnostics',{}).get('interface_problems',[])):
+        raise ValueError('Экспорт заблокирован: геометрия стыков не совпадает. Исправьте щели/пересечения блоков.')
     if not result.complete:
         raise ValueError("Нельзя экспортировать неполную сетку: сначала заполните ядро")
     p, nz, z_len = result.params, result.params.nz, result.params.z_len

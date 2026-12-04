@@ -16,10 +16,20 @@ def edge_ranges(result):
     for i,(x,y) in enumerate(result.blocks):
         az=np.hypot(np.diff(x,axis=0),np.diff(y,axis=0))
         normal=np.hypot(np.diff(x,axis=1),np.diff(y,axis=1))
-        starts=result.wall_starts[i]
         include('azimuth',az);include('normal',normal)
-        include('wall_azimuth',az[:,0 if starts else -1])
-        include('first_normal',normal[:,0 if starts else -1])
+        if getattr(result,'physical_plan',None) is None:
+            starts=result.wall_starts[i]
+            include('wall_azimuth',az[:,0 if starts else -1])
+            include('first_normal',normal[:,0 if starts else -1])
+        else:
+            for face in result.physical_plan.physical_faces:
+                if face.block!=i or face.kind=='gap':continue
+                if face.face.startswith('j_'):
+                    index=0 if face.face=='j_min' else -1
+                    include('wall_azimuth',az[:,index]);include('first_normal',normal[:,index])
+                else:
+                    index=0 if face.face=='i_min' else -1
+                    include('wall_azimuth',normal[index]);include('first_normal',az[index])
     nz=result.params.nz; length=result.params.z_len
     if not isinstance(nz,(int,np.integer)) or nz<=0 or not math.isfinite(length) or length<=0:
         raise ValueError('Некорректное осевое разбиение')
