@@ -2,7 +2,7 @@
 import os
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata, collect_data_files
 
 TOOLS = Path(SPECPATH)
 SOURCE = Path(os.environ['MESHBUILDER_SOURCE_ROOT']).resolve()
@@ -13,6 +13,7 @@ resources = [(str(SOURCE / 'docs' / 'tdc_measurements.md'), 'docs'),
              (str(SOURCE / 'tmc' / 'TMC_Hybrid.java'), 'tmc'),
              (str(SOURCE / 'tmc' / 'analyse_series.py'), 'tmc'),
              (str(SOURCE / 'tmc' / 'README.md'), 'tmc')]
+resources += collect_data_files('iapws')
 for dependency in ('numpy', 'scipy', 'matplotlib', 'PySide6', 'shapely', 'iapws', 'pyinstaller'):
     resources += copy_metadata(dependency, recursive=True)
 python_license = Path(sys.base_prefix) / 'LICENSE.txt'
