@@ -3,7 +3,8 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  tests:
+  platforms:
+    name: Regression (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -59,3 +60,14 @@ jobs:
         with:
           name: file-inventory-${{ runner.os }}
           path: file_inventory.csv
+
+  tests:
+    name: tests
+    needs: platforms
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both platform regressions
+        env:
+          PLATFORM_RESULT: ${{ needs.platforms.result }}
+        run: test "$PLATFORM_RESULT" = success
