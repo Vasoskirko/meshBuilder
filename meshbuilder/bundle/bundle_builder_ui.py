@@ -16,162 +16,19 @@ class BundleBuilderUiMixin:
         self.workspace_splitter.addWidget(splitter)
         self.setCentralWidget(self.workspace_splitter)
 
-        left_widget = QWidget()
-        left_layout = QVBoxLayout(left_widget)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-
-        # 1. Параметры геометрии пучка
-        geom_group = QGroupBox("Параметры пучка и оболочки")
-        gbox = QVBoxLayout(geom_group)
-
-        row_lat = QHBoxLayout()
-        row_lat.addWidget(QLabel("Тип решётки:"))
-        self.lattice_combo = QComboBox()
-        self.lattice_combo.addItem("Треугольная решётка", "triangular")
-        self.lattice_combo.addItem("Квадратная решётка (в разработке)", "square")
-        self.lattice_combo.model().item(1).setEnabled(False)
-        row_lat.addWidget(self.lattice_combo)
-        gbox.addLayout(row_lat)
-
-        self.s_flat_spin = self.add_double_spin(gbox, "Размер под ключ S (шестигранник), мм:", 65.0, 15.0, 300.0, 0.5)
-        self.pitch_spin = self.add_double_spin(gbox, "Шаг между стержнями P, мм:", 12.75, 5.0, 50.0, 0.05)
-        self.d_fuel_spin = self.add_double_spin(gbox, "Базовый диаметр ТВЭЛ D_твэл, мм:", 9.1, 2.0, 40.0, 0.05)
-        self.d_guide_spin = self.add_double_spin(gbox, "Диаметр НК D_нк (внешний), мм:", 12.0, 2.0, 40.0, 0.05)
-        self.d_inst_spin = self.add_double_spin(gbox, "Диаметр ИК D_ик (внешний), мм:", 10.3, 2.0, 40.0, 0.05)
-
-        rebuild_btn = QPushButton("Сбросить и перестроить пучок стержней")
-        rebuild_btn.setStyleSheet("font-weight: bold; background-color: #e3edf7; padding: 6px;")
-        rebuild_btn.clicked.connect(lambda: self.on_rebuild_geometry(silent=False))
-        gbox.addWidget(rebuild_btn)
-
-        left_layout.addWidget(geom_group)
-
-        # 2. Подсказка по навигации
-        nav_group = QGroupBox("Интеллектуальное управление")
-        nbox = QVBoxLayout(nav_group)
-
-        hint = QLabel(
-            "<b>Управление кликом мыши:</b><br>"
-            "&bull; <b>Клик по стержню</b> — выбор (повторный клик снимает выбор)<br>"
-            "&bull; <b>Клик по зазору / знакам (+) / (−)</b> — выбор подканала<br>"
-            "&bull; <b>Клик по пустому фону</b> — снять выбор со стержня<br>"
-            "&bull; <b>Колёсико</b> — зум к курсору<br>"
-            "&bull; <b>Правая/средняя кнопка</b> — панорамирование"
-        )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color: #2c3e50; background: #eaf2f8; padding: 7px; border-radius: 4px;")
-        nbox.addWidget(hint)
-
-        btn_fit = QPushButton("Вписать сечение в окно (1:1)")
-        btn_fit.clicked.connect(self.on_fit_view)
-        nbox.addWidget(btn_fit)
-
-        left_layout.addWidget(nav_group)
-
-        # 3. Инспектор элемента
-        self.inspect_group = QGroupBox("Свойства выбранного элемента")
-        ibox = QVBoxLayout(self.inspect_group)
-        self.inspect_label = QLabel("Кликните на подканал (+) или на стержень для настройки.")
-        self.inspect_label.setWordWrap(True)
-        ibox.addWidget(self.inspect_label)
-
-        self.rod_controls = QWidget()
-        r_layout = QVBoxLayout(self.rod_controls)
-        r_layout.setContentsMargins(0, 0, 0, 0)
-
-        row_type = QHBoxLayout()
-        row_type.addWidget(QLabel("Тип стержня:"))
-        self.rod_type_combo = QComboBox()
-        self.rod_type_combo.addItem("ТВЭЛ (базовый стержень)", "fuel")
-        self.rod_type_combo.addItem("Направляющий Канал (НК)", "guide")
-        self.rod_type_combo.addItem("Инструментальный Канал (ИК)", "instrument")
-        self.rod_type_combo.currentIndexChanged.connect(self.on_rod_type_changed)
-        row_type.addWidget(self.rod_type_combo)
-        r_layout.addLayout(row_type)
-
-        row_diam = QHBoxLayout()
-        row_diam.addWidget(QLabel("Диаметр, мм:"))
-        self.rod_diam_spin = DecimalSpinBox()
-        self.rod_diam_spin.setRange(2.0, 80.0)
-        self.rod_diam_spin.setValue(9.1)
-        self.rod_diam_spin.editingFinished.connect(self.apply_custom_rod_diameter)
-        row_diam.addWidget(self.rod_diam_spin)
-
-        btn_apply_diam = QPushButton("Применить")
-        btn_apply_diam.clicked.connect(self.apply_custom_rod_diameter)
-        row_diam.addWidget(btn_apply_diam)
-        r_layout.addLayout(row_diam)
-
-        row_rod_actions = QHBoxLayout()
-        btn_deselect_rod = QPushButton("Снять выбор со стержня")
-        btn_deselect_rod.clicked.connect(self.on_deselect_rod)
-        row_rod_actions.addWidget(btn_deselect_rod)
-
-        self.btn_del_rod = QPushButton("Удалить стержень")
-        self.btn_del_rod.setStyleSheet("color: #900C3F; font-weight: bold;")
-        self.btn_del_rod.clicked.connect(self.on_delete_rod_manually)
-        row_rod_actions.addWidget(self.btn_del_rod)
-        r_layout.addLayout(row_rod_actions)
-
-        self.btn_restore_rods = QPushButton("Восстановить удалённые стержни")
-        self.btn_restore_rods.clicked.connect(self.on_restore_deleted_rods)
-        r_layout.addWidget(self.btn_restore_rods)
-
-        ibox.addWidget(self.rod_controls)
-        self.rod_controls.setVisible(False)
-
-        left_layout.addWidget(self.inspect_group)
-
-        # 4. Сводка расчётной области
-        summary_group = QGroupBox("Состав расчётной области и гидравлика")
-        sbox = QVBoxLayout(summary_group)
-        self.summary_text = QLabel("Подканалы не выбраны.")
-        self.summary_text.setWordWrap(True)
-        sbox.addWidget(self.summary_text)
-
-        row_sel_btns = QHBoxLayout()
-        btn_select_all = QPushButton("Выбрать ВСЕ подканалы")
-        btn_select_all.setStyleSheet("background-color: #d4efdf; font-weight: bold;")
-        btn_select_all.clicked.connect(self.on_select_all_subchannels)
-        row_sel_btns.addWidget(btn_select_all)
-
-        btn_clear = QPushButton("Сбросить выбор")
-        btn_clear.clicked.connect(self.on_clear_selection)
-        row_sel_btns.addWidget(btn_clear)
-        sbox.addLayout(row_sel_btns)
-
-        btn_table = QPushButton("Таблица характеристик подканалов…")
-        btn_table.setStyleSheet("font-weight: bold; background-color: #eafaf1; padding: 5px;")
-        btn_table.clicked.connect(self.open_hydraulics_table)
-        sbox.addWidget(btn_table)
-
-        self.btn_goto_mesh = QPushButton("Перейти к сеточной модели (CFD) →")
-        self.btn_goto_mesh.setStyleSheet(
-            "font-weight: bold; background-color: #2e7d32; color: white; padding: 8px; font-size: 13px; border-radius: 4px;"
-        )
-        self.btn_goto_mesh.clicked.connect(self.switch_to_mesh_mode)
-        sbox.addWidget(self.btn_goto_mesh)
-
-        left_layout.addWidget(summary_group)
-
-        # 5. Экспорт / импорт
-        io_row = QHBoxLayout()
-        btn_save = QPushButton("Сохранить проект…")
-        btn_save.clicked.connect(self.on_save_json)
-        btn_load = QPushButton("Открыть проект…")
-        btn_load.clicked.connect(self.on_load_json)
-        io_row.addWidget(btn_save)
-        io_row.addWidget(btn_load)
-        left_layout.addLayout(io_row)
-
-        left_layout.addStretch()
+        from meshbuilder.bundle.bundle_geometry_ui import controls as geometry_controls
+        left_widget,geometry_actions,geometry_details=geometry_controls(self)
 
         self.left_stack = QStackedWidget(self)
 
         self.scroll_geom = QScrollArea()
         self.scroll_geom.setWidgetResizable(True)
         self.scroll_geom.setWidget(left_widget)
-        self.left_stack.addWidget(self.scroll_geom)
+        geometry_settings=QWidget();geometry_layout=QVBoxLayout(geometry_settings)
+        geometry_layout.setContentsMargins(0,0,0,0);geometry_layout.setSpacing(0)
+        geometry_layout.addWidget(self.scroll_geom,1);geometry_layout.addWidget(geometry_actions)
+        self.geometry_action_panel=geometry_actions
+        self.left_stack.addWidget(geometry_settings)
 
         self.mesh_subpanel = MeshSubpanel(self)
         self.scroll_mesh = QScrollArea()
@@ -196,7 +53,9 @@ class BundleBuilderUiMixin:
         self.ax = self.fig.add_axes([0.005, 0.005, 0.99, 0.99])
         self.ax.set_aspect("equal", adjustable="datalim")
         self.toolbar = NavigationToolbar2QT(self.canvas, self)
-        lay_geom.addWidget(self.toolbar)
+        self.toolbar.hide()
+        from meshbuilder.bundle.bundle_geometry_ui import toolbar as geometry_toolbar
+        geometry_toolbar(self,lay_geom)
         lay_geom.addWidget(self.canvas, 1)
         self.tabs.addTab(tab_geom, "1. Геометрия сечения и выборка")
 
@@ -348,17 +207,21 @@ class BundleBuilderUiMixin:
         self.btn_partition_settings.toggled.connect(self.mesh_subpanel.partition_group.setVisible)
         self.btn_partition_settings.toggled.connect(lambda checked:self.btn_partition_settings.setArrowType(Qt.DownArrow if checked else Qt.RightArrow))
         object_layout.addWidget(self.mesh_subpanel.block_tree_group,1)
-        splitter.addWidget(self.mesh_object_panel)
+        self.geometry_details_scroll=QScrollArea();self.geometry_details_scroll.setWidgetResizable(True)
+        self.geometry_details_scroll.setWidget(geometry_details)
+        self.right_stack=QStackedWidget()
+        self.right_stack.addWidget(self.geometry_details_scroll);self.right_stack.addWidget(self.mesh_object_panel)
+        self.right_stack.setMinimumWidth(280)
+        splitter.addWidget(self.right_stack)
         self.mesh_object_panel.setMinimumWidth(240)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
-        splitter.setSizes([400, 700, 340])
+        splitter.setSizes([330, 770, 340])
         self.workspace_splitter.addWidget(output_widget)
         self.workspace_splitter.setStretchFactor(0, 1)
         self.workspace_splitter.setStretchFactor(1, 0)
         self.workspace_splitter.setSizes([720, 150])
-        self.mesh_object_panel.hide()
         output_widget.hide()
         self.tabs.currentChanged.connect(self.on_workspace_tab_changed)
 

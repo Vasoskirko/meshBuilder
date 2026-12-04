@@ -490,6 +490,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.rebuild_view()
 
     def update_inspector(self):
+        self.btn_restore_rods.setVisible(bool(self.model.user_deleted_coords or self.model.auto_deleted_clash_coords))
         if self.model.active_rod_coord is not None:
             rod_id = self.model.coord_to_rod_id.get(self.model.active_rod_coord)
             if rod_id is not None and rod_id in self.model.rods:
@@ -497,7 +498,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 type_names = {
                     "fuel": "Обычный ТВЭЛ",
                     "guide": "Направляющий Канал (НК)",
-                    "instrument": "Инструментальный Канал (ИК)",
+                    "instrument": "Измерительный канал (ИК)",
                 }
                 self.inspect_label.setText(
                     f"<b>Выбран стержень R{rod.rod_id}</b><br>"
@@ -515,11 +516,6 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 self.rod_diam_spin.setValue(rod.diameter)
                 self.rod_diam_spin.blockSignals(False)
 
-                has_deleted = (
-                    len(self.model.user_deleted_coords) > 0
-                    or len(self.model.auto_deleted_clash_coords) > 0
-                )
-                self.btn_restore_rods.setVisible(has_deleted)
                 return
 
         self.rod_controls.setVisible(False)
@@ -682,7 +678,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                     label_point(self.model,sub.sub_id)[0],
                     label_point(self.model,sub.sub_id)[1],
                     lbl,
-                    span_mm=math.sqrt(sub.a_fluid_mm2),min_pixels=42,
+                    span_mm=math.sqrt(sub.a_fluid_mm2),min_pixels=42 if self.geometry_sub_labels.isChecked() else math.inf,
                     ha="center",
                     va="center",
                     color="#5d6d7e",
@@ -728,7 +724,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 rod.x,
                 rod.y,
                 label,
-                span_mm=rod.diameter,min_pixels=0 if is_active or rod.rod_type!="fuel" else 40,
+                span_mm=rod.diameter,min_pixels=(0 if is_active or rod.rod_type!="fuel" else 40) if self.geometry_rod_labels.isChecked() else math.inf,
                 ha="center",
                 va="center",
                 color="#1a252f",
@@ -743,7 +739,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         all_text = ""
         if all_summary:
             all_text = (
-                f"<br><b>Гидравлика {coverage_name} ({all_summary['total_subchannels']} подканалов):</b><br>"
+                f"<b>Гидравлика {coverage_name} ({all_summary['total_subchannels']} подканалов):</b><br>"
                 f"&bull; <b>Суммарная площадь A:</b> {all_summary['total_a_fluid_mm2']:.2f} мм²<br>"
                 f"&bull; <b>Суммарный периметр P:</b> {all_summary['total_p_wet_mm']:.2f} мм<br>"
                 f"&bull; <b>D_h:</b> <b>{all_summary['total_d_h_mm']:.2f} мм</b>"
@@ -768,7 +764,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         else:
             sel_text = "<hr><i>Подканалы не выбраны (кликните '+' или 'Выбрать ВСЕ').</i>"
 
-        self.summary_text.setText(f"{all_text}{sel_text}")
+        self.summary_text.setText(all_text)
+        self.selection_summary.setText(sel_text.removeprefix("<hr>"))
+        self.btn_goto_mesh.setEnabled(bool(self.model.selected_subchannels))
 
         if self._custom_limits is not None:
             xmin, xmax, ymin, ymax = self._custom_limits
@@ -1285,7 +1283,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.canvas_mesh.draw_idle()
 
     def on_workspace_tab_changed(self, index):
-        self.mesh_object_panel.setVisible(index > 0)
+        self.right_stack.setCurrentIndex(0 if index==0 else 1)
         self.mesh_console_panel.setVisible(index > 0)
         self._mesh_pan_start = None
         if index==1 and self.current_mesh_result is None and not self._mesh_fragments and self.instances_lookup:

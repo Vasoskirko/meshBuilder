@@ -8,7 +8,7 @@ AUTO_DIAGNOSTIC_LIMIT=300
 
 
 def install(owner):
-    layout=owner.summary_text.parentWidget().layout()
+    layout=owner.geometry_diagnostics_layout
     owner.geometry_status=QLabel();owner.geometry_status.setWordWrap(True);owner.geometry_status.setTextFormat(Qt.PlainText)
     layout.insertWidget(0,owner.geometry_status)
     button=QPushButton('Проверка геометрии и подробности');owner.geometry_check_button=button;layout.insertWidget(1,button)
@@ -39,12 +39,16 @@ def refresh(owner):
     if not hasattr(owner,'geometry_status'):return None
     if len(owner.model.subchannels)>AUTO_DIAGNOSTIC_LIMIT and getattr(owner.model,'_diagnostics_cache',None) is None:
         owner.geometry_status.setStyleSheet('QLabel {background:#fff4dc;padding:7px;}')
+        owner.geometry_diagnostics_toggle.setText('Проверка геометрии · не выполнена')
         owner.geometry_status.setText('Большая геометрия: проверка ещё не выполнена. Нажмите «Проверка геометрии и подробности»; она выполняется в фоне.')
         return None
     try:report=owner.model.get_geometry_diagnostics()
     except ImportError:
+        owner.geometry_diagnostics_toggle.setText('Проверка геометрии · недоступна')
         owner.geometry_status.setText('Проверка геометрии недоступна: установите зависимости из requirements.txt (Shapely).')
         return None
+    owner.geometry_diagnostics_toggle.setText('Проверка геометрии · '+{'ok':'проверено','uncertain':'требует внимания','error':'есть проблемы'}[report.status])
+    owner.geometry_diagnostics_toggle.setStyleSheet('color: #c62828;' if report.status=='error' else '')
     color={'ok':'#e8f5e9','uncertain':'#fff4dc','error':'#ffebe9'}[report.status]
     owner.geometry_status.setStyleSheet(f'QLabel {{background:{color};padding:7px;border-radius:4px;}}')
     lines=report.text().splitlines()[:3]
