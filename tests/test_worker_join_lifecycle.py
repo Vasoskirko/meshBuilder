@@ -4,12 +4,12 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import time
 import threading
 import unittest
-from unittest.mock import Mock,patch
-from PySide6.QtCore import QObject,QTimer
+from unittest.mock import Mock
+from PySide6.QtCore import QObject,QTimer,Qt,QThread,QCoreApplication,QEvent
 from PySide6.QtWidgets import QApplication,QDialog
 from PySide6.QtTest import QTest
 from meshbuilder.bundle.bundle_mesh_jobs import MeshJobController
-from meshbuilder.meshing.mesh_export_jobs import run_export
+from meshbuilder.meshing.mesh_export_jobs import ExportJob
 
 
 class DeferredThread(QObject):
@@ -49,25 +49,35 @@ class WorkerJoinLifecycleTests(unittest.TestCase):
     def test_export_keeps_controls_and_callbacks_pending_until_join_ready(self):
         owner=QDialog();owner.show();self.addCleanup(owner.deleteLater)
         success=Mock();failure=Mock()
-        run_export(owner,'test',lambda progress:42,success,failure)
-        job=owner._export_job;original_wait=job.thread.wait
-        ready=False;waits=[]
-        def join(timeout=None):
-            waits.append(timeout)
-            return original_wait(0) if ready else False
-        with patch.object(job.thread,'wait',side_effect=join):
-            self.wait_for(lambda:bool(waits))
-            self.assertIs(owner._export_job,job)
-            success.assert_not_called();failure.assert_not_called()
-            ready=True
-            self.wait_for(lambda:owner._export_job is None)
+        job=ExportJob(owner,'test',lambda progress:42,success,failure)
+        owner._export_job=job
+        deleted=[]
+        job.worker.destroyed.connect(lambda:deleted.append(QThread.currentThread()==self.app.thread()),Qt.DirectConnection)
+        finishing=threading.Event();release=threading.Event();timed_out=[]
+        self.addCleanup(release.set)
+        # Delay real thread exit after finished is emitted. The GUI must keep
+        # processing events while the worker still performs its final cleanup.
+        def cleanup():
+            finishing.set()
+            if not release.wait(10):timed_out.append(True)
+        job.thread.finished.connect(cleanup,Qt.DirectConnection)
+        job.start()
+        self.wait_for(finishing.is_set)
+        self.assertIs(owner._export_job,job)
+        success.assert_not_called();failure.assert_not_called()
+        ticks=[];timer=QTimer(owner);timer.setInterval(1);timer.timeout.connect(lambda:ticks.append(1));timer.start()
+        self.wait_for(lambda:len(ticks)>=3)
+        success.assert_not_called()
+        release.set();self.wait_for(lambda:owner._export_job is None)
         success.assert_called_once_with(42);failure.assert_not_called()
-        self.assertEqual(set(waits),{0})
+        self.assertEqual(timed_out,[])
+        QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+        self.assertEqual(deleted,[True])
 
     def test_repeated_close_and_cancel_join_real_mesh_threads(self):
         from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
         window=BundleBuilderWindow();self.addCleanup(window.deleteLater)
-        adopted=[]
+        adopted=[];deleted=[]
         for cycle in range(20):
             with self.subTest(cycle=cycle):
                 window.show();self.app.processEvents()
@@ -76,7 +86,10 @@ class WorkerJoinLifecycleTests(unittest.TestCase):
                     gate.wait(.05);progress(90,'done');return 42
                 window._run_mesh_task('test',compute,adopted.append,'error')
                 self.assertIsNotNone(window._mesh_thread)
+                window._mesh_worker.destroyed.connect(lambda:deleted.append(QThread.currentThread()==self.app.thread()),Qt.DirectConnection)
                 window.close();gate.set()
                 self.wait_for(lambda:window._mesh_thread is None)
                 self.assertFalse(window.isVisible())
         self.assertEqual(adopted,[])
+        QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+        self.assertEqual(deleted,[True]*20)

@@ -11,6 +11,7 @@ class ExportWorker(QObject):
     finished=Signal(object)
     def __init__(self,compute):
         super().__init__();self.compute=compute;self.cancel=threading.Event()
+        self._home_thread=QThread.currentThread()
         self._last_value=None;self._last_emit=0.0
     def report(self,value,text):
         if self.cancel.is_set():raise ExportCancelled()
@@ -23,6 +24,7 @@ class ExportWorker(QObject):
         try:outcome=(self.compute(self.report),None)
         except Exception as exc:outcome=(None,exc)
         # No cancellation check after compute: it may have committed files.
+        self.moveToThread(self._home_thread)
         self.finished.emit(outcome)
 
 class ExportJob(QObject):
@@ -42,7 +44,6 @@ class ExportJob(QObject):
         self.worker.progress.connect(self.progress,Qt.QueuedConnection)
         self.worker.finished.connect(self.receive,Qt.QueuedConnection)
         self.worker.finished.connect(self.thread.quit)
-        self.worker.finished.connect(self.worker.deleteLater)
         self.thread.finished.connect(self.complete,Qt.QueuedConnection)
         self.dialog.canceled.connect(self.request_cancel)
         self.timer=QTimer(self);self.timer.setInterval(250);self.timer.timeout.connect(self.tick)
@@ -61,6 +62,7 @@ class ExportJob(QObject):
     def complete(self):
         if not self.thread.wait(0):
             self.join_timer.start();return
+        self.worker.deleteLater()
         self.timer.stop();self.dialog.canceled.disconnect(self.request_cancel)
         self.dialog.close();self.dialog.deleteLater()
         owner=self.owner;owner._export_job=None

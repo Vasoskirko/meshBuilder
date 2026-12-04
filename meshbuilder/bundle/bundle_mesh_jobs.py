@@ -11,6 +11,7 @@ class MeshWorker(QObject):
     finished=Signal(object)
     def __init__(self,compute):
         super().__init__();self.compute=compute;self.cancelled=threading.Event()
+        self._home_thread=QThread.currentThread()
     def report(self,value,text):
         if self.cancelled.is_set():raise MeshTaskCancelled()
         self.progress.emit(value,text)
@@ -21,6 +22,10 @@ class MeshWorker(QObject):
             self.report(98,'Подготовка отображения')
             outcome=(result,None)
         except Exception as exc:outcome=(None,exc)
+        # Delete Python-backed QObjects on their creator (GUI) thread. Deleting
+        # here can invert Qt's destruction lock against the Python GIL while
+        # the GUI processes deferred widget deletion.
+        self.moveToThread(self._home_thread)
         self.finished.emit(outcome)
 
 class MeshJobController(QObject):
@@ -74,7 +79,6 @@ class BundleMeshJobsMixin:
         worker.progress.connect(controller.progress,Qt.QueuedConnection)
         worker.finished.connect(controller.receive,Qt.QueuedConnection)
         worker.finished.connect(thread.quit)
-        worker.finished.connect(worker.deleteLater)
         thread.finished.connect(controller.complete,Qt.QueuedConnection)
         dialog.canceled.connect(self._cancel_mesh_job)
         self._mesh_stage=title;self._mesh_started=time.monotonic()
@@ -106,6 +110,7 @@ class BundleMeshJobsMixin:
         cancelled=self._mesh_cancel.is_set()
         self._mesh_timer.stop();self._mesh_timer.deleteLater()
         dialog=self._mesh_progress
+        self._mesh_worker.deleteLater()
         self._mesh_thread=None;self._mesh_worker=None
         dialog.canceled.disconnect(self._cancel_mesh_job)
         dialog.close();dialog.deleteLater()
