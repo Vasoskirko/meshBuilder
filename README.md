@@ -1,4 +1,4 @@
-# meshBuilder
+# meshBuilder v0.1.0
 
 **Построитель структурированных сеток для сборок ТВС с ТВЭЛами, направляющими
 каналами (НК) и измерительными каналами (ИК), с экспортом в STAR-CCM+.**
@@ -43,6 +43,7 @@ Java для запуска Python-интерфейса не нужна. JDK с �
 ```bash
 git clone https://github.com/Vasoskirko/meshBuilder.git
 cd meshBuilder
+git switch --detach v0.1.0
 ```
 
 Windows PowerShell — выполняйте команды из папки репозитория:
@@ -583,13 +584,15 @@ JSON-проект конструктора сохраняет геометрию
 
 ## Проверки
 
-Полный Qt offscreen-прогон, Windows PowerShell:
+Полный Qt offscreen-прогон требует Git-клона с историей и JDK 21.
+В архиве исходников нет истории для сравнения с эталонным численным ядром.
+Windows PowerShell:
 
 ```powershell
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:QT_API = "pyside6"
 $env:MPLBACKEND = "QtAgg"
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe tools/run_regression.py --log unittest.log
 ```
 
 После проверок перед обычным GUI-запуском в том же PowerShell:
@@ -602,7 +605,7 @@ Linux:
 
 ```bash
 QT_QPA_PLATFORM=offscreen QT_API=pyside6 MPLBACKEND=QtAgg \
-  .venv/bin/python -m unittest discover -s tests -v
+  .venv/bin/python tools/run_regression.py --log unittest.log
 ```
 
 Дополнительные проверки:
@@ -616,14 +619,10 @@ git diff --check
 выходного JSON вне исходников. JDK с модулем `jdk.compiler` нужен для полного
 прогона Java-тестов; пропуски без него не равнозначны полной проверке.
 
-Состояние проверки реорганизации на коммите `6ed54da`: **510 тестов без
-пропусков** локально и в обоих CI-прогонах
-([push](https://github.com/Vasoskirko/meshBuilder/actions/runs/47293092671),
-[PR](https://github.com/Vasoskirko/meshBuilder/actions/runs/47293162881)).
-AST 235 Python-файлов и оба статических GUI-аудита прошли. Эта запись относится
-к указанному коммиту, а не служит гарантией для будущих изменений.
+Результаты релиза и границы проверок — в [заметках v0.1.0](CHANGELOG.md).
 
-CI: [Regression audit](.github/workflows/regression.yml),
+CI выполняет полный набор на Linux и Windows с Python 3.11 и JDK 21.
+[Regression audit](.github/workflows/regression.yml),
 [GUI static audit](.github/workflows/gui-audit.yml). Регрессия сохраняет журнал,
 печатает стеки при долгом выполнении и ограничивает тестовый процесс десятью минутами.
 Физическое выполнение макросов в STAR-CCM+ не входит в эти проверки.

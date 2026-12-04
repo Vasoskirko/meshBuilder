@@ -3,3 +3,8 @@
 *.vtk
 __pycache__/
 *.pyc
+
+.venv/
+unittest.log
+file_inventory.csv
+gui_audit.json

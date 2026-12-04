@@ -7,6 +7,7 @@
 3. Кнопка «Снять выбор со стержня» в панели свойств.
 4. Кнопка «Сбросить выбор» очищает как выбранные подканалы, так и стержень.
 """
+from meshbuilder import __version__
 import os
 
 os.environ["QT_API"] = "pyside6"
@@ -67,7 +68,7 @@ from meshbuilder.bundle.bundle_mesh_jobs import BundleMeshJobsMixin, analyse_sub
 class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBuilderUiMixin, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Конструктор сечения ТВС и генератор сетки подканалов (CFD)")
+        self.setWindowTitle(f"meshBuilder {__version__} — конструктор ТВС")
         self.resize(1440, 880)
         self.project_path=None
         self.star_export_options=None
@@ -116,6 +117,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.on_rebuild_geometry(silent=True)
         for spin in self.geometry_controls():
             spin.valueChanged.connect(self.validate_mesh_inputs)
+        from meshbuilder.bundle.bundle_project_guard import ProjectGuard
+        self.project_guard=ProjectGuard(self)
 
     def append_mesh_message(self, text):
         from datetime import datetime
@@ -795,22 +798,25 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         return False
 
     def on_save_json(self, save_as=False):
-        if self._project_busy():return
+        if self._project_busy():return False
         from meshbuilder.bundle.bundle_project import capture_project,save_project
         try:project=capture_project(self)
         except Exception as exc:
-            QMessageBox.warning(self,'Не удалось сохранить проект',str(exc));return
+            QMessageBox.warning(self,'Не удалось сохранить проект',str(exc));return False
         path=getattr(self,'project_path',None)
         if save_as or path is None:
-            path,_=QFileDialog.getSaveFileName(self,'Сохранить полный проект конструктора',str(path or 'meshbuilder.bundle.bundle_project.json'),'Проект meshBuilder (*.json)')
-        if not path:return
+            path,_=QFileDialog.getSaveFileName(self,'Сохранить полный проект конструктора',str(path or 'bundle_project.json'),'Проект meshBuilder (*.json)')
+        if not path:return False
         try:
             save_project(project,path)
             self.project_path=Path(path)
-            self.setWindowTitle(f'meshBuilder — {self.project_path.name}')
+            self.setWindowTitle(f'meshBuilder {__version__} — {self.project_path.name}')
             self.append_mesh_message(f'Проект сохранён: {path}')
+            self.project_guard.mark_clean()
+            return True
         except Exception as exc:
             QMessageBox.critical(self,'Не удалось сохранить проект',str(exc))
+            return False
 
     def on_load_json(self):
         if self._project_busy():return
@@ -818,14 +824,20 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         if not path:return
         try:
             from meshbuilder.bundle.bundle_project import load_project
-            project=load_project(path)  # All schema/geometry checks precede GUI mutation.
-            self.apply_bundle_project(project)
-            self.project_path=None if project.legacy else Path(path)
-            self.setWindowTitle(f'meshBuilder — {Path(path).name}')
-            self.append_mesh_message(f'Открыт проект: {path}. Для экспорта перестройте сетку.')
-            if project.legacy:self.append_mesh_message('Импортирован старый JSON сечения: параметры сетки и экспорта в нём отсутствуют; установлены значения по умолчанию.')
+            project=load_project(path)
         except Exception as exc:
-            QMessageBox.warning(self,'Не удалось открыть проект',str(exc))
+            QMessageBox.warning(self,'Не удалось открыть проект',str(exc));return
+        def apply_loaded():
+            try:
+                self.apply_bundle_project(project)
+                self.project_path=None if project.legacy else Path(path)
+                self.setWindowTitle(f'meshBuilder {__version__} — {Path(path).name}')
+                self.append_mesh_message(f'Открыт проект: {path}. Для экспорта перестройте сетку.')
+                if project.legacy:self.append_mesh_message('Импортирован старый JSON сечения: параметры сетки и экспорта в нём отсутствуют; установлены значения по умолчанию.')
+                self.project_guard.mark_clean()
+            except Exception as exc:
+                QMessageBox.warning(self,'Не удалось открыть проект',str(exc))
+        if not self.project_guard.defer('открытием другого проекта',apply_loaded):apply_loaded()
 
     def apply_bundle_project(self, project):
         from meshbuilder.bundle.bundle_project import validate_project,BundleProjectError
@@ -905,6 +917,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         if view['tab']==1 and self.instances_lookup:
             from meshbuilder.bundle.bundle_wall_topology import preview
             preview(p,announce=False)
+        if hasattr(self,'project_guard'):self.project_guard.mark_clean()
 
 
     def switch_to_mesh_mode(self):
@@ -919,8 +932,11 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         from meshbuilder.bundle.bundle_wall_topology import sync as sync_wall_topology
         sync_wall_topology(self.mesh_subpanel)
         templates, instances = classify_subchannel_blocks(self.model)
+        from meshbuilder.bundle.bundle_mesh_bindings import rebind
+        rebind(self,templates,instances)
         self.instances_lookup = {inst.global_block_id: inst for inst in instances}
         self.mesh_subpanel.populate_scope_and_tree(templates, instances)
+        self.mesh_subpanel.load_active_scope_to_ui()
 
         if instances:
             min_gap_len = min(inst.length_gap_mm * 1e-3 for inst in instances)

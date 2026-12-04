@@ -96,8 +96,8 @@ def restore_geometry(data):
     return model
 
 
-def bindings(model):
-    templates,instances=classify_subchannel_blocks(model,selected_sub_ids=sorted(model.selected_subchannels))
+def bindings(model,classified=None):
+    templates,instances=classified if classified is not None else classify_subchannel_blocks(model,selected_sub_ids=sorted(model.selected_subchannels))
     return ({str(k):json.loads(json.dumps(t.signature)) for k,t in templates.items()},
             {str(i.global_block_id):[i.subchannel_id,i.block_index,i.rod_id,i.neighbor_rod_id] for i in instances})
 
@@ -190,7 +190,8 @@ def commit_active_inputs(owner):
 def capture_project(owner):
     commit_active_inputs(owner)
     p=owner.mesh_subpanel
-    tb,bb=bindings(owner.model)
+    from meshbuilder.bundle.bundle_mesh_bindings import synchronize
+    tb,bb=bindings(owner.model,synchronize(owner))
     def encode(mapping,bind):
         if any(str(k) not in bind for k in mapping):raise BundleProjectError('Есть переопределения для прежней геометрии. Сбросьте их перед сохранением.')
         return {str(k):dict(binding=bind[str(k)],params=asdict(v)) for k,v in mapping.items()}

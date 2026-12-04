@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from meshbuilder import __version__
 import os
 
 os.environ["QT_API"] = "pyside6"
@@ -128,7 +129,7 @@ class Worker(QObject):
 class MeshWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Генератор сетки — 0.6.6-quality")
+        self.setWindowTitle(f"meshBuilder {__version__} — генератор сетки")
         self.resize(1330, 900)
         self.fields = {}
         self.workflow = MeshWorkflow()
@@ -1314,7 +1315,7 @@ class MeshWindow(QMainWindow):
         else:
             name = "Новый проект"
         marker = " *" if self.project_modified else ""
-        self.setWindowTitle(f"Генератор сетки — 0.6.6-quality — {name}{marker}")
+        self.setWindowTitle(f"meshBuilder {__version__} — {name}{marker}")
 
     def set_project_clean(self, name):
         self.project_path = str(name)
@@ -1366,7 +1367,7 @@ class MeshWindow(QMainWindow):
             default = self.project_path
             if not default and self.project_import_source:
                 default = os.path.splitext(self.project_import_source)[0] + ".project.json"
-            name = self.pick_save("Сохранить проект", default or "meshbuilder.meshing.mesh_project.json", "json")
+            name = self.pick_save("Сохранить проект", default or "mesh_project.json", "json")
             if not name:
                 return False
             write_project(project, name)
@@ -1539,7 +1540,7 @@ class MeshWindow(QMainWindow):
         self.quality_dialog.activateWindow()
 
     def save_quality_report(self, report):
-        name = self.pick_save("Сохранить отчёт о метриках", "meshbuilder.meshing.mesh_quality.json", "json")
+        name = self.pick_save("Сохранить отчёт о метриках", "mesh_quality.json", "json")
         if not name:
             return False
         try:
