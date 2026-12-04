@@ -27,8 +27,10 @@ class EditorAuditTests(unittest.TestCase):
         w=self.window();p=w.mesh_subpanel
         w.block_custom_configs[1]=replace(w.base_params,ni=8)
         w.block_custom_configs[2]=replace(w.base_params,ni=12)
-        self.select(p,[1,2]);self.type_spin(p.fields['ni'],'8')
+        # The editor displays cells; legacy ni stores nodes (cells + 1).
+        self.select(p,[1,2]);self.type_spin(p.fields['ni'],'7')
         self.assertEqual([w.block_custom_configs[k].ni for k in (1,2)],[8,8])
+        self.assertEqual(p.fields['ni'].lineEdit().text(),'7')
     def test_mixed_first_step_accepts_value_equal_to_first_block(self):
         w=self.window();p=w.mesh_subpanel
         w.block_custom_configs[1]=replace(w.base_params,h1=3e-6)
