@@ -1,5 +1,5 @@
 """Compact manual tangential controls shared by the two mesh editors."""
-from PySide6.QtCore import Signal,QSignalBlocker
+from PySide6.QtCore import Signal,QSignalBlocker,Qt
 from PySide6.QtWidgets import QComboBox,QFormLayout,QGroupBox,QLabel
 from mesh_azimuth import LAWS,FOCI
 from number_field import NumberField
@@ -13,7 +13,13 @@ class AzimuthControls(QGroupBox):
         if compact:
             self.setTitle('')
             self.setStyleSheet('QGroupBox { border: none; margin-top: 0; padding-top: 0; }')
-        form=QFormLayout(self);form.setContentsMargins(6,6,6,6)
+        form=QFormLayout(self)
+        if compact:form.setContentsMargins(0,0,0,0)
+        else:form.setContentsMargins(6,6,6,6)
+        if compact:
+            form.setVerticalSpacing(4);form.setHorizontalSpacing(6)
+            form.setLabelAlignment(Qt.AlignLeft|Qt.AlignVCenter)
+            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         if mixed:
             from bundle_block_editor import MixedComboBox,MixedNumberField
             combo,number=MixedComboBox,MixedNumberField
@@ -38,6 +44,14 @@ class AzimuthControls(QGroupBox):
         self.strength.edited.connect(lambda *_:self.changed.emit('azimuth_strength'))
         self.strength.editingFinished.connect(lambda:self.changed.emit('azimuth_strength'))
         self._refresh()
+
+    def align_labels(self,width):
+        form=self.layout()
+        for row in range(form.rowCount()):
+            item=form.itemAt(row,QFormLayout.LabelRole)
+            if item and item.widget():
+                item.widget().setFixedWidth(width)
+                item.widget().setWordWrap(True)
 
     def _refresh(self):
         if self.compact:self.strength.setValue(self.strength.model.raw)

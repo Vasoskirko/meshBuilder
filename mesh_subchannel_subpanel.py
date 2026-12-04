@@ -66,9 +66,22 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
     def init_ui(self):
         from bundle_block_editor import MixedComboBox
+        self.setObjectName('meshParameterEditor')
+        self.setStyleSheet('''
+            QWidget#meshParameterEditor QLineEdit,
+            QWidget#meshParameterEditor QSpinBox,
+            QWidget#meshParameterEditor QComboBox {
+                min-height: 22px; max-height: 22px; padding: 2px 5px;
+            }
+            QWidget#meshParameterEditor QSpinBox QLineEdit {
+                min-height: 0; max-height: 16777215px; padding: 0; border: none;
+            }
+        ''')
+        self.parameter_label_width=max(self.fontMetrics().horizontalAdvance(text) for text in
+                                       ('Закон распределения:','Коэффициент роста:','Функция гиперболы:'))+6
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(8)
+        layout.setSpacing(5)
 
         top_bar = QHBoxLayout()
         self.btn_back = QPushButton("← Назад к сечению ТВС", self)
@@ -160,13 +173,15 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # -------------------------------------------------------------
         grp_geom = QGroupBox("По высоте", self)
         b_geom = QVBoxLayout(grp_geom)
-        b_geom.setSpacing(6)
+        b_geom.setContentsMargins(8,3,8,6)
+        b_geom.setSpacing(4)
 
         self.lbl_assembly_info = QLabel("Геометрия пучка берётся автоматически из сечения ТВС.", self)
         self.lbl_assembly_info.setWordWrap(True)
         self.lbl_assembly_info.hide()
 
         row_z = QHBoxLayout()
+        row_z.setSpacing(5)
         lbl_z = QLabel("Z (мм):")
         lbl_z.setToolTip("Общая высота всей сетки; не переопределяется шаблоном или блоком.")
         w_z = self.number("z_len", 0.05, 1e-3, 1e-18, 1000.0, onchange=self.on_field_changed)
@@ -186,6 +201,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         self.azimuth_group = QGroupBox('2. Сетка по азимуту/стенке', self)
         b_azimuth = QVBoxLayout(self.azimuth_group)
+        b_azimuth.setContentsMargins(8,3,8,6)
+        b_azimuth.setSpacing(4)
 
         w_ni = self.integer("ni", 120, 2, onchange=self.on_field_changed)
         self.lbl_azimuth_cells = QLabel(self)
@@ -195,6 +212,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.lbl_azimuth_step.setWordWrap(True)
         from mesh_azimuth_ui import AzimuthControls
         self.azimuth=AzimuthControls(self, mixed=True, compact=True,cells=w_ni)
+        self.azimuth.align_labels(self.parameter_label_width)
         self.fields['azimuth_strength'] = self.azimuth.strength
         self.azimuth.changed.connect(self.on_field_changed)
         b_azimuth.addWidget(self.azimuth)
@@ -208,10 +226,13 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         grp_dist = QGroupBox("3. По нормали", self)
         self.normal_group = grp_dist
         b_dist = QVBoxLayout(grp_dist)
-        b_dist.setSpacing(6)
+        b_dist.setContentsMargins(8,3,8,6)
+        b_dist.setSpacing(4)
 
         row_unit_law = QHBoxLayout()
         lbl_cu = QLabel("Единицы:")
+        lbl_cu.setFixedWidth(self.parameter_label_width)
+        row_unit_law.setSpacing(6)
         self.cu = QComboBox(self)
         self.cu.addItems(list(UNITS))
         self.cu.setCurrentText("мкм")
@@ -222,6 +243,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         row_law = QHBoxLayout()
         lbl_law = QLabel("Закон:")
+        lbl_law.setFixedWidth(self.parameter_label_width)
+        row_law.setSpacing(6)
         self.law = MixedComboBox(self)
         for key, label in FILTERED_UI_LAWS.items():
             self.law.addItem(label, key)
@@ -244,12 +267,16 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         lay_h1 = QHBoxLayout(row_h1_container)
         lay_h1.setContentsMargins(0, 0, 0, 0)
         lbl_h1 = QLabel("Размер h1:")
+        lbl_h1.setFixedWidth(self.parameter_label_width)
+        lay_h1.setSpacing(6)
         lay_h1.addWidget(lbl_h1)
 
         self.w_h1 = self.number("h1", 2.5e-6, 1e-6, 1e-18, 1000.0, onchange=self.on_field_changed)
         lay_h1.addWidget(self.w_h1, 1)
 
         self.btn_yplus = QPushButton("🧮 y⁺…", self)
+        self.btn_yplus.setStyleSheet('min-height: 22px; max-height: 22px; padding: 2px 6px;')
+        self.btn_yplus.setFixedHeight(28)
         self.btn_yplus.setToolTip("Рассчитать необходимый h1 из термодинамики IAPWS-97 / газа и числа Re")
         self.btn_yplus.clicked.connect(self.open_yplus_calculator)
         lay_h1.addWidget(self.btn_yplus)
@@ -280,10 +307,13 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # -------------------------------------------------------------
         grp_center = QGroupBox("Разбиение подканалов · общие настройки", self)
         b_center = QVBoxLayout(grp_center)
-        b_center.setSpacing(6)
+        b_center.setContentsMargins(8,3,8,6)
+        b_center.setSpacing(4)
 
         row_cm = QHBoxLayout()
         lbl_cm = QLabel("Центральная точка:")
+        lbl_cm.setFixedWidth(self.parameter_label_width)
+        row_cm.setSpacing(6)
         lbl_cm.setStyleSheet("font-weight: 500;")
         self.combo_center_method = QComboBox(self)
         self.combo_center_method.addItem("Точка равного зазора", "equi_clearance")
@@ -315,7 +345,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # ГРУППА 5: Заполнение ядра подканала
         # -------------------------------------------------------------
         self.core_group = QGroupBox("Продолжение сетки к центру подканала", self)
-        b_core = QVBoxLayout(self.core_group); b_core.setSpacing(6)
+        b_core = QVBoxLayout(self.core_group)
+        b_core.setContentsMargins(6,3,6,6);b_core.setSpacing(4)
 
         self.combo_core_mode = MixedComboBox(self)
         self.combo_core_mode.addItem('Плавный рост от пристеночного слоя', 'controlled_growth')
@@ -421,6 +452,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         for combo in self.findChildren(QComboBox):
             combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(12)
+            combo.setFixedHeight(28)
+        for field in self.fields.values():field.setFixedHeight(28)
         layout.addStretch()
 
     def number(self, key, val, factor=1.0, minimum=0.0, maximum=1e12, onchange=None):
@@ -444,9 +477,11 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         container = QWidget()
         r = QHBoxLayout(container)
         r.setContentsMargins(0, 0, 0, 0)
+        r.setSpacing(6)
         lbl = QLabel(label)
         lbl.setWordWrap(True)
-        r.addWidget(lbl, 1)
+        lbl.setFixedWidth(self.parameter_label_width)
+        r.addWidget(lbl)
         r.addWidget(widget, 1)
         layout.addWidget(container)
         return container
