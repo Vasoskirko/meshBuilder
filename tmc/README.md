@@ -10,8 +10,8 @@
 
 Использована предоставленная пользователем связка:
 
-- `bundle_project_reference.json`: два подканала S18/S22, шаг 11,64 мм, твэл 9,1 мм, длина 300 мм, зазор 2,54 мм;
-- `setup_starccm_subchannels_reference.java`: один регион `TVS_Assembly`, постоянные свойства, SRH/SST, ось Z, 11 сечений каждого исходного подканала;
+- `examples/projects/bundle_project_reference.json`: два подканала S18/S22, шаг 11,64 мм, твэл 9,1 мм, длина 300 мм, зазор 2,54 мм;
+- `references/starccm/setup_starccm_subchannels_reference.java`: один регион `TVS_Assembly`, постоянные свойства, SRH/SST, ось Z, 11 сечений каждого исходного подканала;
 - `addition_macros.java`: две боковые периодические пары, Fully Developed Mass Flow на торцах, нагрев;
 - `addition_macros1.java`: знак HeatTransferReport и объёмный источник;
 - Liu et al., *Turbulent Mixing Models and Other Mixing Coefficients*, Nuclear Technology 206 (2020), §V.B, формулы (35)–(42); формула (4) для опорного массового потока.

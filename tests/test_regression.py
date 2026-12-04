@@ -19,14 +19,14 @@ BASE = 'fc044b9a2f7c7408cf664b7fb9e17e12619cb726'
 
 class RepositoryTests(unittest.TestCase):
     def test_syntax(self):
-        for path in ROOT.glob('*.py'):
+        for path in sorted([*ROOT.glob('*.py'),*(ROOT/'meshbuilder').rglob('*.py')]):
             with self.subTest(file=path.name):
                 ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
 
     def test_independent_imports(self):
-        for path in ROOT.glob('*.py'):
+        for path in sorted([*ROOT.glob('*.py'),*(ROOT/'meshbuilder').rglob('*.py')]):
             with self.subTest(module=path.stem):
-                result = subprocess.run([sys.executable, '-c', 'import ' + path.stem], cwd=ROOT, capture_output=True, text=True, timeout=60)
+                result = subprocess.run([sys.executable, '-c', 'import ' + '.'.join(path.relative_to(ROOT).with_suffix('').parts)], cwd=ROOT, capture_output=True, text=True, timeout=60)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_cli_help(self):
@@ -36,10 +36,10 @@ class RepositoryTests(unittest.TestCase):
 
     def test_gui_creation(self):
         script = '''from PySide6.QtWidgets import QApplication
-from mesh_gui import MeshWindow
-from bundle_subchannel_builder import BundleBuilderWindow
-from mesh_help_dialog import HelpDialog
-from bundle_hydraulics_dialog import HydraulicsTableDialog
+from meshbuilder.ui.mesh_gui import MeshWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.ui.mesh_help_dialog import HelpDialog
+from meshbuilder.bundle.bundle_hydraulics_dialog import HydraulicsTableDialog
 app = QApplication([])
 a = MeshWindow()
 b = BundleBuilderWindow()
@@ -57,7 +57,7 @@ app.processEvents()
 class CoreRegressionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        import mesh_core
+        import meshbuilder.meshing.mesh_core as mesh_core
         cls.new = mesh_core
         source = subprocess.run(['git', 'show', BASE + ':mesh_core.py'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         cls.temp = tempfile.TemporaryDirectory()
@@ -73,7 +73,7 @@ class CoreRegressionTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def compare(self, a, b):
-        from bundle_local_core import DEFAULTS
+        from meshbuilder.bundle.bundle_local_core import DEFAULTS
         actual=dataclasses.asdict(b.params)
         expected=dataclasses.asdict(a.params)
         expected.update(DEFAULTS)

@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from scipy.spatial import cKDTree
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 from meshbuilder.geometry.peripheral_six import build_six_peripheral
 from test_peripheral_rod_layers import block_edges
 

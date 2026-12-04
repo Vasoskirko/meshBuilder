@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from fluid_properties import water_iapws97, _saturation_pressure_mpa
+from meshbuilder.physics.fluid_properties import water_iapws97, _saturation_pressure_mpa
 
 class WaterRegionTests(unittest.TestCase):
     def test_if97_region1_reference_points(self):

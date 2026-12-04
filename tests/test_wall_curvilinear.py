@@ -5,14 +5,14 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import Polygon,Point
 from shapely.ops import unary_union
-from bundle_geometry import BundleModel
-from block_classifier import classify_subchannel_blocks
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
-from mesh_interface_diagnostics import require_star_conformity
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.bundle.block_classifier import classify_subchannel_blocks
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
+from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity
 from meshbuilder.geometry.peripheral_common import wall_layout
 from meshbuilder.geometry.wall_curvilinear import validate_topology
-from starccm_prepared_mesh import prepared_geometry,write_prepared_star_bundle
+from meshbuilder.starccm.starccm_prepared_mesh import prepared_geometry,write_prepared_star_bundle
 
 class CurvilinearWallTests(unittest.TestCase):
     def model(self,size=80,factor=1):

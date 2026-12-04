@@ -7,12 +7,12 @@ from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
-from mesh_subchannel import export_subchannel_plot3d
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_export_profile import validate_options,save_profile,load_profile
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_group_support import GROUP_SUPPORT
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.meshing.mesh_subchannel import export_subchannel_plot3d
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_profile import validate_options,save_profile,load_profile
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_group_support import GROUP_SUPPORT
 
 class RevisionFixTests(unittest.TestCase):
     @classmethod
@@ -28,7 +28,7 @@ class RevisionFixTests(unittest.TestCase):
         for scope in ('template','block'):
             with self.subTest(scope=scope):
                 w=self.window();p=w.mesh_subpanel
-                with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+                with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
                     w.on_build_multiblock_mesh();self.assertTrue(w.can_export_mesh())
                     getattr(p,'radio_'+scope).setChecked(True)
                     # No editingFinished/valueChanged: simulate export with pending text.

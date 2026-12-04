@@ -7,14 +7,14 @@ from unittest.mock import patch
 import numpy as np
 from PySide6.QtCore import Qt,QSignalBlocker
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-import mesh_subchannel as ms
-from mesh_interface_diagnostics import require_star_conformity,partition_interfaces
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_project import capture_project,save_project,load_project
-from bundle_local_core import settings
-from bundle_mesh_preview import forecast
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+import meshbuilder.meshing.mesh_subchannel as ms
+from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity,partition_interfaces
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project
+from meshbuilder.bundle.bundle_local_core import settings
+from meshbuilder.bundle.bundle_mesh_preview import forecast
 
 class LocalBlockSettingsTests(unittest.TestCase):
     @classmethod
@@ -33,7 +33,7 @@ class LocalBlockSettingsTests(unittest.TestCase):
             p.tree_blocks.clearSelection()
             for item in p.tree_blocks.findItems('',Qt.MatchContains|Qt.MatchRecursive,0):
                 if item.data(0,Qt.UserRole) and item.data(0,Qt.UserRole)[0]=='block':item.setSelected(item.data(0,Qt.UserRole)[1] in ids)
-        from bundle_block_editor import selected
+        from meshbuilder.bundle.bundle_block_editor import selected
         selected(p)
     def test_batch_edits_only_changed_fields_and_shows_mixed(self):
         w=self.window();p=w.mesh_subpanel
@@ -60,7 +60,7 @@ class LocalBlockSettingsTests(unittest.TestCase):
         self.assertTrue(all(i['kind']=='nonconformal' for i in r.diagnostics['interface_problems']))
         self.assertTrue(w.can_export_mesh())
         with self.assertRaises(ValueError):require_star_conformity(r)
-        with patch.object(QMessageBox,'warning') as warning,patch('starccm_export_dialog.StarCcmExportDialog') as dialog:
+        with patch.object(QMessageBox,'warning') as warning,patch('meshbuilder.starccm.starccm_export_dialog.StarCcmExportDialog') as dialog:
             w.on_export_starccm_dialog();warning.assert_called_once();dialog.assert_not_called()
         with tempfile.TemporaryDirectory() as tmp:ms.export_subchannel_plot3d(r,Path(tmp)/'preview.xyz')
         self.assertFalse(p.btn_export_star.isEnabled())
@@ -100,7 +100,7 @@ class LocalBlockSettingsTests(unittest.TestCase):
         self.assertTrue(other.current_mesh_result.complete)
         self.assertEqual(other.current_mesh_result.blocks[0][0].shape[0],12)
     def test_local_core_forecast_and_old_project_migration(self):
-        from bundle_local_core import DEFAULTS
+        from meshbuilder.bundle.bundle_local_core import DEFAULTS
         m=self.model();p=MeshParams(ni=8,nj=10,nz=2,law='wall_core',mode='layer_first_growth',wall_layers=4,h1=5e-6,layer_growth=1.1)
         overrides={1:replace(p,ni=12,local_core_mode='fixed_count',local_core_layers=5)}
         layer=ms.build_mesh_from_bundle_model(m,p,block_custom_overrides=overrides,allow_nonconformal=True)
@@ -111,7 +111,7 @@ class LocalBlockSettingsTests(unittest.TestCase):
         w=self.window();project=capture_project(w).data;project['version']=1
         project['mesh'].pop('wall_topology')
         for key in DEFAULTS:project['mesh']['base'].pop(key)
-        from bundle_project import validate_project,VERSION
+        from meshbuilder.bundle.bundle_project import validate_project,VERSION
         migrated=validate_project(project)
         self.assertEqual(migrated.model.wall_topology,dict(partition='current',corner_divisions=1))
         self.assertEqual(migrated.data['version'],VERSION);self.assertEqual(migrated.base.local_core_mode,'inherit')
@@ -135,7 +135,7 @@ class LocalBlockSettingsTests(unittest.TestCase):
         self.assertEqual(full.blocks[0][0].shape[1],8)
     def test_canvas_ctrl_selection_and_independent_core_inheritance(self):
         from types import SimpleNamespace
-        from bundle_block_editor import effective_core
+        from meshbuilder.bundle.bundle_block_editor import effective_core
         w=self.window();p=w.mesh_subpanel
         with patch.object(QMessageBox,'critical') as error:w.on_build_multiblock_mesh();error.assert_not_called()
         for i,key in ((0,None),(1,'control')):

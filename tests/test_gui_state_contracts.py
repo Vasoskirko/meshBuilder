@@ -10,9 +10,9 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication, QWidget
-from bundle_subchannel_builder import BundleBuilderWindow
-from mesh_quality_dialog import QualityDialog
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.ui.mesh_quality_dialog import QualityDialog
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 
 class GuiStateContractTests(unittest.TestCase):

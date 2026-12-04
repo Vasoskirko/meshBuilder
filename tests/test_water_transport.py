@@ -4,7 +4,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path
 import math, re, sys, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from fluid_properties import water_iapws97,_saturation_pressure_mpa
+from meshbuilder.physics.fluid_properties import water_iapws97,_saturation_pressure_mpa
 from iapws._iapws import _Viscosity,_ThCond
 
 class WaterTransportTests(unittest.TestCase):
@@ -55,10 +55,10 @@ class WaterTransportTests(unittest.TestCase):
                         self.assertTrue(math.isfinite(r[key]));self.assertGreater(r[key],0)
     def test_offscreen_yplus_uses_full_properties_and_export_receives_them(self):
         from PySide6.QtWidgets import QApplication
-        from yplus_dialog import YPlusDialog
-        from yplus_calculator import calculate_yplus_and_step
-        from mesh_core import MeshParams,generate_mesh
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.physics.yplus_dialog import YPlusDialog
+        from meshbuilder.physics.yplus_calculator import calculate_yplus_and_step
+        from meshbuilder.meshing.mesh_core import MeshParams,generate_mesh
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         app=QApplication.instance() or QApplication([])
         dialog=YPlusDialog(d_hyd_mm=10,a_fluid_mm2=40,state_dict={'temp_c':'300','press_mpa':'15'})
         self.addCleanup(dialog.deleteLater)
@@ -95,9 +95,9 @@ class WaterTransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):water_iapws97(300,15,conductivity_model='unknown')
     def test_gui_conductivity_choice_persists_and_export_uses_selected_value(self):
         from PySide6.QtWidgets import QApplication
-        from yplus_dialog import YPlusDialog
-        from mesh_core import MeshParams,generate_mesh
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.physics.yplus_dialog import YPlusDialog
+        from meshbuilder.meshing.mesh_core import MeshParams,generate_mesh
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         app=QApplication.instance() or QApplication([])
         state={'temp_c':'300','press_mpa':'15'}
         d=YPlusDialog(state_dict=state);self.addCleanup(d.deleteLater)

@@ -125,7 +125,7 @@ meshbuilder/geometry/
   ui.py           # представление диагностики в Qt
 ```
 
-`bundle_geometry.py` и `bundle_geometry_validation.py` — совместимые импорты.
+`meshbuilder/bundle/bundle_geometry.py` и `meshbuilder/bundle/bundle_geometry_validation.py` — совместимые импорты.
 Старые и новые пути предоставляют те же классы/функции; точки запуска сохранены.
 Тесты покрывают прежние сценарии редактирования, аналитические суммы, точность,
 отмену/фоновую задачу, выборку и совместимость импорта. Это регрессионная проверка,

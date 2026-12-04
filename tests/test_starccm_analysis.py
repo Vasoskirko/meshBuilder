@@ -6,8 +6,8 @@ from pathlib import Path
 import sys, tempfile, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication, QScrollArea
-from starccm_export_profile import FIELD_CHOICES, REPORT_CHOICES, MEAN_CHOICES, validate_options, save_profile, load_profile
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_profile import FIELD_CHOICES, REPORT_CHOICES, MEAN_CHOICES, validate_options, save_profile, load_profile
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 import test_starccm_fused_export as fused
 
 
@@ -20,7 +20,7 @@ class AnalysisExportTests(unittest.TestCase):
         d=StarCcmExportDialog(mesh_result=self.result,bundle_model=self.model)
         self.addCleanup(d.deleteLater); return d
     def macro(self, **options):
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         return generate_starccm_java_macro('mesh.xyz',self.result,self.model,{}, {},options)
     def test_controls_are_on_the_requested_eight_tabs(self):
         d=self.dialog();self.assertEqual(d.tabs.count(),8)
@@ -94,8 +94,8 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('"MB_Reynolds_Sub"+number',helpers)
         self.assertIn('${Density} * mag($$Velocity)',helpers)
     def test_prepared_sources_keep_shell_and_rod_report_selections_separate(self):
-        from bundle_geometry import BundleModel
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         from test_corner_mesh import CornerMeshTests
 
         model = BundleModel(s_flat=80)
@@ -170,7 +170,7 @@ class AnalysisExportTests(unittest.TestCase):
         self.assertIn('createTimeMean(sim,subchannelRegions,"Temperature",1)',iapws)
     def test_java_report_scopes_and_time_mean_preservation(self):
         import shutil, subprocess
-        from starccm_analysis import ANALYSIS_SUPPORT
+        from meshbuilder.starccm.starccm_analysis import ANALYSIS_SUPPORT
         java=shutil.which('java')
         if not java or 'jdk.compiler' not in subprocess.run([java,'--list-modules'],capture_output=True,text=True).stdout:
             self.skipTest('JDK compiler unavailable')

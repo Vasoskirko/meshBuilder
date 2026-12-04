@@ -4,9 +4,9 @@ from pathlib import Path
 from dataclasses import replace
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_project import capture_project,save_project,load_project
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 from test_local_block_settings import LocalBlockSettingsTests as Helpers
 
 
@@ -36,7 +36,7 @@ class PeripheralGuiTests(unittest.TestCase):
         self.assertEqual(p.combo_templates.count(),3);self.assertEqual(w.table_blocks.rowCount(),6)
         self.assertIn('На стенке канала',p.lbl_azimuth_step.text());self.assertNotIn('60°',p.lbl_azimuth_step.text())
         p.fields['ni'].setValue(11);self.assertFalse(w.can_export_mesh())
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
             w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()
         self.build(w);self.assertTrue(w.ax_mesh.collections);self.assertTrue(w.ax_layers.lines)
     def test_project_restores_common_settings_and_requires_rebuild(self):
@@ -52,7 +52,7 @@ class PeripheralGuiTests(unittest.TestCase):
         self.assertFalse(d.tdc_enabled.isEnabled())
         with tempfile.TemporaryDirectory() as tmp:
             macro=Path(tmp)/'peripheral.java'
-            with patch('starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')):
+            with patch('meshbuilder.starccm.starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')):
                 d.generate_and_save()
             self.critical.assert_not_called();self.assertEqual(len(list(Path(tmp).iterdir())),3)
             self.assertIn('public class peripheral ',macro.read_text())

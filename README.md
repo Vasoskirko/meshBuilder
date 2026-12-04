@@ -1,5 +1,7 @@
 # meshBuilder
 
+Структура папок и точки входа: [карта репозитория](docs/repository_layout.md).
+
 Приложение для построения геометрии стержневых пучков с треугольной решёткой,
 создания структурированных CFD-сеток и подготовки расчёта в STAR-CCM+.
 Основной интерфейс — `bundle_subchannel_builder.py`; отдельный редактор сетки —
@@ -395,7 +397,7 @@ python mesh_core.py --settings mesh_settings.json --growth 1.15 \
 
 При успехе рядом создаётся отчёт `.core.json`. Аргумент `--error-report` задаёт
 JSON-диагностику отказа; это не файл проекта. Без `--settings` используется
-встроенный пример слоя. Формат полного проекта `bundle_project.py` этим параметром
+встроенный пример слоя. Формат полного проекта `meshbuilder/bundle/bundle_project.py` этим параметром
 не загружается.
 
 ## 10. Проверки и состояние готовности
@@ -429,13 +431,13 @@ CI: [Regression audit](.github/workflows/regression.yml),
 
 | Область | Основные файлы |
 |---|---|
-| Геометрия | `bundle_geometry.py` — совместимый фасад; `meshbuilder/geometry/` — решётка, подканалы, пересечения, выборка, гидравлика и диагностика |
-| Конструктор и проект | `bundle_subchannel_builder.py`, `bundle_project.py`, `block_classifier.py`, `mesh_subchannel_subpanel.py` |
-| Расчёт сетки | `mesh_subchannel.py`, `mesh_core.py`, `mesh_params.py`, `mesh_distributions.py`, `mesh_layer.py`, `mesh_core_fill.py`, `mesh_core_alignment.py` |
-| Качество и просмотр | `mesh_quality.py`, `mesh_viscous_units.py`, модули `bundle_*` для фоновых задач, диагностики и сравнения |
-| Свойства и y+ | `fluid_properties.py`, `yplus_calculator.py`, `yplus_dialog.py`, `fluid_properties_dialog.py` |
-| Экспорт | `starccm_export_dialog.py`, `starccm_macro_generator.py`, `starccm_prepared_mesh.py`, `starccm_physical_boundaries.py`, `mesh_composite_export.py` |
-| Подготовка и TDC | Модули `starccm_unified_*`, `starccm_time_*`, `starccm_tdc_*`, `starccm_workflow.py` |
+| Геометрия | `meshbuilder/bundle/bundle_geometry.py` — совместимый фасад; `meshbuilder/geometry/` — решётка, подканалы, пересечения, выборка, гидравлика и диагностика |
+| Конструктор и проект | `bundle_subchannel_builder.py`, `meshbuilder/bundle/bundle_project.py`, `meshbuilder/bundle/block_classifier.py`, `meshbuilder/bundle/mesh_subchannel_subpanel.py` |
+| Расчёт сетки | `meshbuilder/meshing/mesh_subchannel.py`, `mesh_core.py`, `meshbuilder/meshing/mesh_params.py`, `meshbuilder/meshing/mesh_distributions.py`, `meshbuilder/meshing/mesh_layer.py`, `meshbuilder/meshing/mesh_core_fill.py`, `meshbuilder/meshing/mesh_core_alignment.py` |
+| Качество и просмотр | `meshbuilder/meshing/mesh_quality.py`, `meshbuilder/meshing/mesh_viscous_units.py`, модули `bundle_*` для фоновых задач, диагностики и сравнения |
+| Свойства и y+ | `meshbuilder/physics/fluid_properties.py`, `meshbuilder/physics/yplus_calculator.py`, `meshbuilder/physics/yplus_dialog.py`, `meshbuilder/physics/fluid_properties_dialog.py` |
+| Экспорт | `meshbuilder/starccm/starccm_export_dialog.py`, `meshbuilder/starccm/starccm_macro_generator.py`, `meshbuilder/starccm/starccm_prepared_mesh.py`, `meshbuilder/starccm/starccm_physical_boundaries.py`, `meshbuilder/meshing/mesh_composite_export.py` |
+| Подготовка и TDC | Модули `starccm_unified_*`, `starccm_time_*`, `starccm_tdc_*`, `meshbuilder/starccm/starccm_workflow.py` |
 
 Экспериментальные построители в `peripheral_mesh.py` и `peripheral_six.py`
 сохранены для сравнений/регрессий. Их отдельные распределения не являются

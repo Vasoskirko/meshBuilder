@@ -32,7 +32,7 @@ class TimeAverageTests(unittest.TestCase):
         other=self.dialog();other.apply_options(d.read_options())
         self.assertEqual(other.read_options(),d.read_options())
     def test_old_pass_counts_preserve_total_time_after_step_rounding(self):
-        from starccm_time_schedule import schedule
+        from meshbuilder.starccm.starccm_time_schedule import schedule
         for dt in (.01,.003):
             with self.subTest(dt=dt):
                 d=self.dialog();d.simulation_mode.setCurrentIndex(1);v=d.read_options();v['time_step']=dt

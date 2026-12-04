@@ -3,7 +3,7 @@ import os,unittest
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 class GeometryGuiAuditTests(unittest.TestCase):
     @classmethod
@@ -13,7 +13,7 @@ class GeometryGuiAuditTests(unittest.TestCase):
     def test_bad_rebuild_preserves_original_geometry_overrides_and_selection(self):
         w=self.window();w.model.apply_rod_change((0,0),'guide',10.);w.model.select_all_subchannels();before=w.model.export_dict();original=w.model
         w.pitch_spin.setValue(5.)
-        with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:w.on_rebuild_geometry()
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning:w.on_rebuild_geometry()
         warning.assert_called_once();self.assertIs(w.model,original);self.assertEqual(w.model.export_dict(),before)
     def test_custom_fuel_edit_is_applied_through_inspector(self):
         w=self.window();w.model.active_rod_coord=(0,0);w.update_inspector();w.rod_diam_spin.setValue(10.)
@@ -21,7 +21,7 @@ class GeometryGuiAuditTests(unittest.TestCase):
     def test_dismiss_collision_prompt_cancels_change_and_restores_controls(self):
         w=self.window();w.model.active_rod_coord=(0,0);w.update_inspector();rid=w.model.active_rod_id;old=w.model.rods[rid].diameter
         w.d_guide_spin.setValue(20.)
-        with patch('bundle_subchannel_builder.QMessageBox') as box:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox') as box:
             box.return_value.clickedButton.return_value=None
             w.rod_type_combo.setCurrentIndex(w.rod_type_combo.findData('guide'))
         self.assertEqual(w.model.rods[rid].rod_type,'fuel');self.assertEqual(w.rod_diam_spin.value(),old)

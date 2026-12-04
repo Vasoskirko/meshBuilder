@@ -4,11 +4,11 @@ import unittest
 import weakref
 from dataclasses import replace
 import numpy as np
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model
-from bundle_mesh_jobs import analyse_subchannel_result
-import mesh_quality as q
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.bundle.bundle_mesh_jobs import analyse_subchannel_result
+import meshbuilder.meshing.mesh_quality as q
 
 
 class QualityStreamingTests(unittest.TestCase):

@@ -8,9 +8,9 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mesh_layer import layer_distribution
-from mesh_params import MeshParams
-from mesh_workflow import MeshWorkflow
+from meshbuilder.meshing.mesh_layer import layer_distribution
+from meshbuilder.meshing.mesh_params import MeshParams
+from meshbuilder.meshing.mesh_workflow import MeshWorkflow
 
 
 class WorkflowInvalidationTests(unittest.TestCase):

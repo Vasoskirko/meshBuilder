@@ -5,10 +5,10 @@ from dataclasses import replace
 from unittest.mock import patch
 from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import QApplication, QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_mesh_selection import items, select_tree, select_same_kind, subchannel_name
-from bundle_block_editor import effective
-from bundle_project import capture_project
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_mesh_selection import items, select_tree, select_same_kind, subchannel_name
+from meshbuilder.bundle.bundle_block_editor import effective
+from meshbuilder.bundle.bundle_project import capture_project
 
 
 class PhysicalMeshTreeTests(unittest.TestCase):
@@ -63,7 +63,7 @@ class PhysicalMeshTreeTests(unittest.TestCase):
             self.assertEqual(value.nz, 3)
             self.assertAlmostEqual(value.z_len, .3)
         self.select(p, ('subchannel', sid))
-        from bundle_mesh_reset import apply_action
+        from meshbuilder.bundle.bundle_mesh_reset import apply_action
         apply_action(p, 'defaults')
         self.assertTrue(all(effective(p, gid).ni == w._default_mesh_params.ni for gid in targets))
         self.assertTrue(p.normal_group.isEnabled())

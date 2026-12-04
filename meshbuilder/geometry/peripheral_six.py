@@ -78,7 +78,7 @@ def _build(P,H,r1,r2,C,ni,core_nodes,rod,shell,alignment):
         a=points[1:,0]-points[:-1,0];b=points[:-1,1]-points[:-1,0]
         if np.all(a[:,0]*b[:,1]-a[:,1]*b[:,0]<0):points=points[::-1]
         blocks.append((points[:,:,0],points[:,:,1]));wall_counts.append(layers)
-    from mesh_subchannel import _check_quad_jacobians
+    from meshbuilder.meshing.mesh_subchannel import _check_quad_jacobians
     _check_quad_jacobians(blocks)
     return blocks,wall_counts,(min(growths),max(growths))
 
@@ -123,7 +123,7 @@ def build_six_peripheral(model,sid,ni=33,core_nodes=25,*,rod_thickness=.0002,rod
         # Local frame may be reflected with respect to laboratory axes.
         if np.linalg.det(np.stack((tangent,normal),axis=1))<0:p=p[::-1]
         transformed.append((p[:,:,0],p[:,:,1]))
-    from mesh_subchannel import _check_quad_jacobians
+    from meshbuilder.meshing.mesh_subchannel import _check_quad_jacobians
     _check_quad_jacobians(transformed)
     return transformed,dict(center_m=(a+centre[0]*tangent+centre[1]*normal).tolist(),wall_cells=counts,
                             core_growth_range=growths,topology='six_common_blocks',alignment_used=strength,quality_sample_ni=min(ni,33),quality_score=score)

@@ -5,9 +5,9 @@ import statistics
 import sys
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
 
 
 def main():

@@ -7,11 +7,11 @@ from copy import deepcopy
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_project import capture_project,save_project,load_project,validate_project,BundleProjectError,geometry
-from starccm_export_profile import DEFAULTS,validate_options
-from yplus_calculator import FLUID_MODES
-from fluid_properties import GAS_PRESETS
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project,validate_project,BundleProjectError,geometry
+from meshbuilder.starccm.starccm_export_profile import DEFAULTS,validate_options
+from meshbuilder.physics.yplus_calculator import FLUID_MODES
+from meshbuilder.physics.fluid_properties import GAS_PRESETS
 
 class BundleProjectTests(unittest.TestCase):
     @classmethod
@@ -57,12 +57,12 @@ class BundleProjectTests(unittest.TestCase):
         self.assertFalse(other.can_export_mesh());self.assertIsNone(other.current_layer_result)
         self.assertEqual(other.table_blocks.rowCount(),0)
         self.assertFalse(other.mesh_subpanel.btn_export_star.isEnabled())
-        with patch.object(other,'redraw_mesh_views'),patch.object(other,'populate_blocks_table'),patch('bundle_subchannel_builder.QMessageBox.information'),patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+        with patch.object(other,'redraw_mesh_views'),patch.object(other,'populate_blocks_table'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
             other.on_build_layer_only();other.on_fill_core_clicked();error.assert_not_called()
         self.assertTrue(other.can_export_mesh())
         capture_project(other)
         self.assertTrue(other.can_export_mesh(),'Saving unchanged inputs invalidated the mesh')
-        with patch('starccm_export_dialog.StarCcmExportDialog') as dialog:
+        with patch('meshbuilder.starccm.starccm_export_dialog.StarCcmExportDialog') as dialog:
             other.on_export_starccm_dialog()
             dialog.return_value.apply_options.assert_called_once_with(project.data['export'])
             dialog.return_value.exec.assert_called_once()
@@ -99,11 +99,11 @@ class BundleProjectTests(unittest.TestCase):
         w=self.configured();project=capture_project(w)
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'project.json';path.write_text('ORIGINAL')
-            with patch('bundle_project.os.replace',side_effect=OSError('disk')):
+            with patch('meshbuilder.bundle.bundle_project.os.replace',side_effect=OSError('disk')):
                 with self.assertRaises(OSError):save_project(project,path)
             self.assertEqual(path.read_text(),'ORIGINAL');self.assertEqual(len(list(Path(tmp).iterdir())),1)
             w.project_path=path;w.mesh_subpanel.fields['h1'].setText('invalid')
-            with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:w.on_save_json()
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning:w.on_save_json()
             warning.assert_called_once();self.assertEqual(path.read_text(),'ORIGINAL')
     def test_legacy_section_import_and_empty_project(self):
         w=self.configured()
@@ -111,7 +111,7 @@ class BundleProjectTests(unittest.TestCase):
             path=Path(tmp)/'old.json';path.write_text(json.dumps(w.model.export_dict()))
             legacy=load_project(path);self.assertTrue(legacy.legacy)
             other=self.window()
-            with patch('bundle_subchannel_builder.QFileDialog.getOpenFileName',return_value=(str(path),'')):
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getOpenFileName',return_value=(str(path),'')):
                 other.on_load_json()
             self.assertEqual(other.model.selected_subchannels,w.model.selected_subchannels)
             self.assertIsNone(other.project_path);self.assertFalse(other.can_export_mesh())
@@ -121,9 +121,9 @@ class BundleProjectTests(unittest.TestCase):
         self.assertFalse(other.model.selected_subchannels);self.assertFalse(other.can_export_mesh())
     def test_busy_load_and_export_preferences_recorded_on_close(self):
         w=self.configured();w._mesh_thread=object()
-        with patch('bundle_subchannel_builder.QMessageBox.warning'),patch('bundle_subchannel_builder.QFileDialog.getOpenFileName') as chooser:w.on_load_json();chooser.assert_not_called()
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning'),patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getOpenFileName') as chooser:w.on_load_json();chooser.assert_not_called()
         w._mesh_thread=None
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         d=StarCcmExportDialog(w,mesh_result=None);self.addCleanup(d.deleteLater)
         d.rb_turb_srh.setChecked(True);d.field_time_step.setText('0.00025');d.reject()
         self.assertEqual(w.star_export_options['time_step'],.00025)

@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 import numpy as np
-from mesh_composite_interfaces import CompositeInterface,InterfacePiece,partition_composite_interfaces,match_composite_interface
+from meshbuilder.meshing.mesh_composite_interfaces import CompositeInterface,InterfacePiece,partition_composite_interfaces,match_composite_interface
 
 
 def block(edge):
@@ -31,7 +31,7 @@ class CompositeInterfaceTests(unittest.TestCase):
         for interface in invalid:
             with self.subTest(interface=interface),self.assertRaises(ValueError):partition_composite_interfaces(self.blocks,[interface],1e-12)
         with self.assertRaises(ValueError):partition_composite_interfaces(self.blocks,[self.interface,self.interface],1e-12)
-        from mesh_core import BlockInterface
+        from meshbuilder.meshing.mesh_core import BlockInterface
         with self.assertRaises(ValueError):
             partition_composite_interfaces(self.blocks,[self.interface],1e-12,pairwise=[BlockInterface(0,'j_min',1,'j_min',False)])
         for tol in (-1,float('nan'),True):
@@ -49,9 +49,9 @@ class CompositeInterfaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):partition_composite_interfaces(blocks,[self.interface],1e-12)
 
     def test_result_keeps_composite_metadata_and_unsupported_operations_refuse(self):
-        from mesh_subchannel import SubchannelMeshResult,fill_subchannel_core
-        from mesh_core import MeshParams
-        from mesh_interface_diagnostics import require_star_conformity
+        from meshbuilder.meshing.mesh_subchannel import SubchannelMeshResult,fill_subchannel_core
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity
         result=SubchannelMeshResult(MeshParams(),self.blocks,1,(),{},complete=False,
                                    composite_interfaces=(self.interface,))
         self.assertEqual(replace(result,diagnostics={'example':True}).composite_interfaces,(self.interface,))
@@ -61,11 +61,11 @@ class CompositeInterfaceTests(unittest.TestCase):
         self.assertIs(fill_subchannel_core(complete,None),complete)
 
     def test_actual_peripheral_rod_layer_to_internal_channel_on_six_sides(self):
-        from bundle_geometry import BundleModel
+        from meshbuilder.bundle.bundle_geometry import BundleModel
         from meshbuilder.geometry.peripheral_mesh import build_peripheral_layered_preview
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_core import MeshParams
-        from mesh_interface_diagnostics import face_nodes
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_interface_diagnostics import face_nodes
         m=BundleModel(s_flat=80)
         faces=('i_min','i_max','j_min','j_max')
         for sub in m.subchannels.values():

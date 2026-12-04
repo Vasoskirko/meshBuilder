@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
-from starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
 
 class PeriodicStaticGeometryTests(unittest.TestCase):
     @classmethod

@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 BASE = 'fc044b9a2f7c7408cf664b7fb9e17e12619cb726'
-FILES = ('mesh_gui.py', 'bundle_subchannel_builder.py')
+FILES = {'mesh_gui.py':'meshbuilder/ui/mesh_gui.py', 'bundle_subchannel_builder.py':'meshbuilder/bundle/bundle_subchannel_builder.py'}
 
 
 def git(*args):
@@ -67,7 +67,10 @@ def main():
     report = dict(base=base, head=head, scope=list(FILES), limitations=['Static comparison only; no runtime signal verification or semantic certification.', 'Moved definitions and connections appear as removals; review extracted modules separately.', 'Nested functions and dynamically assigned methods are not inventoried as methods.', 'AST hashes ignore formatting and comments, but include docstrings.'], files={})
     for path in FILES:
         old = inventory(git('show', base + ':' + path))
-        new = inventory(git('show', head + ':' + path))
+        new_path = FILES[path]
+        try: source = git('show', head + ':' + new_path)
+        except subprocess.CalledProcessError: source = git('show', head + ':' + path)
+        new = inventory(source)
         report['files'][path] = dict(baseline=old, current=new, differences=compare(old, new))
     Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     for path, data in report['files'].items():

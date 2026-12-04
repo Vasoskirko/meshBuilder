@@ -8,14 +8,14 @@ from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_core_fill import controlled_distribution
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core,export_subchannel_plot3d
-from mesh_quality import cell_metrics,extrude_blocks
-from bundle_mesh_preview import forecast
-from mesh_visual_diagnostics import diagnose
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_core_fill import controlled_distribution
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core,export_subchannel_plot3d
+from meshbuilder.meshing.mesh_quality import cell_metrics,extrude_blocks
+from meshbuilder.bundle.bundle_mesh_preview import forecast
+from meshbuilder.meshing.mesh_visual_diagnostics import diagnose
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 CORE=dict(mode='controlled_growth',growth=1.2,size=.0002,limit=5000,layers=15,transition=1.1)
 
@@ -54,7 +54,7 @@ class MeshForecastDiagnosticsTests(unittest.TestCase):
     def test_count_only_does_not_allocate_distribution_matrix(self):
         lengths=np.array([.0008,.001]);last=np.array([5e-6,5e-6])
         actual=controlled_distribution(lengths,last,1.2,.0001,1000,1.1)
-        with patch('mesh_core_fill.np.empty',side_effect=AssertionError('matrix allocated')):
+        with patch('meshbuilder.meshing.mesh_core_fill.np.empty',side_effect=AssertionError('matrix allocated')):
             lo,hi=controlled_distribution(lengths,last,1.2,.0001,1000,1.1,count_only=True)
         self.assertEqual(lo,actual.count);self.assertGreaterEqual(hi,lo)
         self.assertEqual(controlled_distribution(np.array([1.,1.]),.1,1,.1,100,count_only=True),(10,10))
@@ -87,7 +87,7 @@ class MeshForecastDiagnosticsTests(unittest.TestCase):
         sid=next(i for i,s in w.model.subchannels.items() if s.sub_type=='interior')
         w.model.selected_subchannels={sid};w.switch_to_mesh_mode()
         w.base_params=replace(w.base_params,ni=8,nj=10,nz=2);w.mesh_subpanel.apply_params(w.base_params)
-        with patch('bundle_subchannel_builder.QMessageBox.critical') as error,patch('bundle_diagnostics_ui.QMessageBox.warning') as warning:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error,patch('meshbuilder.bundle.bundle_diagnostics_ui.QMessageBox.warning') as warning:
             w.on_build_multiblock_mesh();result=w.current_mesh_result;self.assertTrue(w.can_export_mesh())
             w.on_estimate_mesh();self.assertIn('ПРОГНОЗ СЕТКИ',w.mesh_console.toPlainText())
             self.assertIs(w.current_mesh_result,result);self.assertTrue(w.can_export_mesh())
@@ -110,7 +110,7 @@ class MeshForecastDiagnosticsTests(unittest.TestCase):
         sid=next(i for i,s in w.model.subchannels.items() if s.sub_type=='interior')
         w.model.selected_subchannels={sid};w.switch_to_mesh_mode()
         w.base_params=replace(w.base_params,ni=8,nj=10,nz=2);p=w.mesh_subpanel;p.apply_params(w.base_params)
-        with patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
             w.on_build_multiblock_mesh();a=w.current_mesh_result
             w.remember_mesh_variant();self.assertIs(w._mesh_variant_a['mesh'],a)
             p.fields['layers'].setValue(12);self.assertFalse(w.can_export_mesh())
@@ -141,10 +141,10 @@ class MeshForecastDiagnosticsTests(unittest.TestCase):
         w.model.selected_subchannels={sid};w.switch_to_mesh_mode()
         w.base_params=replace(w.base_params,ni=8,nj=10,nz=1,law='wall_core',mode='layer_first_growth',wall_layers=4,h1=5e-6,layer_growth=1.1)
         p=w.mesh_subpanel;p.apply_params(w.base_params)
-        with patch('bundle_subchannel_builder.QMessageBox.critical') as error,patch('bundle_subchannel_builder.QMessageBox.information'):
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error,patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information'):
             w.on_build_layer_only()
             p.fields['h1'].setText('6')
-            with patch('bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
                 w.on_fill_core_clicked();fill.assert_not_called()
             self.assertIsNone(w.current_layer_result);self.assertFalse(w.can_export_mesh())
             error.assert_not_called()

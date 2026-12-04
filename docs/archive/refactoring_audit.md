@@ -16,7 +16,7 @@ CI emits a CSV inventory of every tracked Python file, including commit SHA, siz
 
 - Full semantic review of mesh_gui.py and bundle_subchannel_builder.py, including code after their main guards in the historical versions.
 - Regression comparison for GUI method inventories and signal wiring against the baseline.
-- Detailed review of mesh_ui.py, mesh_quality.py, starccm_macro_generator.py, mesh_subchannel_subpanel.py, mesh_subchannel.py and bundle_geometry.py.
+- Detailed review of meshbuilder/ui/mesh_ui.py, meshbuilder/meshing/mesh_quality.py, meshbuilder/starccm/starccm_macro_generator.py, meshbuilder/bundle/mesh_subchannel_subpanel.py, meshbuilder/meshing/mesh_subchannel.py and meshbuilder/bundle/bundle_geometry.py.
 - Invalid-input tests, legacy configuration migration, project/workflow state transitions and quality dialog interaction.
 - STAR-CCM+ Java macro validation in the target solver environment.
 - Independent numerical validation: agreement with the baseline does not prove mathematical correctness.

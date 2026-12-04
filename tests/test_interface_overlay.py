@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 import numpy as np
 from matplotlib.figure import Figure
-from mesh_interface_overlay import draw_interface_overlay
+from meshbuilder.meshing.mesh_interface_overlay import draw_interface_overlay
 
 class InterfaceOverlayTests(unittest.TestCase):
     def result(self,kind):

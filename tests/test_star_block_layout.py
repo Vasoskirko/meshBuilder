@@ -2,7 +2,7 @@ import os,shutil,subprocess,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from dataclasses import replace
-from starccm_block_layout import block_groups,layout_support,layout_metadata
+from meshbuilder.starccm.starccm_block_layout import block_groups,layout_support,layout_metadata
 
 
 class StarBlockLayoutTests(unittest.TestCase):
@@ -16,10 +16,10 @@ class StarBlockLayoutTests(unittest.TestCase):
             with self.assertRaises(ValueError):block_groups(SimpleNamespace(**values))
 
     def test_generated_macro_uses_real_source_order_instead_of_six_block_arithmetic(self):
-        from bundle_geometry import BundleModel
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_core import MeshParams
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         model=BundleModel();selected=[k for k,s in model.subchannels.items() if s.sub_type=='interior'][:2]
         original=build_mesh_from_bundle_model(model,MeshParams(ni=8,nj=5,nz=1),selected_sub_ids=selected)
         order=[value for pair in zip(range(6),range(6,12)) for value in pair]

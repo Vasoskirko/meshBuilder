@@ -5,8 +5,8 @@ from pathlib import Path
 import sys, unittest, tempfile, subprocess, shutil
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_starccm_fused_export as fused
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_physics_support import PHYSICS_SUPPORT
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_physics_support import PHYSICS_SUPPORT
 
 class PhysicalSetupTests(unittest.TestCase):
     @classmethod
@@ -29,7 +29,7 @@ class PhysicalSetupTests(unittest.TestCase):
         self.assertLess(code.index('String reason=auditDeferral(name,evaluateSolution,initialized,progressed)'),code.index('double value=auditReportValue(sim,report'))
         self.assertIn('solution not initialized',code)
     def test_ub_is_the_only_initial_velocity_parameter(self):
-        from starccm_workflow import validate_workflow
+        from meshbuilder.starccm.starccm_workflow import validate_workflow
         for mode in ('theory','zero','seed'):
             wf=validate_workflow(dict(initial_velocity=mode,velocity_seed=mode=='seed'))
             code=self.macro(workflow=wf,create_parameters=False)
@@ -43,7 +43,7 @@ class PhysicalSetupTests(unittest.TestCase):
                 self.assertIn('"${rhoW_in}/${rho}"',with_flow);self.assertIn('setDefinition("${G_subchannel}*${S_in_Sub1}/${S_in}")',with_flow)
 
     def test_initialization_checkbox_profile_roundtrip(self):
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         d=StarCcmExportDialog(mesh_result=fused.FusedExportTests.result)
         self.addCleanup(d.deleteLater)
         self.assertFalse(d.chk_initialize.isChecked())

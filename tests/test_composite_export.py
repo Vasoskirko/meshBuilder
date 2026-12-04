@@ -1,11 +1,11 @@
 import tempfile,unittest
 from pathlib import Path
 import numpy as np
-from mesh_topology import BlockInterface
-from mesh_composite_interfaces import CompositeInterface,InterfacePiece
-from mesh_composite_export import prepare_composite_export,export_composite_plot3d
-from mesh_interface_diagnostics import face_nodes
-from mesh_core import MeshParams
+from meshbuilder.meshing.mesh_topology import BlockInterface
+from meshbuilder.meshing.mesh_composite_interfaces import CompositeInterface,InterfacePiece
+from meshbuilder.meshing.mesh_composite_export import prepare_composite_export,export_composite_plot3d
+from meshbuilder.meshing.mesh_interface_diagnostics import face_nodes
+from meshbuilder.meshing.mesh_core import MeshParams
 
 
 def rectangle(xs,ys):return np.meshgrid(np.asarray(xs,dtype=float),np.asarray(ys,dtype=float),indexing='ij')
@@ -80,17 +80,17 @@ class CompositeExportTests(unittest.TestCase):
             def fail_metadata(source,target):
                 if Path(target)==metadata:raise OSError('simulated metadata publish failure')
                 return real_replace(source,target)
-            with patch('starccm_tmc_export.os.replace',side_effect=fail_metadata):
+            with patch('meshbuilder.starccm.starccm_tmc_export.os.replace',side_effect=fail_metadata):
                 with self.assertRaises(OSError):export_composite_plot3d(plan,MeshParams(nz=3,z_len=.2),path)
             self.assertEqual((path.read_bytes(),metadata.read_bytes()),old)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()),sorted([path.name,metadata.name]))
 
     def test_actual_layered_channels_split_without_internal_boundary_leaks(self):
         from collections import Counter
-        from mesh_composite_interfaces import match_composite_interface
+        from meshbuilder.meshing.mesh_composite_interfaces import match_composite_interface
         from meshbuilder.geometry.peripheral_mesh import build_peripheral_layered_preview
-        from bundle_geometry import BundleModel
-        from mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
         m=BundleModel(s_flat=80);faces=('i_min','i_max','j_min','j_max')
         def edges(blocks):return [(bid,face,face_nodes(block,face)) for bid,block in enumerate(blocks) for face in faces]
         for sub in m.subchannels.values():

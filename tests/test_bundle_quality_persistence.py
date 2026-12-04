@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication, QWidget
-from bundle_subchannel_builder import BundleBuilderWindow
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 
 class BundleQualityPersistenceTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class BundleQualityPersistenceTests(unittest.TestCase):
     def test_save_writes_json_without_mutating_state(self):
         mesh = self.window.current_mesh_result
         params = self.window.base_params
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=(str(self.path), '')), patch('bundle_subchannel_builder.QMessageBox.information') as info, patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=(str(self.path), '')), patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information') as info, patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
             saved = self.window.save_quality_report(self.report)
         self.assertEqual(saved, str(self.path))
         self.assertEqual(json.loads(self.path.read_text(encoding='utf-8')), self.report)
@@ -44,7 +44,7 @@ class BundleQualityPersistenceTests(unittest.TestCase):
         error.assert_not_called()
 
     def test_cancel_does_not_write(self):
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=('', '')), patch('bundle_subchannel_builder.mq.save_report') as writer, patch('bundle_subchannel_builder.QMessageBox.information') as info:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=('', '')), patch('meshbuilder.bundle.bundle_subchannel_builder.mq.save_report') as writer, patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information') as info:
             self.assertIsNone(self.window.save_quality_report(self.report))
         writer.assert_not_called()
         info.assert_not_called()
@@ -52,7 +52,7 @@ class BundleQualityPersistenceTests(unittest.TestCase):
 
     def test_write_error_is_reported_and_existing_file_preserved(self):
         self.path.write_text('ORIGINAL', encoding='utf-8')
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=(str(self.path), '')), patch('bundle_subchannel_builder.mq.save_report', side_effect=OSError('synthetic write error')), patch('bundle_subchannel_builder.QMessageBox.critical') as error, patch('bundle_subchannel_builder.QMessageBox.information') as info:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=(str(self.path), '')), patch('meshbuilder.bundle.bundle_subchannel_builder.mq.save_report', side_effect=OSError('synthetic write error')), patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error, patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information') as info:
             self.assertIsNone(self.window.save_quality_report(self.report))
         error.assert_called_once()
         info.assert_not_called()

@@ -1,6 +1,6 @@
 # Составные стыки блоков
 
-`mesh_composite_interfaces.py` задаёт `CompositeInterface`: полная грань блока A
+`meshbuilder/meshing/mesh_composite_interfaces.py` задаёт `CompositeInterface`: полная грань блока A
 и две или более части `InterfacePiece`. Каждая часть ссылается на полную грань B,
 диапазон индексов узлов A `[start_a, stop_a]` включительно и признак обратного
 порядка узлов B. Соседние диапазоны имеют один общий узел, но не общие рёбра.

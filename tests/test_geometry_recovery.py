@@ -3,7 +3,7 @@ import math,os,random,unittest
 from unittest.mock import patch
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from shapely.geometry import Polygon
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 from meshbuilder.geometry.circle_polygon import circle_area,wetted_arc
 from meshbuilder.geometry.hit_test import hit_subchannels
 
@@ -45,12 +45,12 @@ class RecoveryTests(unittest.TestCase):
         regular=next(s for s in m.subchannels.values() if s.sub_type=='interior')
         self.assertEqual(hit_subchannels(m,*regular.fluid_center),(regular.sub_id,))
     def test_project_roundtrip_and_unaffected_ids(self):
-        from bundle_project import geometry,restore_geometry
+        from meshbuilder.bundle.bundle_project import geometry,restore_geometry
         m=BundleModel();m.active_rod_coord=(0,0);m.delete_active_rod_manually();m.select_all_subchannels()
         saved=geometry(m);restored=restore_geometry(saved);self.assertEqual(geometry(restored),saved);self.complete(restored)
     def test_mixed_cfd_selection_is_blocked_but_regular_subset_builds(self):
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_core import MeshParams
         m=BundleModel();m.active_rod_coord=(0,0);m.delete_active_rod_manually();m.select_all_subchannels()
         p=MeshParams(ni=12,nj=12,nz=1,law='uniform',mode='shape_count')
         with self.assertRaisesRegex(ValueError,'восстановленные области'):build_mesh_from_bundle_model(m,p)
@@ -75,18 +75,18 @@ class RecoveryGuiTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.app=QApplication.instance() or QApplication([])
     def test_recovered_region_is_selectable_and_mesh_limitation_is_explained(self):
-        from bundle_subchannel_builder import BundleBuilderWindow
+        from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
         w=BundleBuilderWindow();self.addCleanup(w.close);self.addCleanup(w.deleteLater)
         w.model.active_rod_coord=(0,0);w.on_delete_rod_manually();w.handle_unified_click(0,0)
         self.assertEqual(w.model.subchannels[w.model.active_sub_id].sub_type,'recovered')
         self.assertIn('Восстановленная',w.inspect_label.text());self.assertIn('восстановлено',w.geometry_status.text())
-        with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:w.switch_to_mesh_mode()
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning:w.switch_to_mesh_mode()
         warning.assert_called_once();self.assertEqual(w.left_stack.currentIndex(),0)
     def test_gui_save_load_recovered_selection_then_restore_rods(self):
         import tempfile
         from pathlib import Path
-        from bundle_project import capture_project,save_project,load_project,geometry
-        from bundle_subchannel_builder import BundleBuilderWindow
+        from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project,geometry
+        from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
         w=BundleBuilderWindow();self.addCleanup(w.deleteLater)
         w.model.active_rod_coord=(0,0);w.on_delete_rod_manually();w.handle_unified_click(0,0)
         expected=geometry(w.model)
@@ -99,7 +99,7 @@ class RecoveryGuiTests(unittest.TestCase):
         self.assertFalse(other.can_export_mesh())
         sid=next(iter(other.model.selected_subchannels))
         self.assertEqual(other.model.subchannels[sid].sub_type,'recovered')
-        with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:other.switch_to_mesh_mode()
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning:other.switch_to_mesh_mode()
         warning.assert_called_once()
         other.on_restore_deleted_rods()
         self.assertEqual(len(other.model.rods),19)

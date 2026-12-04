@@ -9,12 +9,12 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QTimer,QThread
 from PySide6.QtTest import QTest
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_mesh_jobs import analyse_subchannel_result
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams,controlled_distribution
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
-import mesh_quality as quality
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_mesh_jobs import analyse_subchannel_result
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams,controlled_distribution
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
+import meshbuilder.meshing.mesh_quality as quality
 
 class ControlledCoreTests(unittest.TestCase):
     def test_first_step_growth_cap_lengths_and_common_count(self):
@@ -54,7 +54,7 @@ class InteractiveJobTests(unittest.TestCase):
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
     def setUp(self):
         self.window=BundleBuilderWindow();self.window.show();self.app.processEvents()
-        self.messages=patch('bundle_mesh_jobs.QMessageBox.critical');self.error=self.messages.start();self.addCleanup(self.messages.stop)
+        self.messages=patch('meshbuilder.bundle.bundle_mesh_jobs.QMessageBox.critical');self.error=self.messages.start();self.addCleanup(self.messages.stop)
         self.gate=threading.Event()
     def tearDown(self):
         self.gate.set()

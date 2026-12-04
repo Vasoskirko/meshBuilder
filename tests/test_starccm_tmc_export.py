@@ -5,13 +5,13 @@ from pathlib import Path
 import re, tempfile,unittest
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_export_profile import DEFAULTS,validate_options,save_profile,load_profile
-from starccm_tmc_export import TMC_DEFAULTS,canonical_tmc_options,validate_tmc_settings,reference_geometry,render_tmc_macro,bundle_names,write_tmc_bundle,_publish
-from mesh_export_jobs import ExportCancelled
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_profile import DEFAULTS,validate_options,save_profile,load_profile
+from meshbuilder.starccm.starccm_tmc_export import TMC_DEFAULTS,canonical_tmc_options,validate_tmc_settings,reference_geometry,render_tmc_macro,bundle_names,write_tmc_bundle,_publish
+from meshbuilder.meshing.mesh_export_jobs import ExportCancelled
 
 class TmcExportTests(unittest.TestCase):
     @classmethod
@@ -56,7 +56,7 @@ class TmcExportTests(unittest.TestCase):
     @staticmethod
     def xyz(result,path,**kwargs):Path(path).write_text('XYZ sentinel')
     def test_six_files_generated_and_cancel_preserves_existing(self):
-        with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=self.xyz):
+        with tempfile.TemporaryDirectory() as tmp,patch('meshbuilder.meshing.mesh_subchannel.export_subchannel_plot3d',side_effect=self.xyz):
             targets=write_tmc_bundle(tmp,'mesh.xyz',self.result,self.model,TMC_DEFAULTS,lambda *a:None)
             self.assertEqual(len(targets),6)
             base=targets[1].read_text();control=targets[2].read_text()
@@ -73,7 +73,7 @@ class TmcExportTests(unittest.TestCase):
             self.assertEqual({p:p.read_bytes() for p in targets},originals)
             self.assertFalse(list(Path(tmp).glob('.tmc_*')))
     def test_publish_failure_rolls_back_and_failed_restore_keeps_backup(self):
-        import starccm_tmc_export as module
+        import meshbuilder.starccm.starccm_tmc_export as module
         real_replace=module.os.replace
         for failed_restore in (False,True):
             with tempfile.TemporaryDirectory() as tmp:
@@ -101,10 +101,10 @@ class TmcExportTests(unittest.TestCase):
         try:
             dialog.rb_inter_fuse.setChecked(True);dialog.rb_turb_srh.setChecked(True);dialog.tdc_enabled.setChecked(True);dialog.tdc_equivalence.setChecked(True);dialog.heat_enabled.setChecked(True)
             dialog._pairs=[dict(first='Inlet',second='Outlet',kind='fully_developed',mass_flow=.1,mass_flow_auto=True)]
-            with tempfile.TemporaryDirectory() as tmp,patch('starccm_unified_export.QFileDialog.getExistingDirectory',return_value=tmp) as chooser,patch('starccm_tdc_export.write_bundle',return_value=[]) as writer,patch('starccm_unified_export.QMessageBox.information'),patch.object(dialog,'accept') as accepted:
+            with tempfile.TemporaryDirectory() as tmp,patch('meshbuilder.starccm.starccm_unified_export.QFileDialog.getExistingDirectory',return_value=tmp) as chooser,patch('meshbuilder.starccm.tdc.starccm_tdc_export.write_bundle',return_value=[]) as writer,patch('meshbuilder.starccm.starccm_unified_export.QMessageBox.information'),patch.object(dialog,'accept') as accepted:
                 dialog.generate_and_save();writer.assert_called_once();accepted.assert_called_once()
                 parent.can_export_mesh=lambda:False
-                with patch('starccm_unified_export.QMessageBox.warning') as warning:
+                with patch('meshbuilder.starccm.starccm_unified_export.QMessageBox.warning') as warning:
                     dialog.generate_and_save();warning.assert_called_once()
                 self.assertEqual(chooser.call_count,1)
         finally:dialog.deleteLater();parent.deleteLater();self.app.processEvents()

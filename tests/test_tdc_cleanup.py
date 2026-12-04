@@ -2,10 +2,10 @@
 import unittest,tempfile,subprocess
 from pathlib import Path
 import test_unified_tdc as fixture
-from starccm_tdc_native import render_native_controller
-from starccm_tdc_statistics import statistics_manifest
-from starccm_tdc_export import prepare_options
-from starccm_export_contract import verify_native_export
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.tdc.starccm_tdc_statistics import statistics_manifest
+from meshbuilder.starccm.tdc.starccm_tdc_export import prepare_options
+from meshbuilder.starccm.starccm_export_contract import verify_native_export
 
 
 class CleanupTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_existing_area_is_borrowed_only_for_matching_managed_report(self):
         import test_tmc_hybrid as jt
-        from starccm_tdc_cleanup import SUPPORT
+        from meshbuilder.starccm.tdc.starccm_tdc_cleanup import SUPPORT
         _,java=jt.compiler()
         if not java:self.skipTest('JDK unavailable; not Siemens SDK')
         source=r'''import java.util.*;

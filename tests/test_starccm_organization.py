@@ -5,11 +5,11 @@ from pathlib import Path
 import sys, unittest, tempfile, shutil, subprocess
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_starccm_fused_export as fused
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_export_profile import load_profile,save_profile,validate_options
-from starccm_audit_support import AUDIT_SUPPORT
-from starccm_physics_support import PHYSICS_SUPPORT
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_export_profile import load_profile,save_profile,validate_options
+from meshbuilder.starccm.starccm_audit_support import AUDIT_SUPPORT
+from meshbuilder.starccm.starccm_physics_support import PHYSICS_SUPPORT
 
 class OrganizationTests(unittest.TestCase):
     @classmethod

@@ -6,12 +6,12 @@ from dataclasses import replace
 from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from mesh_core_alignment import aligned_distribution
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core,_validate_interfaces
+from meshbuilder.meshing.mesh_core_alignment import aligned_distribution
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core,_validate_interfaces
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 class CoreAlignmentTests(unittest.TestCase):
     @classmethod
@@ -68,13 +68,13 @@ class CoreAlignmentTests(unittest.TestCase):
         w.mesh_subpanel.fields['core_growth'].setValue(1.2)
         w.mesh_subpanel.fields['core_max_size'].setValue(.0002)
         self.assertEqual(w.mesh_subpanel.combo_core_mode.currentData(),'controlled_growth')
-        with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('bundle_subchannel_builder.QMessageBox.information'),patch('bundle_subchannel_builder.QMessageBox.critical',side_effect=AssertionError('Unexpected build failure')):
+        with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.information'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical',side_effect=AssertionError('Unexpected build failure')):
             w.on_build_layer_only();layer=w.current_layer_result
             w.on_fill_core_clicked();self.assertTrue(w.can_export_mesh())
             w.mesh_subpanel.combo_core_mode.setCurrentIndex(w.mesh_subpanel.combo_core_mode.findData('aspect_alignment'))
             self.assertIs(w.current_layer_result,layer);self.assertFalse(w.can_export_mesh())
             self.assertTrue(w.mesh_subpanel.combo_core_mode.isEnabled())
-            with patch('bundle_subchannel_builder.QMessageBox.warning') as warning,patch('bundle_subchannel_builder.QFileDialog.getSaveFileName',return_value=('', '')) as save,patch('starccm_export_dialog.StarCcmExportDialog') as star:
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning,patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName',return_value=('', '')) as save,patch('meshbuilder.starccm.starccm_export_dialog.StarCcmExportDialog') as star:
                 w.on_export_plot3d();w.on_export_starccm_dialog()
                 self.assertEqual(warning.call_count,2);save.assert_not_called();star.assert_not_called()
                 w.on_fill_core_clicked();self.assertTrue(w.can_export_mesh())

@@ -4,9 +4,9 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path
 import sys, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from fluid_properties import water_iapws97,_saturation_pressure_mpa
+from meshbuilder.physics.fluid_properties import water_iapws97,_saturation_pressure_mpa
 from PySide6.QtWidgets import QApplication
-from yplus_dialog import YPlusDialog
+from meshbuilder.physics.yplus_dialog import YPlusDialog
 
 class WaterPropertyFieldsTests(unittest.TestCase):
     @classmethod
@@ -92,7 +92,7 @@ class WaterPropertyFieldsTests(unittest.TestCase):
         d.open_properties();self.assertIs(d.properties_dialog,detail)
         d.reject();self.app.processEvents();self.assertFalse(detail.isVisible())
     def test_current_star_export_ui_is_present_alongside_property_dialog(self):
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         d=self.dialog();export=StarCcmExportDialog()
         self.addCleanup(export.deleteLater)
         self.assertEqual(export.tabs.count(),8)

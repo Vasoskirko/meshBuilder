@@ -3,7 +3,7 @@ import math,unittest
 from copy import deepcopy
 from unittest.mock import patch
 import numpy as np
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 
 
 def signature(model,sub):
@@ -14,7 +14,7 @@ class GeometryAuditTests(unittest.TestCase):
         for params in (dict(pitch=0),dict(pitch=-1),dict(s_flat=float('inf')),dict(d_fuel=float('nan')),dict(d_guide=-2),dict(pitch=9.1)):
             with self.subTest(params=params),self.assertRaises(ValueError):BundleModel(**params)
     def test_unbounded_lattice_rejected_before_allocating_points(self):
-        with patch('bundle_geometry.np.array',side_effect=AssertionError('allocation attempted')):
+        with patch('meshbuilder.bundle.bundle_geometry.np.array',side_effect=AssertionError('allocation attempted')):
             with self.assertRaises(ValueError):BundleModel(s_flat=1e9)
     def test_invalid_rebuild_does_not_erase_geometry(self):
         m=BundleModel();m.select_all_subchannels();old=deepcopy(m.rods);selected=set(m.selected_subchannels);m.pitch=0

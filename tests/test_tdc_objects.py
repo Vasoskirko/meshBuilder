@@ -5,10 +5,10 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
 from test_tdc_paths import lateral
-from starccm_tdc_plan import build_plan
-from starccm_tdc_export import render_legacy_template,replace_method,emit_dependencies
-from starccm_tdc_objects import SUPPORT
-from starccm_tdc_frames import emit_frames,names,SUPPORT as FRAME_SUPPORT
+from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template,replace_method,emit_dependencies
+from meshbuilder.starccm.tdc.starccm_tdc_objects import SUPPORT
+from meshbuilder.starccm.tdc.starccm_tdc_frames import emit_frames,names,SUPPORT as FRAME_SUPPORT
 
 class TdcObjectsTests(unittest.TestCase):
     @classmethod

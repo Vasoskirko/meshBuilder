@@ -5,9 +5,9 @@ from pathlib import Path
 import sys, tempfile, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from mesh_core import MeshParams
-from mesh_project import MeshProject, merge_project_inputs, save_project, load_project, rebuild_project
-from mesh_gui import MeshWindow
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_project import MeshProject, merge_project_inputs, save_project, load_project, rebuild_project
+from meshbuilder.ui.mesh_gui import MeshWindow
 import numpy as np
 
 class ProjectInputsTests(unittest.TestCase):

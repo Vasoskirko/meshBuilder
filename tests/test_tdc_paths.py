@@ -6,10 +6,10 @@ import unittest
 os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
-from starccm_tdc_plan import build_plan,result_from_means
-from starccm_tdc_paths import side_paths,account_paths,channel_labels
-from starccm_tdc_export import render_legacy_template,replace_method
-from starccm_tdc_flux import BOUNDARY_SUPPORT
+from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan,result_from_means
+from meshbuilder.starccm.tdc.starccm_tdc_paths import side_paths,account_paths,channel_labels
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template,replace_method
+from meshbuilder.starccm.tdc.starccm_tdc_flux import BOUNDARY_SUPPORT
 
 
 def lateral(d):
@@ -80,10 +80,10 @@ class PathTests(unittest.TestCase):
         v['workflow']['tdc_settings']['path_reports'][a[0]['id']]='bad name'
         with self.assertRaises(ValueError):build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data)
     def test_measured_third_neighbor_can_be_accounted_for(self):
-        from bundle_geometry import BundleModel
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         m=BundleModel(pitch=11.64);m.selected_subchannels={18,22,23};r=build_mesh_from_bundle_model(m,MeshParams(ni=15,nj=12,nz=2,z_len=.1))
         d=enable_tdc(StarCcmExportDialog(mesh_result=r,bundle_model=m));self.addCleanup(d.deleteLater)
         d._tdc_refresh()
@@ -128,10 +128,10 @@ class Check {
                 self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
     def test_unequal_guide_diameter_does_not_require_equivalent_gaps(self):
-        from bundle_geometry import BundleModel
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         m=BundleModel(pitch=11.64);m.selected_subchannels={18,22}
         m.rods[13].rod_type='guide';m.rods[13].diameter=11.
         for sub in m.subchannels.values():m.calc_hydraulics(sub)

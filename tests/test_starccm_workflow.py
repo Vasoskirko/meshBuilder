@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import json, sys, tempfile, unittest, shutil, subprocess
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_export_profile import DEFAULTS, save_profile, load_profile, validate_options
-from starccm_macro_support import JAVA_SUPPORT
-from starccm_group_support import GROUP_SUPPORT
-from starccm_physics_support import PHYSICS_SUPPORT
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_profile import DEFAULTS, save_profile, load_profile, validate_options
+from meshbuilder.starccm.starccm_macro_support import JAVA_SUPPORT
+from meshbuilder.starccm.starccm_group_support import GROUP_SUPPORT
+from meshbuilder.starccm.starccm_physics_support import PHYSICS_SUPPORT
 
 class ExportProfileTests(unittest.TestCase):
     @classmethod
@@ -162,15 +162,15 @@ class WorkflowGenerationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app=QApplication.instance() or QApplication([])
-        from bundle_geometry import BundleModel
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
         cls.model=BundleModel()
         ids=[i for i,s in cls.model.subchannels.items() if s.sub_type=='interior']
         cls.model.selected_subchannels={ids[0],next(i for i in ids[1:] if len(set(cls.model.subchannels[i].rod_ids)&set(cls.model.subchannels[ids[0]].rod_ids))==2)}
         cls.result=build_mesh_from_bundle_model(cls.model,MeshParams(ni=8,nj=10,nz=1))
     def macro(self,**options):
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         return generate_starccm_java_macro('mesh.xyz',self.result,self.model,{}, {},options)
     def test_bad_cell_masks_counts_union_and_volume_check(self):
         macro=self.macro()

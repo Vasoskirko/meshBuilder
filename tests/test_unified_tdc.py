@@ -5,9 +5,9 @@ from copy import deepcopy
 from unittest.mock import patch
 os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
-from starccm_tdc_plan import build_plan,result_from_means,validate_tdc
-from starccm_tdc_export import render_legacy_template,write_bundle
-from starccm_export_profile import validate_options
+from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan,result_from_means,validate_tdc
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template,write_bundle
+from meshbuilder.starccm.starccm_export_profile import validate_options
 
 
 def enable_tdc(d):
@@ -58,7 +58,7 @@ class UnifiedTdcTests(unittest.TestCase):
         command,java=java_test.compiler()
         if command is None:self.skipTest('JDK unavailable; not a Siemens SDK test')
         d=enable_tdc(self.dialog());d.mean_checkboxes['temperature'].setChecked(True)
-        with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**k:Path(p).write_text('XYZ')):
+        with tempfile.TemporaryDirectory() as tmp,patch('meshbuilder.meshing.mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**k:Path(p).write_text('XYZ')):
             root=Path(tmp);paths=write_bundle(root,'mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options(),lambda *x:None)
             self.assertEqual(len(paths),5);source=paths[1].read_text();control=paths[2].read_text()
             self.assertIn('Subchannel_1_Section_Z_30mm',source);self.assertIn('threshold(sim,reportInlets,mask1,"Subchannel_1_InletSide")',source)
@@ -88,7 +88,7 @@ class UnifiedTdcTests(unittest.TestCase):
 
     def test_java_derived_kernel_and_csv_resume_use_actual_generated_code(self):
         import test_tmc_hybrid as jt
-        from starccm_tdc_export import replace_method
+        from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
         cmd,java=jt.compiler()
         if cmd is None:self.skipTest('JDK unavailable')
         d=enable_tdc(self.dialog());d.tdc_components.setChecked(False);code=render_legacy_template(self.plan(d),d.read_options())
@@ -146,7 +146,7 @@ class Check {
         d=enable_tdc(self.dialog());d.rb_inter_intf.setChecked(True)
         d._pairs=[dict(first=f'Inlet_s{n}',second=f'Outlet_s{n}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for n in (1,2)]
         p=self.plan(d);self.assertFalse(p['catalog']['fused'])
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         code=generate_starccm_java_macro('mesh.xyz',d.mesh_result,d.bundle_model,d.read_fluid(),d.yplus_data,d.read_options())
         self.assertIn('threshold(sim,Collections.singletonList(reportInlets.get(0)),tdcMask1,"Subchannel_1_InletSide")',code)
         self.assertNotIn('"Subchannel_1_Domain"',code)
@@ -154,10 +154,10 @@ class Check {
         self.assertIn('domains.add(modelRegions.get(0))',control)
 
     def test_other_length_and_pitch_do_not_use_reference_geometry(self):
-        from bundle_geometry import BundleModel
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         model=BundleModel(pitch=12.2);model.selected_subchannels={18,22}
         mesh=build_mesh_from_bundle_model(model,MeshParams(ni=15,nj=12,nz=2,z_len=.12))
         d=enable_tdc(StarCcmExportDialog(mesh_result=mesh,bundle_model=model));self.addCleanup(d.deleteLater)
@@ -167,10 +167,10 @@ class Check {
         self.assertIn('param("PlannedBlocks",1,',code)
 
     def test_third_neighbor_is_not_misattributed_to_selected_pair(self):
-        from bundle_geometry import BundleModel
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.bundle.bundle_geometry import BundleModel
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         model=BundleModel(pitch=11.64);model.selected_subchannels={18,22,23}
         mesh=build_mesh_from_bundle_model(model,MeshParams(ni=15,nj=12,nz=2,z_len=.1))
         d=enable_tdc(StarCcmExportDialog(mesh_result=mesh,bundle_model=model));self.addCleanup(d.deleteLater)
@@ -179,5 +179,5 @@ class Check {
         self.assertTrue(third)
         self.assertTrue(all(p['method']=='reconstruct' for p in third))
         self.assertTrue(all(p['neighbor'] in (1,2) for p in plan['paths'] if p['method']=='target'))
-        from starccm_tdc_statistics import scalar_signals
+        from meshbuilder.starccm.tdc.starccm_tdc_statistics import scalar_signals
         for path in third:self.assertIn(('A' if path['source']==1 else 'B')+'_OtherOut',scalar_signals(plan,True))

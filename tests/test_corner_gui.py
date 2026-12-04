@@ -4,10 +4,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_project import capture_project,save_project,load_project
-from block_classifier import classify_subchannel_blocks
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project
+from meshbuilder.bundle.block_classifier import classify_subchannel_blocks
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 from test_local_block_settings import LocalBlockSettingsTests as Helpers
 
 
@@ -40,7 +40,7 @@ class CornerGuiTests(unittest.TestCase):
             self.assertNotIn('60°',p.lbl_azimuth_step.text())
             layer=w.current_layer_result;p.fields['core_growth'].setValue(1.2)
             self.assertIs(w.current_layer_result,layer);self.assertFalse(w.can_export_mesh())
-            with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
                 w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()
             w.on_fill_core_clicked();self.critical.assert_not_called();self.assertTrue(w.can_export_mesh())
             p.fields['h1'].setValue(6e-6);p.fields['h1'].edited.emit();self.assertIsNone(w.current_layer_result);self.assertFalse(w.can_export_mesh())
@@ -72,7 +72,7 @@ class CornerGuiTests(unittest.TestCase):
         d=StarCcmExportDialog(w,mesh_result=r,bundle_model=w.model);self.addCleanup(d.deleteLater)
         with tempfile.TemporaryDirectory() as tmp:
             macro=Path(tmp)/'corners.java'
-            with patch('starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')):d.generate_and_save()
+            with patch('meshbuilder.starccm.starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')):d.generate_and_save()
             self.critical.assert_not_called();self.assertTrue(macro.is_file())
             self.assertEqual(len(list(Path(tmp).iterdir())),3)
     def test_excessive_layer_fails_without_publishing_stale_result(self):

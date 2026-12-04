@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 from matplotlib.figure import Figure
 from matplotlib.patches import Circle
 from meshbuilder.geometry.rendering import SectionScene
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 
 class GeometryRenderingTests(unittest.TestCase):

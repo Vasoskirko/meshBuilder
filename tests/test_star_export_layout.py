@@ -2,7 +2,7 @@
 import os,unittest
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from PySide6.QtWidgets import QWidget,QGroupBox
-from bundle_styles import SCIENTIFIC_QSS
+from meshbuilder.bundle.bundle_styles import SCIENTIFIC_QSS
 import test_compact_star_export as fixture
 
 class ExportLayoutTests(unittest.TestCase):

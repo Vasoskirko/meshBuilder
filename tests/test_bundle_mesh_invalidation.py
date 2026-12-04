@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 
 class BundleMeshInvalidationTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class BundleMeshInvalidationTests(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
         for name in ('information', 'warning', 'critical'):
-            mock = patch('bundle_subchannel_builder.QMessageBox.' + name)
+            mock = patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.' + name)
             setattr(self, name, mock.start())
             self.addCleanup(mock.stop)
         self.w.base_params = replace(self.w.base_params, ni=8, nj=5, nz=1)
@@ -49,7 +49,7 @@ class BundleMeshInvalidationTests(unittest.TestCase):
         self.assertIsNotNone(self.w.current_mesh_result)
 
     def exports(self, allowed):
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=('test.xyz', '')) as chooser, patch('bundle_subchannel_builder.ms.export_subchannel_plot3d') as writer, patch('starccm_export_dialog.StarCcmExportDialog') as star:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName', return_value=('test.xyz', '')) as chooser, patch('meshbuilder.bundle.bundle_subchannel_builder.ms.export_subchannel_plot3d') as writer, patch('meshbuilder.starccm.starccm_export_dialog.StarCcmExportDialog') as star:
             self.w.on_export_plot3d()
             self.w.on_export_starccm_dialog()
             self.assertEqual(writer.call_count, int(allowed))
@@ -109,7 +109,7 @@ class BundleMeshInvalidationTests(unittest.TestCase):
         old = self.w.current_layer_result
         self.p.fields['layer_cells'].setValue(5)
         self.assertIsNone(self.w.current_layer_result)
-        with patch('bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
             self.w.on_fill_core_clicked()
             fill.assert_not_called()
         self.exports(False)
@@ -188,7 +188,7 @@ class BundleMeshInvalidationTests(unittest.TestCase):
         self.w.on_deselect_rod()
         self.assertIs(self.w.current_layer_result, layer)
         rod.diameter += 0.1
-        with patch('bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.ms.fill_subchannel_core') as fill:
             self.w.on_fill_core_clicked()
             fill.assert_not_called()
         self.assertIsNone(self.w.current_layer_result)
