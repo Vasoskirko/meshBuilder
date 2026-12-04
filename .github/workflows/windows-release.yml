@@ -1,0 +1,99 @@
+name: Windows portable EXE
+on:
+  pull_request:
+    paths: ['packaging/windows/**', 'tools/build_windows.py', '.github/workflows/windows-release.yml', 'requirements.txt']
+  push:
+    branches: ['main', 'build/windows-portable']
+    paths: ['packaging/windows/**', 'tools/build_windows.py', '.github/workflows/windows-release.yml', 'requirements.txt']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing source release tag to package'
+        required: true
+        default: 'v0.1.0'
+      publish:
+        description: 'Attach verified ZIP and checksum to the existing release (main only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      QT_API: pyside6
+      MPLBACKEND: QtAgg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
+          path: build-tools
+      - name: Select application revision
+        id: target
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $tag = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { $env:INPUT_TAG }
+          if ($tag -and $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a stable vX.Y.Z tag' }
+          $ref = if ($tag) { $tag } else { '${{ github.sha }}' }
+          "ref=$ref" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          path: source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install -r source/requirements.txt -r build-tools/packaging/windows/requirements-build.txt
+      - name: Build ZIP from the selected source revision
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          $arguments = @('build-tools/tools/build_windows.py', '--source', 'source', '--output', 'dist', '--work', 'build')
+          if ($env:RELEASE_TAG) { $arguments += @('--release-tag', $env:RELEASE_TAG) }
+          python @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify extracted EXE without external Python paths
+        shell: pwsh
+        run: |
+          $archive = (Get-ChildItem dist/meshBuilder-*-windows-x64.zip).FullName
+          & ./build-tools/packaging/windows/verify.ps1 -Archive $archive -Destination (Join-Path $env:RUNNER_TEMP 'Проверка portable EXE')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: |
+            dist/meshBuilder-*-windows-x64.zip
+            dist/meshBuilder-*-windows-x64.zip.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-smoke-report
+          path: ${{ runner.temp }}/Проверка portable EXE/smoke.json
+  publish:
+    needs: build
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+          path: dist
+      - name: Attach the tested portable archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" dist/*.zip dist/*.sha256

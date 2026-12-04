@@ -1,0 +1,2 @@
+# Build only; not required on the user's computer.
+pyinstaller>=6.16,<7

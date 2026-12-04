@@ -31,6 +31,18 @@ README сверён с кодом этой ветки **4 декабря 2026 г
 
 ## Установка и запуск
 
+### Windows: готовая программа
+
+На [странице релиза v0.1.0](https://github.com/Vasoskirko/meshBuilder/releases/tag/v0.1.0)
+выберите `meshBuilder-v0.1.0-windows-x64.zip`. Распакуйте **весь архив** и запустите
+`meshBuilder/meshBuilder.exe`. Python и библиотеки уже входят в комплект.
+Папка `_internal` должна оставаться рядом с EXE. Инструкция `WINDOWS_START.txt`
+лежит в той же папке. STAR-CCM+ устанавливается отдельно.
+
+[Состав и проверка Windows-пакета](docs/windows_distribution.md).
+
+### Запуск из исходников
+
 Используйте **Python 3.11** и отдельное виртуальное окружение. Зависимости:
 NumPy, Matplotlib, PySide6, SciPy, `iapws==1.5.5` и Shapely 2.x.
 Полный список — [requirements.txt](requirements.txt).
