@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication,QDialogButtonBox,QLineEdit
 import test_compact_star_export as fixture
-from starccm_boundary_editor import heat_sink,edit_assignment
+from meshbuilder.starccm.starccm_boundary_editor import heat_sink,edit_assignment
 
 class BoundaryAssignmentTests(unittest.TestCase):
     @classmethod

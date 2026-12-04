@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 from meshbuilder.geometry.peripheral_mesh import build_peripheral_preview
 
 
@@ -109,8 +109,8 @@ class PeripheralTopologyTests(unittest.TestCase):
             with self.assertRaises(ValueError):build_peripheral_preview(m,sid,**kwargs)
 
     def test_inherited_gap_nodes_match_existing_internal_builder(self):
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_core import MeshParams
         m=BundleModel(s_flat=80)
         def edges(blocks):
             return [e for x,y in blocks for p in [np.stack((x,y),-1)]

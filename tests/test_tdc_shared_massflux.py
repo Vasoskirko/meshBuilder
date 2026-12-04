@@ -2,11 +2,11 @@
 import json,re,subprocess,tempfile,unittest
 from pathlib import Path
 import test_unified_tdc as fixture
-from starccm_tdc_export import replace_method
-from starccm_tdc_native import render_native_controller
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_tdc_components import emit_gap_mass_diagnostics
-from starccm_tdc_frames import names
+from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.tdc.starccm_tdc_components import emit_gap_mass_diagnostics
+from meshbuilder.starccm.tdc.starccm_tdc_frames import names
 
 
 class SharedMassFluxTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 from meshbuilder.geometry.peripheral_mesh import build_peripheral_layered_preview,peripheral_wall_metrics
 
 
@@ -51,8 +51,8 @@ class PeripheralRodLayerTests(unittest.TestCase):
         self.assertEqual(m.export_dict(),before)
 
     def test_split_gap_face_matches_existing_internal_mesh(self):
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
         m=BundleModel(s_flat=80)
         for sub in m.subchannels.values():
             if sub.sub_type!='peripheral':continue

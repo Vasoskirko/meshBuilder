@@ -2,9 +2,9 @@
 import unittest
 from unittest.mock import patch
 import numpy as np
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-import mesh_subchannel as ms
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+import meshbuilder.meshing.mesh_subchannel as ms
 
 
 class InterfaceSearchTests(unittest.TestCase):

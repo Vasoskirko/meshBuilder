@@ -6,12 +6,12 @@ import sys, unittest
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model
-from starccm_export_geometry import export_geometry, surface_signature, plane_positions
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.starccm.starccm_export_geometry import export_geometry, surface_signature, plane_positions
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 class FusedExportTests(unittest.TestCase):
     @classmethod
@@ -135,9 +135,9 @@ class FusedExportTests(unittest.TestCase):
         end=macro.index('    private void registerReport',start)
         method=macro[start:end].replace('private int classifyBoundary','private static int classifyBoundary')
         reports=macro[end:macro.index('    private void createHeatReport',end)]
-        from starccm_physics_support import PHYSICS_SUPPORT
+        from meshbuilder.starccm.starccm_physics_support import PHYSICS_SUPPORT
         reports += PHYSICS_SUPPORT[PHYSICS_SUPPORT.index('    private boolean meshOnlyReport'):]
-        from starccm_report_support import REPORT_SUPPORT
+        from meshbuilder.starccm.starccm_report_support import REPORT_SUPPORT
         reports += REPORT_SUPPORT[REPORT_SUPPORT.index('    private boolean reportNeedsMonitor'):REPORT_SUPPORT.index('    private CartesianCoordinateSystem')]
         signatures,domains=export_geometry(self.result,self.model)
         rows=',\n'.join('{'+','.join(format(float(v),'.16e') for v in row)+'}' for row in signatures)
@@ -208,7 +208,7 @@ public static void main(String[] args) throws Exception {
             result=subprocess.run([java,str(check),str(source)],capture_output=True,text=True,timeout=60)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
     def test_compact_names_contain_physical_height_and_stay_unique(self):
-        from starccm_export_geometry import plane_label
+        from meshbuilder.starccm.starccm_export_geometry import plane_label
         self.assertEqual(plane_label('Section_Global',.5,.05),'Section_Global_Z_25mm')
         for height in (1e-6,.05,1000):
             positions=plane_positions(100,True)
@@ -222,7 +222,7 @@ public static void main(String[] args) throws Exception {
         # Names are rounded, but geometry coordinates retain scientific precision.
         self.assertIn('lz * 5.0000000000000000e-01',macro)
     def test_gap_plane_uses_original_common_edge_and_one_source_side(self):
-        from starccm_export_geometry import shared_gap_sections
+        from meshbuilder.starccm.starccm_export_geometry import shared_gap_sections
         _,domains=export_geometry(self.result,self.model)
         gaps=shared_gap_sections(domains)
         self.assertEqual(len(gaps),1)

@@ -6,15 +6,15 @@ from pathlib import Path
 import tempfile,unittest
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model,export_subchannel_plot3d
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_export_profile import save_profile,load_profile,validate_options
-from starccm_workflow import validate_workflow,estimate_plot3d_bytes
-from starccm_tmc_export import write_tmc_bundle
-from starccm_tdc_export import write_bundle
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,export_subchannel_plot3d
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_export_profile import save_profile,load_profile,validate_options
+from meshbuilder.starccm.starccm_workflow import validate_workflow,estimate_plot3d_bytes
+from meshbuilder.starccm.starccm_tmc_export import write_tmc_bundle
+from meshbuilder.starccm.tdc.starccm_tdc_export import write_bundle
 
 class UnifiedWindowTests(unittest.TestCase):
     @classmethod
@@ -63,7 +63,7 @@ class UnifiedWindowTests(unittest.TestCase):
     def test_unsteady_parameter_and_flat_folders(self):
         d=self.dialog();d.rb_turb_srh.setChecked(True);d.inner_iterations.setValue(7)
         code=self.macro(d)
-        self.assertIn('${timeStep}',code);values=d.read_options();from starccm_time_schedule import schedule
+        self.assertIn('${timeStep}',code);values=d.read_options();from meshbuilder.starccm.starccm_time_schedule import schedule
         planned=schedule(values['workflow'],d._surface_catalog,d.read_fluid(),d.yplus_data,d.lz_m,values['time_step'])
         self.assertIn(f'configureUnsteadyWorkflow(sim,7,{planned["end"]})',code)
         self.assertIn('getTimeDiscretizationOption().setSelected(TimeDiscretizationOption.Type.SECOND_ORDER)',code);self.assertIn('getSchemeOption().setSelected(ImplicitSchemeOption.Type.SIMPLEC)',code)
@@ -83,7 +83,7 @@ class UnifiedWindowTests(unittest.TestCase):
         d.field_time_step.setText('2,5e-5');d.warmup_duration.setValue(.6);d.block_duration.setValue(.3)
         d._pairs=[dict(first='Inlet',second='Outlet',kind='fully_developed',mass_flow=.1,mass_flow_auto=True)]
         values=d.read_options();self.assertEqual(values['workflow']['fluid']['density'],747.339)
-        with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**kw:Path(p).write_text('XYZ')):
+        with tempfile.TemporaryDirectory() as tmp,patch('meshbuilder.meshing.mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**kw:Path(p).write_text('XYZ')):
             paths=write_bundle(tmp,'mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,values,lambda *a:None)
             self.assertEqual(paths[2].name,'TDC_Hybrid.java');control=paths[2].read_text()
             self.assertIn('public class TDC_Hybrid',control);self.assertNotIn('param("Action"',control);self.assertIn('scheduledMean(sim,"Mean_AllTime_Temperature"',control)
@@ -98,7 +98,7 @@ class UnifiedWindowTests(unittest.TestCase):
         d.tdc_enabled.setChecked(True);d.tdc_equivalence.setChecked(True);d.heat_enabled.setChecked(True)
         d._pairs=[dict(first='Inlet',second='Outlet',kind='fully_developed',mass_flow=.1,mass_flow_auto=True)]
         values=d.read_options()
-        with tempfile.TemporaryDirectory() as tmp,patch('mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**kw:Path(p).write_text('XYZ')):
+        with tempfile.TemporaryDirectory() as tmp,patch('meshbuilder.meshing.mesh_subchannel.export_subchannel_plot3d',side_effect=lambda r,p,**kw:Path(p).write_text('XYZ')):
             root=Path(tmp);paths=write_bundle(root,'mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,values,lambda *a:None)
             test_tmc_hybrid.write_stubs(root)
             macro=root/'macro';macro.mkdir();shutil.copy(paths[2],macro/paths[2].name)
@@ -107,7 +107,7 @@ class UnifiedWindowTests(unittest.TestCase):
             self.assertNotIn('TMC_',paths[4].read_text())
     def test_recorded_solver_api_executes_and_invalid_settings_fail(self):
         import shutil,subprocess
-        from starccm_unified_support import UNIFIED_SUPPORT
+        from meshbuilder.starccm.starccm_unified_support import UNIFIED_SUPPORT
         java=shutil.which('java') or os.environ.get('TMC_JAVA')
         if not java:self.skipTest('Java runtime unavailable')
         if 'jdk.compiler' not in subprocess.run([java,'--list-modules'],capture_output=True,text=True).stdout:self.skipTest('JDK compiler unavailable')

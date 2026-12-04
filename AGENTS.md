@@ -3,11 +3,11 @@
 ## Карта проекта
 
 - GUI — `mesh_gui.py` и `bundle_subchannel_builder.py`. CLI — `mesh_core.py` (справка через `python mesh_core.py --help`).
-- Геометрия и подканалы — `bundle_geometry.py`, `mesh_subchannel.py`.
-- Распределения, пристеночный слой и заполнение ядра — `mesh_distributions.py`, `mesh_layer.py`, `mesh_core_fill.py`, `mesh_core_alignment.py`.
-- Топология и качество — `mesh_topology.py`, `mesh_quality.py`.
-- Свойства воды и y+ — `fluid_properties.py`, `yplus_calculator.py`.
-- Сохранение проекта и сетки — `mesh_project.py`, `mesh_io.py`. Экспорт STAR-CCM+ — `starccm_export_dialog.py`, `starccm_macro_generator.py`.
+- Геометрия и подканалы — `meshbuilder/bundle/bundle_geometry.py`, `meshbuilder/meshing/mesh_subchannel.py`.
+- Распределения, пристеночный слой и заполнение ядра — `meshbuilder/meshing/mesh_distributions.py`, `meshbuilder/meshing/mesh_layer.py`, `meshbuilder/meshing/mesh_core_fill.py`, `meshbuilder/meshing/mesh_core_alignment.py`.
+- Топология и качество — `meshbuilder/meshing/mesh_topology.py`, `meshbuilder/meshing/mesh_quality.py`.
+- Свойства воды и y+ — `meshbuilder/physics/fluid_properties.py`, `meshbuilder/physics/yplus_calculator.py`.
+- Сохранение проекта и сетки — `meshbuilder/meshing/mesh_project.py`, `meshbuilder/meshing/mesh_io.py`. Экспорт STAR-CCM+ — `meshbuilder/starccm/starccm_export_dialog.py`, `meshbuilder/starccm/starccm_macro_generator.py`.
 - Тесты и CI — `tests/`, `.github/workflows/regression.yml`, `.github/workflows/gui-audit.yml`. Статический аудит GUI — `tools/gui_audit.py`.
 
 ## Работа с изменениями

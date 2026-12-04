@@ -7,7 +7,7 @@ from dataclasses import replace
 import numpy as np
 from matplotlib.backend_bases import MouseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 
 class MeshWorkspaceTests(unittest.TestCase):

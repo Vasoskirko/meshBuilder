@@ -1,8 +1,8 @@
 """Keep the physical windows while removing irrelevant scalar mean chains."""
 import json,re,unittest
 import test_unified_tdc as fixture
-from starccm_tdc_native import render_native_controller
-from starccm_tdc_statistics import scalar_signals,statistics_manifest
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.tdc.starccm_tdc_statistics import scalar_signals,statistics_manifest
 
 
 class CompactStatisticsTests(unittest.TestCase):
@@ -63,7 +63,7 @@ class CompactStatisticsTests(unittest.TestCase):
             if not fuse:
                 options.update(inter_fuse=False,region_mode='by_subchannel',inlet_outlet_mode='by_subchannel')
                 options['workflow']['boundary_pairs']=[p for p in options['workflow']['boundary_pairs'] if p['kind']=='periodic']+[dict(first=f'Inlet_s{i}',second=f'Outlet_s{i}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for i in (1,2)]
-            from starccm_tdc_plan import build_plan
+            from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
             p=build_plan(d.mesh_result,d.bundle_model,options,d.read_fluid(),d.yplus_data);code=render_native_controller(p,options)
             self.assertIn('surface("Target_A_Advective"',code)
             self.assertIn('surface("Target_A_Molecular"',code)

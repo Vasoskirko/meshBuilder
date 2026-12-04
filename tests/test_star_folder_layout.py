@@ -1,8 +1,8 @@
 """Native folder movement, consistent purpose rules and diagnostic tags."""
 import subprocess,tempfile,unittest
 from pathlib import Path
-from starccm_folder_layout import import_groups,RULES,TREE,MIXING,TRACKING
-from starccm_group_support import GROUP_SUPPORT
+from meshbuilder.starccm.starccm_folder_layout import import_groups,RULES,TREE,MIXING,TRACKING
+from meshbuilder.starccm.starccm_group_support import GROUP_SUPPORT
 
 
 class FolderLayoutTests(unittest.TestCase):
@@ -101,8 +101,8 @@ class FolderLayoutTests(unittest.TestCase):
     def test_export_tags_and_windows_keep_final_step_out_of_statistics(self):
         import math,re
         import test_unified_tdc as fixture
-        from starccm_tdc_native import render_native_controller
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         fixture.UnifiedTdcTests.setUpClass();f=fixture.UnifiedTdcTests();d=fixture.enable_tdc(f.dialog())
         options=d.read_options();code=render_native_controller(f.plan(d),options)
         self.assertIn('OWNER="meshBuilder.Mixing"',code)
@@ -135,8 +135,8 @@ class FolderLayoutTests(unittest.TestCase):
     def test_scheduling_reuses_only_owned_monitors(self):
         import test_tmc_hybrid as jt
         import test_unified_tdc as fixture
-        from starccm_tdc_native import render_native_controller
-        from starccm_tdc_export import replace_method
+        from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+        from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
         _,java=jt.compiler()
         if not java:self.skipTest('JDK unavailable; not Siemens SDK')
         fixture.UnifiedTdcTests.setUpClass();f=fixture.UnifiedTdcTests();d=fixture.enable_tdc(f.dialog());code=render_native_controller(f.plan(d),d.read_options())

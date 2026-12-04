@@ -3,9 +3,19 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  tests:
-    runs-on: ubuntu-latest
+  platforms:
+    name: Regression (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     env:
+      PYTHONUTF8: 1
       QT_QPA_PLATFORM: offscreen
       QT_API: pyside6
       MPLBACKEND: QtAgg
@@ -16,7 +26,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y libegl1 libopengl0 libxkbcommon0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libopengl0 libxkbcommon0
       - run: python -m pip install -r requirements.txt
       - name: Inventory all tracked Python files
         run: |
@@ -34,32 +49,25 @@ jobs:
                   w.writerow([sha, name, p.stat().st_size, len(text.splitlines()), sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)), sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)), 'not_certified'])
           PY
       - name: Run tests
-        shell: bash
-        run: |
-          set -o pipefail
-          timeout --kill-after=10s 10m python -u - <<'PY' 2>&1 | tee unittest.log
-          import sys
-          import threading
-          import traceback
-          import unittest
-
-          def dump_stacks():
-              while not stopped.wait(60):
-                  for ident, frame in sys._current_frames().items():
-                      print(f"Thread {ident}:", file=sys.stderr, flush=True)
-                      traceback.print_stack(frame, file=sys.stderr)
-
-          stopped = threading.Event()
-          threading.Thread(target=dump_stacks, daemon=True).start()
-          unittest.main(module=None, argv=["unittest", "discover", "-s", "tests", "-v"])
-          PY
+        run: python tools/run_regression.py --timeout 600 --log unittest.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: unittest-log
+          name: unittest-log-${{ runner.os }}
           path: unittest.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: file-inventory
+          name: file-inventory-${{ runner.os }}
           path: file_inventory.csv
+
+  tests:
+    name: tests
+    needs: platforms
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both platform regressions
+        env:
+          PLATFORM_RESULT: ${{ needs.platforms.result }}
+        run: test "$PLATFORM_RESULT" = success

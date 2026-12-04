@@ -5,7 +5,7 @@ from copy import deepcopy
 from unittest.mock import patch
 from PySide6.QtCore import Qt
 import test_compact_star_export as fixture
-from starccm_flow_defaults import calculator_mass_flow
+from meshbuilder.starccm.starccm_flow_defaults import calculator_mass_flow
 
 class PartsReportsTests(unittest.TestCase):
     @classmethod
@@ -53,7 +53,7 @@ class PartsReportsTests(unittest.TestCase):
         self.assertIn('Отклонение сеточной площади',geometry)
 
     def test_fully_developed_links_analytic_reference_even_without_optional_parameters(self):
-        from starccm_macro_generator import generate_starccm_java_macro
+        from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
         for fuse in (False,True):
             d=self.dialog();d.topology_choice.setCurrentIndex(int(fuse));d.boundary_selection_mode.setCurrentIndex(1)
             first,second=('Inlet','Outlet') if fuse else ('Inlet_s1','Outlet_s1')

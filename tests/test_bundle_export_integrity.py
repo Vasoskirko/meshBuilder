@@ -4,9 +4,9 @@ import sys,tempfile,unittest
 from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from mesh_core import MeshParams
-from mesh_quality import read_plot3d_ascii
-from mesh_subchannel import export_subchannel_plot3d
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_quality import read_plot3d_ascii
+from meshbuilder.meshing.mesh_subchannel import export_subchannel_plot3d
 
 class BundleExportTests(unittest.TestCase):
     def test_incomplete_export_keeps_existing_file(self):
@@ -23,7 +23,7 @@ class BundleExportTests(unittest.TestCase):
             a=read_plot3d_ascii(path)[0]
             np.testing.assert_array_equal(a[:,:,0,0],x)
             original=path.read_bytes()
-            with patch('mesh_subchannel.os.replace',side_effect=OSError('disk failure')):
+            with patch('meshbuilder.meshing.mesh_subchannel.os.replace',side_effect=OSError('disk failure')):
                 with self.assertRaises(OSError):export_subchannel_plot3d(r,path)
             self.assertEqual(path.read_bytes(),original)
             self.assertEqual(list(Path(tmp).iterdir()),[path])

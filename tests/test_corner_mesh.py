@@ -5,13 +5,13 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
-from bundle_geometry import BundleModel
-from block_classifier import classify_subchannel_blocks
-from mesh_core import MeshParams,layer_distribution
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
-from mesh_interface_diagnostics import require_star_conformity
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.bundle.block_classifier import classify_subchannel_blocks
+from meshbuilder.meshing.mesh_core import MeshParams,layer_distribution
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
+from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity
 from meshbuilder.geometry.peripheral_common import wall_layout
-from starccm_prepared_mesh import prepared_geometry,write_prepared_star_bundle
+from meshbuilder.starccm.starccm_prepared_mesh import prepared_geometry,write_prepared_star_bundle
 
 
 class CornerMeshTests(unittest.TestCase):
@@ -132,6 +132,6 @@ class CornerMeshTests(unittest.TestCase):
             self.assertTrue(all(p.is_file() for p in paths));meta=json.loads(paths[1].read_text())
             self.assertEqual(len(meta['blocks']),16);self.assertTrue(meta['physical_faces'])
             self.assertFalse(meta['star_runtime_verified'])
-        from starccm_export_geometry import export_geometry
+        from meshbuilder.starccm.starccm_export_geometry import export_geometry
         blocks=list(r.blocks);x,y=blocks[-1];blocks[-1]=(x+1e-4,y)
         with self.assertRaises(ValueError):export_geometry(replace(r,blocks=blocks),m)

@@ -5,13 +5,13 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile,unittest
 from PySide6.QtWidgets import QApplication,QWidget
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model
-from starccm_export_dialog import StarCcmExportDialog
-from starccm_export_profile import save_profile,load_profile
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_surface_catalog import surface_catalog,validate_pairs
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_profile import save_profile,load_profile
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_surface_catalog import surface_catalog,validate_pairs
 
 class CompactExportTests(unittest.TestCase):
     @classmethod
@@ -177,7 +177,7 @@ class CompactExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):generate_starccm_java_macro('mesh.xyz',self.mesh,self.model,d.read_fluid(),d.yplus_data,options)
     def test_heat_field_updates_execute_without_erasing_same_macro_edits(self):
         import shutil,subprocess
-        from starccm_unified_support import HEAT_SUPPORT
+        from meshbuilder.starccm.starccm_unified_support import HEAT_SUPPORT
         java=shutil.which('java') or os.environ.get('TMC_JAVA')
         if not java or 'jdk.compiler' not in subprocess.run([java,'--list-modules'],capture_output=True,text=True).stdout:self.skipTest('JDK compiler unavailable')
         with tempfile.TemporaryDirectory() as tmp:

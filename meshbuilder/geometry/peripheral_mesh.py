@@ -72,7 +72,7 @@ def build_peripheral_preview(model, sid, ni=17, nj=17, *, clustering=0.0, hermit
             distribution+=weight*(gap_profiles[rid]-v)
             distribution[:,0],distribution[:,-1]=0.,1.
         if hermite:
-            from mesh_subchannel import hermite_tfi_rays
+            from meshbuilder.meshing.mesh_subchannel import hermite_tfi_rays
             nodes=hermite_tfi_rays(arc,opposite,distribution)
         else:
             nodes=arc[:,None,:]*(1-distribution[:,:,None])+opposite[:,None,:]*distribution[:,:,None]
@@ -92,7 +92,7 @@ def build_peripheral_preview(model, sid, ni=17, nj=17, *, clustering=0.0, hermit
             signed=(x[1,0]-x[0,0])*(y[0,1]-y[0,0])-(y[1,0]-y[0,0])*(x[0,1]-x[0,0])
             if signed<0:x,y=x[::-1].copy(),y[::-1].copy()
             blocks.append((x,y))
-    from mesh_subchannel import _check_quad_jacobians
+    from meshbuilder.meshing.mesh_subchannel import _check_quad_jacobians
     _check_quad_jacobians(blocks)
     return blocks
 
@@ -176,6 +176,6 @@ def build_peripheral_layered_preview(model, sid, ni=17, nj=17, *, rod_thickness,
         # Use the exact core boundary to avoid independent roundoff at the seam.
         nodes[:,-1]=front
         blocks.append((nodes[:,:,0],nodes[:,:,1]))
-    from mesh_subchannel import _check_quad_jacobians
+    from meshbuilder.meshing.mesh_subchannel import _check_quad_jacobians
     _check_quad_jacobians(blocks)
     return blocks

@@ -2,8 +2,8 @@
 import unittest,tempfile,subprocess,json,re
 from pathlib import Path
 import test_unified_tdc as fixture
-from starccm_tdc_native import render_native_controller
-from starccm_tdc_export import replace_method
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
 
 class NativeTdcTests(unittest.TestCase):
     @classmethod
@@ -16,7 +16,7 @@ class NativeTdcTests(unittest.TestCase):
         return render_native_controller(self.plan(d),d.read_options()),d
     def test_all_objects_are_prepared_without_action_or_solver_calls(self):
         code,d=self.code()
-        from starccm_export_contract import verify_native_export
+        from meshbuilder.starccm.starccm_export_contract import verify_native_export
         verify_native_export(code,d.read_options())
         for old in ('param("Action"','step(1)','setEnergyFrozen','runUntil('):self.assertNotIn(old,code)
         self.assertIn('if(time()!=0.)',code)
@@ -45,7 +45,7 @@ class NativeTdcTests(unittest.TestCase):
         self.assertIn('scalarMean("AllTime_"+',code)
         self.assertIn('AllTime_TDC_TotalHeatExchange',code)
         values=other.read_options();values['workflow']['tdc_settings']['blocks']=False
-        from starccm_tdc_plan import build_plan
+        from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
         plan=build_plan(other.mesh_result,other.bundle_model,values,other.read_fluid(),other.yplus_data)
         code=render_native_controller(plan,values)
         self.assertNotIn('window_Block_01=',code)
@@ -101,12 +101,12 @@ class NativeTdcTests(unittest.TestCase):
                 if separate:
                     v=d.read_options();v.update(inter_fuse=False,region_mode='by_subchannel',inlet_outlet_mode='by_subchannel')
                     v['workflow']['boundary_pairs']=[dict(first=f'Inlet_s{i}',second=f'Outlet_s{i}',kind='fully_developed',mass_flow=.1,mass_flow_auto=True) for i in (1,2)]
-                    from starccm_tdc_plan import build_plan
+                    from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
                     plan=build_plan(d.mesh_result,d.bundle_model,v,d.read_fluid(),d.yplus_data);code=render_native_controller(plan,v)
                 if scenario=="scalars_only":
                     v=d.read_options();v['time_mean_fields']=[];code=render_native_controller(self.plan(d),v)
                 if scenario in ('max_blocks','no_components','alltime_only'):
-                    from starccm_tdc_plan import build_plan
+                    from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
                     v=d.read_options()
                     if scenario=='max_blocks':v['workflow']['blocks_per_run']=32
                     elif scenario=='no_components':v['workflow']['tdc_settings']['target_components']=False

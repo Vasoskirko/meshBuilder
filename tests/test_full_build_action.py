@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 from PySide6.QtWidgets import QApplication,QMessageBox
 from test_local_block_settings import LocalBlockSettingsTests as Helpers
-from bundle_project import capture_project
+from meshbuilder.bundle.bundle_project import capture_project
 
 class FullBuildActionTests(unittest.TestCase):
     model=Helpers.model
@@ -56,13 +56,13 @@ class FullBuildActionTests(unittest.TestCase):
         self.assertEqual(w.current_mesh_result.blocks[1][0].shape[1],10)
     def test_failed_core_does_not_publish_layer_as_full_mesh(self):
         w=self.window(wall=True);self.fixed(w)
-        with patch('bundle_core_groups.fill_with_overrides',side_effect=ValueError('core failure')):
+        with patch('meshbuilder.bundle.bundle_core_groups.fill_with_overrides',side_effect=ValueError('core failure')):
             w.on_build_multiblock_mesh()
         self.critical.assert_called_once();self.assertIsNone(w.current_mesh_result)
         self.assertIsNone(w.current_layer_result);self.assertFalse(w.can_export_mesh())
     def test_normal_distribution_does_not_call_core_filler(self):
         w=self.window()
-        with patch('bundle_core_groups.fill_with_overrides') as fill:w.on_build_multiblock_mesh();fill.assert_not_called()
+        with patch('meshbuilder.bundle.bundle_core_groups.fill_with_overrides') as fill:w.on_build_multiblock_mesh();fill.assert_not_called()
         self.assertTrue(w.current_mesh_result.complete);self.assertIsNone(w.current_layer_result)
 
 del Helpers

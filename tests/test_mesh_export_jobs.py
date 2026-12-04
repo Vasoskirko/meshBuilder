@@ -8,9 +8,9 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QEventLoop,QTimer,QThread
 from PySide6.QtWidgets import QApplication,QDialog,QPushButton
-from mesh_export_jobs import run_export,ExportCancelled,defer_export_close
-from mesh_subchannel import export_subchannel_plot3d
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.meshing.mesh_export_jobs import run_export,ExportCancelled,defer_export_close
+from meshbuilder.meshing.mesh_subchannel import export_subchannel_plot3d
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 class ExportJobTests(unittest.TestCase):
     @classmethod
@@ -77,7 +77,7 @@ class ExportJobTests(unittest.TestCase):
             generated=threading.Event();release=threading.Event();self.addCleanup(release.set)
             def generator(**kwargs):generated.set();release.wait(2);return 'new java'
             d.show()
-            with patch('starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')),patch('starccm_macro_generator.generate_starccm_java_macro',side_effect=generator),patch('starccm_export_dialog.QMessageBox.information') as info,patch('starccm_export_dialog.QMessageBox.critical') as error:
+            with patch('meshbuilder.starccm.starccm_export_dialog.QFileDialog.getSaveFileName',return_value=(str(macro),'')),patch('meshbuilder.starccm.starccm_macro_generator.generate_starccm_java_macro',side_effect=generator),patch('meshbuilder.starccm.starccm_export_dialog.QMessageBox.information') as info,patch('meshbuilder.starccm.starccm_export_dialog.QMessageBox.critical') as error:
                 d.generate_and_save();self.wait_for(generated.is_set)
                 # Esc/reject requests cancellation; the active thread survives until completion.
                 d.reject();self.assertIsNotNone(d._export_job);release.set()

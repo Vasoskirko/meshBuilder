@@ -5,10 +5,10 @@ from dataclasses import replace
 from unittest.mock import patch
 from PySide6.QtCore import Qt,QSignalBlocker
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_geometry import BundleModel
-from bundle_subchannel_builder import BundleBuilderWindow
-from mesh_core import MeshParams
-from bundle_project import capture_project,save_project,load_project
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project
 
 
 class ManualAzimuthUiTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class ManualAzimuthUiTests(unittest.TestCase):
             for item in p.tree_blocks.findItems('',Qt.MatchContains|Qt.MatchRecursive,0):
                 value=item.data(0,Qt.UserRole)
                 if value and value[0]=='block':item.setSelected(value[1] in ids)
-        from bundle_block_editor import selected
+        from meshbuilder.bundle.bundle_block_editor import selected
         selected(p)
 
     def test_global_template_and_batch_edits_roundtrip_without_changing_normal_law(self):
@@ -51,11 +51,11 @@ class ManualAzimuthUiTests(unittest.TestCase):
         self.assertEqual(restored.block_custom_configs[2].azimuth_strength,1.15)
         self.assertEqual(restored.template_configs[tid].azimuth_focus,'center')
         old=capture_project(w).data
-        from mesh_azimuth import FIELDS
+        from meshbuilder.meshing.mesh_azimuth import FIELDS
         rows=[old['mesh']['base']]+[r['params'] for part in ('templates','blocks') for r in old['mesh'][part].values()]
         for row in rows:
             for name in FIELDS:row.pop(name)
-        from bundle_project import validate_project
+        from meshbuilder.bundle.bundle_project import validate_project
         legacy=validate_project(old)
         self.assertTrue(all(v.azimuth_law=='uniform' for v in [legacy.base,*legacy.templates.values(),*legacy.blocks.values()]))
 
@@ -72,15 +72,15 @@ class ManualAzimuthUiTests(unittest.TestCase):
         p.azimuth.strength.setText('bad');p.azimuth.strength.edited.emit()
         self.assertFalse(w.can_export_mesh())
         p.azimuth.strength.setValue(w.base_params.azimuth_strength);p.azimuth.strength.edited.emit()
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_interface_diagnostics import require_star_conformity
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity
         result=build_mesh_from_bundle_model(w.model,w.base_params,block_custom_overrides={1:replace(w.base_params,azimuth_strength=1.12)},allow_nonconformal=True)
         self.assertTrue(result.diagnostics['interface_problems'])
         with self.assertRaises(ValueError):require_star_conformity(result)
 
     def test_standalone_editor_preserves_manual_distribution_and_legacy_project(self):
-        from mesh_gui import MeshWindow
-        from mesh_project import MeshProject,project_to_dict,project_from_dict
+        from meshbuilder.ui.mesh_gui import MeshWindow
+        from meshbuilder.meshing.mesh_project import MeshProject,project_to_dict,project_from_dict
         w=MeshWindow();self.addCleanup(w.deleteLater)
         p=MeshParams(ni=9,nz=1,law='wall_core',mode='layer_first_growth',wall_layers=4,h1=3e-6,azimuth_law='sinh',azimuth_focus='gap',azimuth_strength=1.812345678901234)
         w.apply_project(MeshProject(p,build_target='layer_only'))
@@ -88,6 +88,6 @@ class ManualAzimuthUiTests(unittest.TestCase):
         self.assertEqual(w.read_project().params.azimuth_strength,p.azimuth_strength)
         w.azimuth.strength.setValue(2.1);w.azimuth.strength.editingFinished.emit();self.assertEqual(w.read_project().params.azimuth_strength,2.1)
         data=project_to_dict(MeshProject(p,build_target='layer_only'))
-        from mesh_azimuth import FIELDS
+        from meshbuilder.meshing.mesh_azimuth import FIELDS
         for name in FIELDS:data['distribution'].pop(name)
         self.assertEqual(project_from_dict(data).project.params.azimuth_law,'uniform')

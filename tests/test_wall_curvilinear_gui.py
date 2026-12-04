@@ -5,9 +5,9 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_project import capture_project,save_project,load_project,validate_project,BundleProjectError
-from block_classifier import classify_subchannel_blocks
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project,validate_project,BundleProjectError
+from meshbuilder.bundle.block_classifier import classify_subchannel_blocks
 
 class CurvilinearGuiTests(unittest.TestCase):
     @classmethod
@@ -24,7 +24,7 @@ class CurvilinearGuiTests(unittest.TestCase):
         w.on_build_multiblock_mesh();self.critical.assert_not_called();self.assertTrue(w.can_export_mesh())
     def blocked(self,w):
         self.assertFalse(w.can_export_mesh());self.assertIsNone(w.current_layer_result)
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as choose:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as choose:
             w.on_export_plot3d();w.on_export_starccm_dialog();choose.assert_not_called()
     def test_build_edit_export_blocked_rebuild_and_scope_switch(self):
         w,p=self.window();self.build(w)

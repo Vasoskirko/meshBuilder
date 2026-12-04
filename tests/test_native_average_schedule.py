@@ -1,7 +1,7 @@
 """Native mean windows: disjoint step samples and recorded STAR event wiring."""
 import unittest,tempfile,subprocess
 from pathlib import Path
-from starccm_native_averages import windows,selected_fields,emit,SUPPORT,FIELDS
+from meshbuilder.starccm.starccm_native_averages import windows,selected_fields,emit,SUPPORT,FIELDS
 
 class NativeAverageScheduleTests(unittest.TestCase):
     def test_single_window_uses_absolute_unrounded_bounds(self):

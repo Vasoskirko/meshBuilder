@@ -7,11 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from mesh_viscous_units import edge_ranges,wall_units,format_wall_units
-from yplus_calculator import calculate_yplus_and_step
+from meshbuilder.meshing.mesh_viscous_units import edge_ranges,wall_units,format_wall_units
+from meshbuilder.physics.yplus_calculator import calculate_yplus_and_step
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
-from yplus_dialog import YPlusDialog
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.physics.yplus_dialog import YPlusDialog
 
 class ViscousUnitsTests(unittest.TestCase):
     @classmethod
@@ -52,7 +52,7 @@ class ViscousUnitsTests(unittest.TestCase):
         w.model.selected_subchannels={sid};w.switch_to_mesh_mode()
         w.base_params=replace(w.base_params,ni=8,nj=5,nz=2)
         w.mesh_subpanel.apply_params(w.base_params)
-        with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+        with patch.object(w,'redraw_mesh_views'),patch.object(w,'populate_blocks_table'),patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
             w.on_build_multiblock_mesh();error.assert_not_called()
         self.assertTrue(w.can_export_mesh())
         self.assertIn('Вязкие размеры недоступны',w.mesh_console.toPlainText())
@@ -78,6 +78,6 @@ class ViscousUnitsTests(unittest.TestCase):
         self.assertEqual(dlg.calculated_delta_y1_um,0)
         w=BundleBuilderWindow();self.addCleanup(w.deleteLater)
         w.mesh_subpanel.last_yplus_result=dict(nu=1e-6,u_tau=.1)
-        with patch('mesh_subchannel_subpanel.YPlusDialog',return_value=dlg),patch.object(dlg,'exec',return_value=0):
+        with patch('meshbuilder.bundle.mesh_subchannel_subpanel.YPlusDialog',return_value=dlg),patch.object(dlg,'exec',return_value=0):
             w.mesh_subpanel.open_yplus_calculator()
         self.assertEqual(w.mesh_subpanel.last_yplus_result,{})

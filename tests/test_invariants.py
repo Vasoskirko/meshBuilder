@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mesh_core import MeshParams, MeshState, check_mesh, generate_mesh, mesh_topology
+from meshbuilder.meshing.mesh_core import MeshParams, MeshState, check_mesh, generate_mesh, mesh_topology
 
 
 class MeshInvariantTests(unittest.TestCase):

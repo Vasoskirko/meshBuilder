@@ -2,9 +2,9 @@ from dataclasses import replace
 from pathlib import Path
 import sys, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
-from mesh_subchannel import build_mesh_from_bundle_model, fill_subchannel_core
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model, fill_subchannel_core
 
 class BundleInterfacesTests(unittest.TestCase):
     def setUp(self):
@@ -23,7 +23,7 @@ class BundleInterfacesTests(unittest.TestCase):
         self.assertFalse(layer.complete)
         full=fill_subchannel_core(layer,self.model,core_mode='fixed_count',core_layers=3)
         self.assertTrue(full.complete)
-        from mesh_subchannel import _validate_interfaces
+        from meshbuilder.meshing.mesh_subchannel import _validate_interfaces
         _validate_interfaces(full.blocks,full.interfaces,p.pitch*1e-11)
     def test_damaged_layer_rejected_before_fill(self):
         p=replace(self.p,law='wall_core',mode='layer_first_growth',wall_layers=4,h1=5e-6)

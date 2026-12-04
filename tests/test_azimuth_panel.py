@@ -8,10 +8,10 @@ import numpy as np
 from PySide6.QtWidgets import QApplication,QMessageBox
 from PySide6.QtTest import QTest
 from PySide6.QtCore import Qt
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_azimuth_ranges import ranges
-from bundle_project import capture_project,save_project,load_project
-from mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_azimuth_ranges import ranges
+from meshbuilder.bundle.bundle_project import capture_project,save_project,load_project
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
 
 
 class AzimuthPanelTests(unittest.TestCase):

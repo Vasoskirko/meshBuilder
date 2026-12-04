@@ -1,10 +1,10 @@
 import unittest
 from dataclasses import replace
 import numpy as np
-import mesh_core as mc
-from bundle_geometry import BundleModel
-from block_classifier import classify_subchannel_blocks
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
+import meshbuilder.meshing.mesh_core as mc
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.bundle.block_classifier import classify_subchannel_blocks
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
 from meshbuilder.geometry.peripheral_common import peripheral_layout
 
 

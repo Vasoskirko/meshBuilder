@@ -7,8 +7,8 @@ from PySide6.QtCore import Qt,QItemSelectionModel,QPointF
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 import test_compact_star_export as fixture
-from starccm_surface_catalog import validate_surface_settings
-from starccm_workflow import validate_workflow
+from meshbuilder.starccm.starccm_surface_catalog import validate_surface_settings
+from meshbuilder.starccm.starccm_workflow import validate_workflow
 
 class BoundaryEditorTests(unittest.TestCase):
     @classmethod
@@ -22,7 +22,7 @@ class BoundaryEditorTests(unittest.TestCase):
         if second:d.surface_b.setCurrentIndex(d.surface_b.findData(second))
         d.surface_condition.setCurrentIndex(d.surface_condition.findData(kind));d.boundary_flow_auto.setChecked(False);d.boundary_value.setValue(value);d.add_surface_pair()
     def test_missing_calculator_data_uses_existing_density(self):
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         for props in ({},{'t_ref_c':290.}):
             d=StarCcmExportDialog(fluid_props=props);self.addCleanup(d.deleteLater)
             self.assertEqual(d.reference_density.value(),d.fluid_fields['density'].model.raw)

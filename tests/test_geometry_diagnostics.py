@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from copy import deepcopy
 from unittest.mock import patch
 os.environ['QT_QPA_PLATFORM']='offscreen'
-from bundle_geometry import BundleModel,Subchannel,RodData
+from meshbuilder.bundle.bundle_geometry import BundleModel,Subchannel,RodData
 from meshbuilder.geometry.diagnostics import diagnose
 from meshbuilder.geometry.hit_test import hit_subchannels
 
@@ -62,7 +62,7 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.app=QApplication.instance() or QApplication([])
     def window(self):
-        from bundle_subchannel_builder import BundleBuilderWindow
+        from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
         w=BundleBuilderWindow();self.addCleanup(w.close);self.addCleanup(w.deleteLater);return w
     def test_missing_coverage_is_visible_and_pick_does_not_jump_across_gap(self):
         w=self.window();w.model.active_rod_coord=(0,0)
@@ -75,11 +75,11 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
         with patch.object(w.model,'get_geometry_diagnostics',side_effect=ImportError):w.rebuild_view()
         self.assertIn('недоступна',w.geometry_status.text());self.assertIn('не подтверждена',w.summary_text.text())
     def test_csv_uses_model_values_not_rounded_table_text(self):
-        from bundle_hydraulics_dialog import HydraulicsTableDialog
+        from meshbuilder.bundle.bundle_hydraulics_dialog import HydraulicsTableDialog
         w=self.window();dialog=HydraulicsTableDialog(w,w.model);self.addCleanup(dialog.deleteLater)
         with tempfile.TemporaryDirectory() as t:
             path=Path(t)/'hyd.csv'
-            with patch('bundle_hydraulics_dialog.QFileDialog.getSaveFileName',return_value=(str(path),'CSV')),patch('bundle_hydraulics_dialog.QMessageBox.information'):
+            with patch('meshbuilder.bundle.bundle_hydraulics_dialog.QFileDialog.getSaveFileName',return_value=(str(path),'CSV')),patch('meshbuilder.bundle.bundle_hydraulics_dialog.QMessageBox.information'):
                 dialog.export_csv()
             with path.open(encoding='utf-8-sig') as stream:rows=list(csv.reader(stream))
             for row in rows[1:]:self.assertEqual(float(row[3]),w.model.subchannels[int(row[0][1:])].a_fluid_mm2)
@@ -87,7 +87,7 @@ class GeometryDiagnosticsGuiTests(unittest.TestCase):
         import time
         from PySide6.QtTest import QTest
         from meshbuilder.geometry.diagnostics import diagnose as real_diagnose
-        critical = self.enterContext(patch('bundle_mesh_jobs.QMessageBox.critical'))
+        critical = self.enterContext(patch('meshbuilder.bundle.bundle_mesh_jobs.QMessageBox.critical'))
         warning = self.enterContext(patch('meshbuilder.geometry.ui.QMessageBox.warning'))
         information = self.enterContext(patch('meshbuilder.geometry.ui.QMessageBox.information'))
         # Check after window cleanup, while the dialog patches are still active.

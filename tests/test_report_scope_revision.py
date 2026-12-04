@@ -2,8 +2,8 @@
 import unittest
 from PySide6.QtCore import Qt
 import test_compact_star_export as fixture
-from starccm_tdc_export import render_controller
-from starccm_tdc_plan import build_plan
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_controller
+from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
 
 class ReportScopeRevisionTests(unittest.TestCase):
     @classmethod
@@ -51,7 +51,7 @@ class ReportScopeRevisionTests(unittest.TestCase):
         self.assertNotIn('expression("qvSource"',addon)
         self.assertIn('volume("A_VolumeSource",Collections.singletonList(domains.get(0)),field("UserSpecifiedEnergySource"),false)',addon)
     def test_new_dialog_defaults_and_combined_setup(self):
-        from starccm_export_dialog import StarCcmExportDialog
+        from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
         d=StarCcmExportDialog(mesh_result=self.mesh,bundle_model=self.model);self.addCleanup(d.deleteLater)
         self.assertEqual(d.simulation_mode.currentData(),'unsteady');self.assertEqual(d.turbulence_choice.currentData(),'hybrid_srh')
         self.assertFalse(d.tabs.isTabVisible(1));self.assertTrue(d.tabs.widget(0).isAncestorOf(d.constant_properties));self.assertTrue(d.tabs.widget(0).isAncestorOf(d.surface_tree))

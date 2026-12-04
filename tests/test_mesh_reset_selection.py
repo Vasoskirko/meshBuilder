@@ -5,11 +5,11 @@ from dataclasses import replace
 from unittest.mock import patch
 from PySide6.QtCore import Qt,QSignalBlocker
 from PySide6.QtWidgets import QApplication,QMessageBox,QDialog
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_mesh_selection import items,select_tree,selected_objects
-from bundle_mesh_reset import MeshResetDialog,apply_action,show_dialog
-from bundle_block_editor import effective,effective_core
-from bundle_project import capture_project
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_mesh_selection import items,select_tree,selected_objects
+from meshbuilder.bundle.bundle_mesh_reset import MeshResetDialog,apply_action,show_dialog
+from meshbuilder.bundle.bundle_block_editor import effective,effective_core
+from meshbuilder.bundle.bundle_project import capture_project
 
 
 class MeshResetSelectionTests(unittest.TestCase):
@@ -115,7 +115,7 @@ class MeshResetSelectionTests(unittest.TestCase):
         self.assertIsNone(w.current_mesh_result);self.assertIsNone(w.current_layer_result)
         self.assertFalse(w.can_export_mesh())
         self.assertFalse(p.btn_fill_core.isEnabled());self.assertFalse(p.btn_quality.isEnabled())
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
             w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()
         self.assertEqual(len(w.model.selected_subchannels),2)
         w.on_build_multiblock_mesh()

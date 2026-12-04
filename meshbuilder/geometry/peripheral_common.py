@@ -1,6 +1,6 @@
 """Peripheral bases and corner remainders; normal laws use the common mesh engine."""
 from functools import lru_cache
-from mesh_azimuth import parameter
+from meshbuilder.meshing.mesh_azimuth import parameter
 import numpy as np
 from .peripheral_six import _geometry, _select_center
 
@@ -58,9 +58,9 @@ def _peripheral_rows(model,sid):
 
 
 def generate_wall_subchannel(model,sid,params,auto_fill_core=False,hermite_tfi=False,allow_nonconformal=False):
-    from mesh_subchannel import _build_wall_block,SubchannelMeshResult,_check_quad_jacobians
-    from mesh_core import BlockInterface
-    from mesh_interface_diagnostics import partition_interfaces
+    from meshbuilder.meshing.mesh_subchannel import _build_wall_block,SubchannelMeshResult,_check_quad_jacobians
+    from meshbuilder.meshing.mesh_core import BlockInterface
+    from meshbuilder.meshing.mesh_interface_diagnostics import partition_interfaces
     rows,centre=wall_layout(model,sid)
     if len(params)!=len(rows):raise ValueError('Число наборов параметров не соответствует стеночным блокам.')
     blocks=[];widths=[];actual=[];geometry=[];reference=[]
@@ -68,14 +68,14 @@ def generate_wall_subchannel(model,sid,params,auto_fill_core=False,hermite_tfi=F
         p.validate();arc,opposite=sample_row(row,p.ni,p)
         ref,opposite_ref=sample_row(row,3)
         if p.law=='wall_core':
-            from mesh_core import layer_distribution
+            from meshbuilder.meshing.mesh_core import layer_distribution
             if layer_distribution(p)[0].sum()>=np.linalg.norm(opposite-arc,axis=1).min():
                 raise ValueError('Толщина слоя превышает свободную ширину периферийного блока.')
         block,w,act,g=_build_wall_block(arc,opposite,p,False,auto_fill_core,hermite_tfi)
         blocks.append(block);widths.append(w);actual.append(act);geometry.append(g)
         reference.append((np.column_stack((ref[:,0],opposite_ref[:,0])),
                           np.column_stack((ref[:,1],opposite_ref[:,1]))))
-    from mesh_interface_diagnostics import face_nodes
+    from meshbuilder.meshing.mesh_interface_diagnostics import face_nodes
     faces=[(i,f,face_nodes(b,f)) for i,b in enumerate(reference) for f in ('i_min','i_max','j_min','j_max')]
     intended=[]
     for k,(i,f,a) in enumerate(faces):
@@ -99,8 +99,8 @@ def attach_physical_plan(result,model):
     from dataclasses import replace
     if not result.complete or not any(model.subchannels[row[0]].sub_type in ('peripheral','corner') for row in result.instances_map):return result
     if result.diagnostics.get('interface_problems'):return result
-    from mesh_composite_export import prepare_composite_export
-    from starccm_physical_boundaries import with_physical_boundaries
+    from meshbuilder.meshing.mesh_composite_export import prepare_composite_export
+    from meshbuilder.starccm.starccm_physical_boundaries import with_physical_boundaries
     plan=prepare_composite_export(result.blocks,result.interfaces,())
     plan=with_physical_boundaries(plan,model,[row[0] for row in result.instances_map])
     if len(plan.blocks)!=len(result.blocks):raise ValueError('Неожиданное разделение общих блоков.')
@@ -109,7 +109,7 @@ def attach_physical_plan(result,model):
 
 def sample_row(row,n,p=None):
     if p is not None and p.azimuth_law!='uniform':
-        from mesh_azimuth import nodes
+        from meshbuilder.meshing.mesh_azimuth import nodes
         u=nodes(p,n)
         if row.get('azimuth_reversed',False):u=1-u[::-1]
         arc=row['sample'](u)

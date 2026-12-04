@@ -2,7 +2,7 @@
 import json, re, unittest, subprocess, tempfile
 from pathlib import Path
 import test_unified_tdc as fixture
-from starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
 
 
 def expressions(code):
@@ -52,8 +52,8 @@ class PhysicsRevisionTests(unittest.TestCase):
         self.assertNotIn('LogicUpdateEvent window_Block_',code)
         self.assertIn('stationary mean assumed',code)
     def test_unheated_control_volume_does_not_create_empty_heat_integral(self):
-        from starccm_tdc_physics import measured_heating
-        from starccm_tdc_export import render_legacy_template
+        from meshbuilder.starccm.tdc.starccm_tdc_physics import measured_heating
+        from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template
         _,d=self.code();p=self.plan(d);v=d.read_options()
         template=render_legacy_template(p,v)
         for row in p['catalog']['rods']:
@@ -132,7 +132,7 @@ class PhysicsRevisionTests(unittest.TestCase):
 
     def test_actual_java_mean_field_product_integrates_before_surface_averaging(self):
         import test_tmc_hybrid as jt
-        from starccm_tdc_export import replace_method
+        from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
         _,java=jt.compiler()
         if not java:self.skipTest('JDK unavailable; not Siemens SDK')
         code,_=self.code();changed=replace_method(code,'targetFieldMeans','EXTRACTED')

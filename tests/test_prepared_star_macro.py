@@ -2,14 +2,14 @@ import json,os,shutil,subprocess,tempfile,unittest
 from pathlib import Path
 from dataclasses import replace
 import numpy as np
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams
 from test_physical_boundaries import preview_plan
-from starccm_physical_boundaries import with_physical_boundaries
-from starccm_prepared_mesh import as_star_mesh,write_prepared_star_bundle
-from starccm_export_geometry import export_geometry,domain_expression
-from starccm_surface_catalog import surface_catalog
-from starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_physical_boundaries import with_physical_boundaries
+from meshbuilder.starccm.starccm_prepared_mesh import as_star_mesh,write_prepared_star_bundle
+from meshbuilder.starccm.starccm_export_geometry import export_geometry,domain_expression
+from meshbuilder.starccm.starccm_surface_catalog import surface_catalog
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
 
 
 class PreparedStarMacroTests(unittest.TestCase):
@@ -95,7 +95,7 @@ public static void main(String[] args) throws Exception {
             def fail_java(source,target):
                 if Path(target)==paths[2]:raise OSError('simulated macro publication failure')
                 return real_replace(source,target)
-            with patch('starccm_tmc_export.os.replace',side_effect=fail_java):
+            with patch('meshbuilder.starccm.starccm_tmc_export.os.replace',side_effect=fail_java):
                 with self.assertRaises(OSError):write_prepared_star_bundle(tmp,'peripheral.xyz',plan,replace(params,nz=3),model)
             self.assertEqual(before,{p.name:p.read_bytes() for p in paths})
             self.assertEqual(len(list(Path(tmp).iterdir())),3)

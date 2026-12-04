@@ -5,8 +5,8 @@ import sys,unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from number_field import NumberField
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.ui.number_field import NumberField
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 class NumberFieldTests(unittest.TestCase):
     @classmethod
@@ -15,7 +15,7 @@ class NumberFieldTests(unittest.TestCase):
         from PySide6.QtCore import QLocale,Qt
         from PySide6.QtTest import QTest
         from PySide6.QtGui import QValidator
-        from decimal_spinbox import DecimalSpinBox
+        from meshbuilder.ui.decimal_spinbox import DecimalSpinBox
         spin=DecimalSpinBox();spin.setRange(0,300);spin.setDecimals(3)
         try:
             for locale in ('ru_RU','en_US'):
@@ -62,7 +62,7 @@ class NumberFieldTests(unittest.TestCase):
             sid=next(k for k,s in w.model.subchannels.items() if s.sub_type=='interior')
             w.model.selected_subchannels={sid}
             field=w.mesh_subpanel.fields['h1'];field.setText('abc');field.edited.emit()
-            with patch('bundle_subchannel_builder.QMessageBox.warning') as warning:
+            with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.warning') as warning:
                 w.on_build_multiblock_mesh()
                 warning.assert_called_once()
             self.assertFalse(w.can_export_mesh())

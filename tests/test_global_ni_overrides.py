@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 class GlobalNiTests(unittest.TestCase):
     @classmethod
@@ -27,7 +27,7 @@ class GlobalNiTests(unittest.TestCase):
         self.assertEqual(w.block_custom_configs[gid].ni,12)
         self.assertEqual(w.template_configs[tid].h1,3e-6)
         self.assertEqual(w.block_custom_configs[gid].h1,4e-6)
-        with patch('bundle_subchannel_builder.QMessageBox.critical') as error:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QMessageBox.critical') as error:
             w.on_build_multiblock_mesh();error.assert_not_called()
         self.assertTrue(w.can_export_mesh())
         self.assertTrue(all(x.shape[0]==12 for x,y in w.current_mesh_result.blocks))

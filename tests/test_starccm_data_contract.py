@@ -5,10 +5,10 @@ import sys
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from mesh_core import MeshParams, generate_mesh
-from yplus_calculator import calculate_yplus_and_step, export_yplus_data
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.meshing.mesh_core import MeshParams, generate_mesh
+from meshbuilder.physics.yplus_calculator import calculate_yplus_and_step, export_yplus_data
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 class ExportDataTests(unittest.TestCase):
     def test_real_calculator_reaches_macro_and_preview(self):

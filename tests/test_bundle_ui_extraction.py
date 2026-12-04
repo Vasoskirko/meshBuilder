@@ -50,15 +50,15 @@ class BundleUiExtractionTests(unittest.TestCase):
         self.assertEqual(ast.dump(expected, include_attributes=False), ast.dump(actual, include_attributes=False))
 
     def test_legacy_import_exposes_inherited_methods(self):
-        from bundle_subchannel_builder import BundleBuilderWindow
-        from bundle_builder_ui import BundleBuilderUiMixin
+        from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+        from meshbuilder.bundle.bundle_builder_ui import BundleBuilderUiMixin
         self.assertTrue(issubclass(BundleBuilderWindow, BundleBuilderUiMixin))
         for name in MOVED:
             self.assertIs(getattr(BundleBuilderWindow, name), getattr(BundleBuilderUiMixin, name))
 
     def test_window_constructs_offscreen(self):
         from PySide6.QtWidgets import QApplication
-        from bundle_subchannel_builder import BundleBuilderWindow
+        from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
         app = QApplication.instance() or QApplication([])
         window = BundleBuilderWindow()
         try:

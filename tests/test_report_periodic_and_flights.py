@@ -4,9 +4,9 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path
 from copy import deepcopy
 import test_compact_star_export as fixture
-from starccm_time_schedule import schedule
-from starccm_report_support import REPORT_SUPPORT
-from starccm_physics_support import PHYSICS_SUPPORT
+from meshbuilder.starccm.starccm_time_schedule import schedule
+from meshbuilder.starccm.starccm_report_support import REPORT_SUPPORT
+from meshbuilder.starccm.starccm_physics_support import PHYSICS_SUPPORT
 
 class ReportPlanningTests(unittest.TestCase):
     @classmethod

@@ -10,7 +10,7 @@ import time
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
 
 
 def main():

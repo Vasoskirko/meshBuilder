@@ -3,11 +3,11 @@ import unittest,tempfile
 from dataclasses import replace,asdict
 from pathlib import Path
 import numpy as np
-from mesh_core import MeshParams,generate_mesh,GeometryParams,WallLayerParams
-from mesh_azimuth import nodes,LAWS,FOCI,FIELDS
-from bundle_geometry import BundleModel
-from mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
-from mesh_interface_diagnostics import require_star_conformity
+from meshbuilder.meshing.mesh_core import MeshParams,generate_mesh,GeometryParams,WallLayerParams
+from meshbuilder.meshing.mesh_azimuth import nodes,LAWS,FOCI,FIELDS
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model,fill_subchannel_core
+from meshbuilder.meshing.mesh_interface_diagnostics import require_star_conformity
 
 
 class ManualAzimuthTests(unittest.TestCase):
@@ -67,17 +67,17 @@ class ManualAzimuthTests(unittest.TestCase):
                         self.assertLess(float(cKDTree(all_nodes).query(wall_nodes)[0].max()),2e-15)
 
     def test_old_bundle_parameters_default_to_uniform_and_roundtrip_new_values(self):
-        from bundle_project import params
+        from meshbuilder.bundle.bundle_project import params
         old=asdict(self.params())
         for name in FIELDS:old.pop(name)
         self.assertEqual(params(old).azimuth_law,'uniform')
         requested=self.params(azimuth_law='power',azimuth_focus='center',azimuth_strength=1.8)
         self.assertEqual(params(asdict(requested)),requested)
-        from mesh_io import save_configuration,load_configuration
+        from meshbuilder.meshing.mesh_io import save_configuration,load_configuration
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'mesh.json';save_configuration(requested,'мм','мкм',file)
             self.assertEqual(load_configuration(file)[0],requested)
-        from mesh_project import MeshProject,project_to_dict,project_from_dict
+        from meshbuilder.meshing.mesh_project import MeshProject,project_to_dict,project_from_dict
         self.assertEqual(project_from_dict(project_to_dict(MeshProject(requested,build_target="layer_only"))).project.params,requested)
 
     def test_adjacent_mixed_rods_and_plot3d_export_keep_shared_nodes(self):
@@ -91,7 +91,7 @@ class ManualAzimuthTests(unittest.TestCase):
         p=self.params(ni=11,azimuth_law='geometric',azimuth_focus='gap',azimuth_strength=1.1)
         layer=build_mesh_from_bundle_model(m,p);full=fill_subchannel_core(layer,m,core_mode='fixed_count',core_layers=8)
         self.assertFalse(full.diagnostics['interface_problems']);require_star_conformity(full)
-        from mesh_subchannel import export_subchannel_plot3d
+        from meshbuilder.meshing.mesh_subchannel import export_subchannel_plot3d
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'graded.xyz';export_subchannel_plot3d(full,file)
             header=file.read_text().splitlines();self.assertEqual(int(header[0]),len(full.blocks))

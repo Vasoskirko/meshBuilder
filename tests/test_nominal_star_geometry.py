@@ -7,12 +7,12 @@ import unittest
 
 from shapely.geometry import Polygon
 
-from bundle_geometry import BundleModel
-from mesh_core import MeshParams, generate_mesh
-from starccm_export_profile import load_profile, save_profile, validate_options
-from starccm_flow_defaults import calculator_mass_flow
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_surface_catalog import surface_catalog
+from meshbuilder.bundle.bundle_geometry import BundleModel
+from meshbuilder.meshing.mesh_core import MeshParams, generate_mesh
+from meshbuilder.starccm.starccm_export_profile import load_profile, save_profile, validate_options
+from meshbuilder.starccm.starccm_flow_defaults import calculator_mass_flow
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_surface_catalog import surface_catalog
 import test_corner_mesh
 
 

@@ -18,7 +18,7 @@ All six HelpDialog methods and all three HydraulicsTableDialog methods were loca
 
 At 7917b848c4a64ffd67351de1cf4052e24507fb77, the supplied CI log shows 14 test methods: 12 passed, one failed on overwritten identical output paths, and one errored on an uncaught synthetic Java-generator exception.
 
-Commit c336b31ded284cac8ea396c6bb72429bde12893e changes only starccm_export_dialog.py: output-path collision checks precede export, and Java-generation exceptions produce an error message and return without accepting the dialog. The message explicitly states that XYZ has already been exported. Tests were not weakened.
+Commit c336b31ded284cac8ea396c6bb72429bde12893e changes only meshbuilder/starccm/starccm_export_dialog.py: output-path collision checks precede export, and Java-generation exceptions produce an error message and return without accepting the dialog. The message explicitly states that XYZ has already been exported. Tests were not weakened.
 
 Both tests checks and both compare checks reported success for that PR head. Evidence: https://github.com/Vasoskirko/meshBuilder/actions/runs/44081433914/job/134032733095 and https://github.com/Vasoskirko/meshBuilder/actions/runs/44081433702/job/134032730439 . The compare job succeeding means report generation succeeded, not that all differences are safe.
 

@@ -65,14 +65,14 @@ class EditorAuditTests(unittest.TestCase):
     def test_direct_export_detects_uncommitted_wall_and_local_core_drafts(self):
         w=self.window();p=w.mesh_subpanel;w.on_build_multiblock_mesh()
         p.fields['h1'].setText('7')
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
             w.on_export_plot3d();chooser.assert_not_called()
         self.assertFalse(w.can_export_mesh())
         w=self.window(wall=True);p=w.mesh_subpanel
         w.on_build_layer_only();p.combo_core_mode.setCurrentIndex(p.combo_core_mode.findData('fixed_count'))
         w.on_fill_core_clicked();layer=w.current_layer_result
         self.select(p,[1]);p.fields['core_layers'].lineEdit().setText('7')
-        with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
+        with patch('meshbuilder.bundle.bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
             w.on_export_plot3d();chooser.assert_not_called()
         self.assertIs(w.current_layer_result,layer)
         self.assertFalse(w.can_export_mesh())

@@ -6,9 +6,9 @@ from dataclasses import replace
 from unittest.mock import patch
 import numpy as np
 from PySide6.QtWidgets import QApplication,QMessageBox
-from bundle_subchannel_builder import BundleBuilderWindow
-from bundle_partition_preview import outlines
-from mesh_subchannel import build_mesh_from_bundle_model
+from meshbuilder.bundle.bundle_subchannel_builder import BundleBuilderWindow
+from meshbuilder.bundle.bundle_partition_preview import outlines
+from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
 
 
 class PartitionPreviewTests(unittest.TestCase):

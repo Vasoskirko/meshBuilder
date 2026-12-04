@@ -4,10 +4,10 @@ from pathlib import Path
 from copy import deepcopy
 import test_unified_tdc as fixture
 from test_unified_tdc import enable_tdc
-from starccm_tdc_export import render_legacy_template
-from starccm_macro_generator import generate_starccm_java_macro
-from starccm_point_probes import locations
-from starccm_export_profile import validate_options
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template
+from meshbuilder.starccm.starccm_macro_generator import generate_starccm_java_macro
+from meshbuilder.starccm.starccm_point_probes import locations
+from meshbuilder.starccm.starccm_export_profile import validate_options
 
 class DiagnosticsRevisionTests(unittest.TestCase):
     @classmethod
@@ -62,7 +62,7 @@ class DiagnosticsRevisionTests(unittest.TestCase):
 
     def test_pointpart_recorded_api_reuses_existing_probe(self):
         import test_tmc_hybrid as jt
-        from starccm_point_probes import SUPPORT
+        from meshbuilder.starccm.starccm_point_probes import SUPPORT
         command,java=jt.compiler()
         if command is None:self.skipTest('JDK unavailable; recorder contract is not Siemens SDK')
         source=r'''import java.util.*;

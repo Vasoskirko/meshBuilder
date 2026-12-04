@@ -4,9 +4,9 @@ from pathlib import Path
 os.environ['QT_QPA_PLATFORM']='offscreen'
 import test_compact_star_export as fixture
 from test_unified_tdc import enable_tdc
-from starccm_tdc_plan import build_plan
-from starccm_tdc_export import render_legacy_template,replace_method
-from starccm_tdc_components import KEYS
+from meshbuilder.starccm.tdc.starccm_tdc_plan import build_plan
+from meshbuilder.starccm.tdc.starccm_tdc_export import render_legacy_template,replace_method
+from meshbuilder.starccm.tdc.starccm_tdc_components import KEYS
 
 
 class ComponentTests(unittest.TestCase):

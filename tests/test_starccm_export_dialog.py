@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication
-from starccm_export_dialog import StarCcmExportDialog
+from meshbuilder.starccm.starccm_export_dialog import StarCcmExportDialog
 
 
 class ExportDialogTests(unittest.TestCase):
@@ -35,7 +35,7 @@ class ExportDialogTests(unittest.TestCase):
         def export(result, path, **kwargs):
             Path(path).write_text('XYZ sentinel', encoding='utf-8')
 
-        with patch('starccm_export_dialog.QFileDialog.getSaveFileName', return_value=(selected, '')), patch('mesh_subchannel.export_subchannel_plot3d', side_effect=export) as exporter, patch('starccm_macro_generator.generate_starccm_java_macro', return_value='JAVA sentinel', side_effect=generator_error) as generator, patch('starccm_export_dialog.QMessageBox.critical') as critical, patch('starccm_export_dialog.QMessageBox.warning') as warning, patch('starccm_export_dialog.QMessageBox.information') as information, patch.object(self.dialog, 'accept') as accepted:
+        with patch('meshbuilder.starccm.starccm_export_dialog.QFileDialog.getSaveFileName', return_value=(selected, '')), patch('meshbuilder.meshing.mesh_subchannel.export_subchannel_plot3d', side_effect=export) as exporter, patch('meshbuilder.starccm.starccm_macro_generator.generate_starccm_java_macro', return_value='JAVA sentinel', side_effect=generator_error) as generator, patch('meshbuilder.starccm.starccm_export_dialog.QMessageBox.critical') as critical, patch('meshbuilder.starccm.starccm_export_dialog.QMessageBox.warning') as warning, patch('meshbuilder.starccm.starccm_export_dialog.QMessageBox.information') as information, patch.object(self.dialog, 'accept') as accepted:
             self.dialog.generate_and_save()
             return exporter, generator, critical, warning, information, accepted
 

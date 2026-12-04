@@ -1,7 +1,7 @@
 """Geometry-only medial curves for the common shell-subchannel mesh engine."""
 from functools import lru_cache
 import numpy as np
-from mesh_azimuth import parameter
+from meshbuilder.meshing.mesh_azimuth import parameter
 from scipy.optimize import root, brentq
 
 DEFAULTS = dict(partition='current', corner_divisions=1)

@@ -3,10 +3,10 @@ import json,re,subprocess,tempfile,unittest
 from copy import deepcopy
 from pathlib import Path
 import test_unified_tdc as fixture
-from starccm_tdc_export import replace_method
-from starccm_tdc_names import public_names
-from starccm_tdc_native import render_native_controller
-from starccm_tdc_statistics import scalar_signals
+from meshbuilder.starccm.tdc.starccm_tdc_export import replace_method
+from meshbuilder.starccm.tdc.starccm_tdc_names import public_names
+from meshbuilder.starccm.tdc.starccm_tdc_native import render_native_controller
+from meshbuilder.starccm.tdc.starccm_tdc_statistics import scalar_signals
 
 
 class PublicNamesTests(unittest.TestCase):

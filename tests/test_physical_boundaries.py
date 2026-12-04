@@ -1,12 +1,12 @@
 import unittest
 from dataclasses import replace
 import numpy as np
-from bundle_geometry import BundleModel
+from meshbuilder.bundle.bundle_geometry import BundleModel
 from meshbuilder.geometry.peripheral_mesh import build_peripheral_layered_preview
-from mesh_composite_export import prepare_composite_export
-from mesh_topology import BlockInterface
-from mesh_interface_diagnostics import face_nodes
-from starccm_physical_boundaries import with_physical_boundaries
+from meshbuilder.meshing.mesh_composite_export import prepare_composite_export
+from meshbuilder.meshing.mesh_topology import BlockInterface
+from meshbuilder.meshing.mesh_interface_diagnostics import face_nodes
+from meshbuilder.starccm.starccm_physical_boundaries import with_physical_boundaries
 
 FACES=('i_min','i_max','j_min','j_max')
 
@@ -55,9 +55,9 @@ class PhysicalBoundaryTests(unittest.TestCase):
     def test_cross_source_contacts_stay_separate_from_physical_external_walls(self):
         import json,tempfile
         from pathlib import Path
-        from mesh_core import MeshParams
-        from mesh_subchannel import build_mesh_from_bundle_model
-        from mesh_composite_export import export_composite_plot3d
+        from meshbuilder.meshing.mesh_core import MeshParams
+        from meshbuilder.meshing.mesh_subchannel import build_mesh_from_bundle_model
+        from meshbuilder.meshing.mesh_composite_export import export_composite_plot3d
         model=BundleModel()
         interior=[k for k,s in model.subchannels.items() if s.sub_type=='interior']
         first=interior[0];second=next(k for k in interior[1:] if len(set(model.subchannels[first].rod_ids)&set(model.subchannels[k].rod_ids))==2)
