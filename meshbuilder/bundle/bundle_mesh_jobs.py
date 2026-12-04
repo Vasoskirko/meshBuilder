@@ -25,7 +25,10 @@ class MeshWorker(QObject):
 
 class MeshJobController(QObject):
     """Real QObject receiver: mixin slots alone do not guarantee Qt affinity."""
-    def __init__(self,owner):super().__init__(owner);self.owner=owner
+    def __init__(self,owner):
+        super().__init__(owner);self.owner=owner
+        self.join_timer=QTimer(self);self.join_timer.setSingleShot(True);self.join_timer.setInterval(10)
+        self.join_timer.timeout.connect(self.complete)
     @Slot(int,str)
     def progress(self,value,text):self.owner._mesh_job_progress(value,text)
     @Slot(object)
@@ -33,8 +36,13 @@ class MeshJobController(QObject):
     @Slot()
     def complete(self):
         owner=self.owner
-        owner._mesh_thread.wait()  # finished signal can precede TLS cleanup
+        thread=owner._mesh_thread
+        # finished can precede TLS cleanup. Never block the GUI while another
+        # thread may still need Python/Qt cleanup; retain QThread until joined.
+        if not thread.wait(0):
+            self.join_timer.start();return
         owner._mesh_job_finished()
+        thread.deleteLater()
         owner._mesh_controller=None
         self.owner=None
         self.deleteLater()
@@ -68,7 +76,6 @@ class BundleMeshJobsMixin:
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(controller.complete,Qt.QueuedConnection)
-        thread.finished.connect(thread.deleteLater)
         dialog.canceled.connect(self._cancel_mesh_job)
         self._mesh_stage=title;self._mesh_started=time.monotonic()
         self._mesh_timer=QTimer(self);self._mesh_timer.setInterval(250)

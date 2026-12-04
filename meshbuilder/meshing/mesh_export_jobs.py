@@ -46,6 +46,8 @@ class ExportJob(QObject):
         self.thread.finished.connect(self.complete,Qt.QueuedConnection)
         self.dialog.canceled.connect(self.request_cancel)
         self.timer=QTimer(self);self.timer.setInterval(250);self.timer.timeout.connect(self.tick)
+        self.join_timer=QTimer(self);self.join_timer.setSingleShot(True);self.join_timer.setInterval(10)
+        self.join_timer.timeout.connect(self.complete)
     def start(self):self.timer.start();self.thread.start()
     @Slot()
     def request_cancel(self):self.cancel.set();self.stage='Отмена запрошена; ожидание текущей операции'
@@ -57,7 +59,8 @@ class ExportJob(QObject):
     def receive(self,outcome):self.outcome=outcome
     @Slot()
     def complete(self):
-        self.thread.wait()
+        if not self.thread.wait(0):
+            self.join_timer.start();return
         self.timer.stop();self.dialog.canceled.disconnect(self.request_cancel)
         self.dialog.close();self.dialog.deleteLater()
         owner=self.owner;owner._export_job=None
