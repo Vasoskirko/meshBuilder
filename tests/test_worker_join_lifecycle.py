@@ -24,6 +24,16 @@ class WorkerJoinLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
 
+    def setUp(self):
+        # Earlier GUI tests may leave many deferred widget deletions. Drain them
+        # on the GUI thread before starting a timed asynchronous scenario.
+        self.flush_deletions()
+        self.addCleanup(self.flush_deletions)
+
+    def flush_deletions(self):
+        QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+        self.app.processEvents()
+
     def wait_for(self,predicate):
         deadline=time.monotonic()+3
         while not predicate() and time.monotonic()<deadline:QTest.qWait(10)
