@@ -306,6 +306,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # ГРУППА 4: Выбор метода центрального узла в подканале
         # -------------------------------------------------------------
         grp_center = QGroupBox("Разбиение подканалов · общие настройки", self)
+        self.partition_group = grp_center
         b_center = QVBoxLayout(grp_center)
         b_center.setContentsMargins(8,3,8,6)
         b_center.setSpacing(4)
@@ -339,7 +340,7 @@ class MeshSubpanel(QWidget if HAS_QT else object):
 
         from bundle_wall_topology import install as install_wall_topology
         install_wall_topology(self,b_center)
-        layout.addWidget(grp_center)
+        grp_center.hide()  # Shown beside the physical block tree by the workspace.
 
         # -------------------------------------------------------------
         # ГРУППА 5: Заполнение ядра подканала
@@ -718,6 +719,9 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.update_tree_status()
         from bundle_azimuth_ranges import update
         update(self)
+        if sender is self.combo_center_method:
+            from bundle_wall_topology import preview
+            preview(self)
 
     def update_live_advisor_hint(self):
         try:
