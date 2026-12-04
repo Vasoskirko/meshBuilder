@@ -74,6 +74,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.model = BundleModel(s_flat=65.0, pitch=12.75, d_fuel=9.1, d_guide=12.0, d_instrument=10.3)
 
         self._pan_start = None
+        self._mesh_pan_start = None
         self._custom_limits = None
         self.current_mesh_result = None
         self.current_layer_result = None
@@ -81,6 +82,9 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self._layer_inputs = None
         self._mesh_inputs = None
         self.base_params = mc.MeshParams(law="geometric", mode="first_count", h1=2.5e-6, nj=100)
+        self._default_mesh_params = self.base_params
+        self._mesh_fragments = {}
+        self._mesh_fragment_parameters = {}
         self.template_configs = {}
         self.block_custom_configs = {}
         self._mesh_variant_a=None
@@ -161,17 +165,19 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             visible=core_state(panel) if panel.current_law()=='wall_core' else None
         except ValueError:
             return layer,('invalid_core_draft',)
-        data=visible if panel.scope_mode=='all' and visible is not None else getattr(panel,'_global_core_state',visible)
+        data=getattr(panel,'_global_core_state',visible)
         if data is None:data=core_state(panel)
         def active_core(d):
             keys=('local_core_mode','local_core_transition','local_core_layers','local_core_hermite') if d['local_core_mode']=='fixed_count' else ('local_core_mode','local_core_transition','local_core_growth','local_core_size','local_core_limit')
             return {k:d[k] for k in keys}
         core=(active_core(data),[{k:active_core({n:getattr(v,n) for n in DEFAULTS}) for k,v in mapping.items() if v.local_core_mode!='inherit'} for mapping in (self.template_configs,self.block_custom_configs)]) if any(p.law=='wall_core' for p in [self.base_params,*self.template_configs.values(),*self.block_custom_configs.values()]) else None
-        if core is not None and panel.scope_mode!='all' and visible is not None and (active_core(visible)!=active_core(getattr(panel,'_display_core',visible)) or pending_mixed_fields(panel).intersection(CORE_WIDGETS[k] for k in active_core(visible) if k in CORE_WIDGETS)):
+        if core is not None and visible is not None and (active_core(visible)!=active_core(getattr(panel,'_display_core',visible)) or pending_mixed_fields(panel).intersection(CORE_WIDGETS[k] for k in active_core(visible) if k in CORE_WIDGETS)):
             core=(core,'pending_local_core',active_core(visible))
         return layer, core
 
     def validate_mesh_inputs(self, *args):
+        from bundle_mesh_reset import validate_fragments
+        validate_fragments(self)
         if self._layer_inputs is None and self._mesh_inputs is None:
             return
         try:
@@ -197,6 +203,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.mesh_subpanel.btn_fill_core.setEnabled(self.current_layer_result is not None)
 
     def accept_mesh_inputs(self, result, *, filled=False):
+        self._mesh_fragments = {}
+        self._mesh_fragment_parameters = {}
         layer, core = self.mesh_inputs()
         if not filled:
             self.current_layer_result = result if not result.complete else None
@@ -837,6 +845,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.model=project.model;self.base_params=project.base
             self.template_configs=project.templates;self.block_custom_configs=project.blocks
             self.current_mesh_result=None;self.current_layer_result=None;self.current_quality_report=None
+            self._mesh_fragments={};self._mesh_fragment_parameters={}
             self.clear_mesh_diagnostics()
             self.clear_mesh_variant()
             self._layer_inputs=None;self._mesh_inputs=None;self._mesh_drawn=False
@@ -865,6 +874,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             p.combo_templates.setCurrentIndex(p.combo_templates.findData(view['template']))
             p.combo_blocks.setCurrentIndex(p.combo_blocks.findData(view['block']))
             p.scope_mode=view['scope'];getattr(p,'radio_'+p.scope_mode).setChecked(True)
+            from bundle_mesh_selection import restore_selection
+            restore_selection(p)
             p.load_active_scope_to_ui()
             p.yplus_saved_state=deepcopy(project.data['calculator'])
             self.star_export_options=deepcopy(project.data['export'])
@@ -874,7 +885,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             del blockers
         p.refresh_controls()
         for button in (p.btn_export,p.btn_export_star,p.btn_quality,p.btn_fill_core):button.setEnabled(False)
-        self.clear_ruler();self.ax_mesh.clear();self.canvas_mesh.draw_idle()
+        self.clear_ruler();self.ax_mesh.clear();self.configure_mesh_axes();self.canvas_mesh.draw_idle()
         self.ax_layers.clear();self.canvas_layers.draw_idle();self.table_blocks.setRowCount(0)
         self._custom_limits=None;self.update_inspector();self.on_fit_view();self.rebuild_view()
         self.tabs.setCurrentIndex(view['tab'])
@@ -1227,21 +1238,22 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         widths_um = widths_m * 1e6
         nodes_idx = np.arange(1, widths_um.shape[1] + 1)
 
-        metrics = getattr(res, "block_metrics", [])
-        b_info = f"Блок {block_idx + 1}"
-        if block_idx < len(metrics):
-            m = metrics[block_idx]
-            b_info = f"Блок {m.global_id} ({m.rod_name}, D={m.rod_diameter_mm:.1f} мм, закон: {m.law_display})"
-
-        self.ax_layers.plot(nodes_idx, widths_um[0], "b.-", label="Сечение 1 (к центру O)")
+        inst=self.instances_lookup.get(block_idx+1)
+        internal=inst is not None and self.model.subchannels[inst.subchannel_id].sub_type not in ('peripheral','corner')
+        first_label='У центра подканала' if internal else 'У первого края блока'
+        last_label='У зазора' if internal else 'У второго края блока'
+        self.ax_layers.plot(nodes_idx, widths_um[0], "b.-", label=first_label)
         if widths_um.shape[0] > 1:
             mid_idx = widths_um.shape[0] // 2
-            self.ax_layers.plot(nodes_idx, widths_um[mid_idx], "g.-", label=f"Сечение {mid_idx + 1}")
-            self.ax_layers.plot(nodes_idx, widths_um[-1], "r.-", label="Сечение N (к зазору M)")
+            self.ax_layers.plot(nodes_idx, widths_um[mid_idx], "g.-", label="Посередине блока")
+            self.ax_layers.plot(nodes_idx, widths_um[-1], "r.-", label=last_label)
 
-        self.ax_layers.set_xlabel("Номер ячейки по нормали (j)")
-        self.ax_layers.set_ylabel("Толщина ячейки (мкм)")
-        self.ax_layers.set_title(f"Распределение толщин ячеек по нормали: {b_info}")
+        from matplotlib.ticker import MaxNLocator
+        self.ax_layers.xaxis.set_major_locator(MaxNLocator(integer=True))
+        self.ax_layers.set_xlabel("Номер ячейки от стенки")
+        self.ax_layers.set_ylabel("Размер ячейки, мкм")
+        self.ax_layers.set_title(f"Блок {block_idx+1} · размер ячеек по нормали",fontsize=11)
+        self.ax_layers.set_yscale(self.combo_layer_scale.currentData())
         self.ax_layers.grid(True, alpha=0.3)
         self.ax_layers.legend(fontsize=9)
         self.canvas_layers.draw_idle()
@@ -1263,6 +1275,41 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         self.ax_mesh.set_xlim(xdata - w_new * (1.0 - rel_x), xdata + w_new * rel_x)
         self.ax_mesh.set_ylim(ydata - h_new * (1.0 - rel_y), ydata + h_new * rel_y)
         self.canvas_mesh.draw_idle()
+
+    def on_workspace_tab_changed(self, index):
+        self.mesh_object_panel.setVisible(index > 0)
+        self.mesh_console_panel.setVisible(index > 0)
+        self._mesh_pan_start = None
+
+    def configure_mesh_axes(self):
+        """Use the whole canvas as an equal-scale, frameless workspace."""
+        self.ax_mesh.set_position([0.005, 0.005, 0.99, 0.99])
+        self.ax_mesh.set_aspect('equal', adjustable='datalim')
+        self.ax_mesh.set_axis_off()
+        self.ax_mesh.set_xlabel('')
+        self.ax_mesh.set_ylabel('')
+        self.ax_mesh.set_title('')
+
+    def on_mesh_pan_press(self, event):
+        if event.inaxes is not self.ax_mesh or event.button not in (2, 3):
+            return
+        if getattr(self.toolbar_mesh, 'mode', ''):
+            return
+        self._mesh_pan_start = (event.x, event.y, self.ax_mesh.get_xlim(),
+                                self.ax_mesh.get_ylim(), self.ax_mesh.transData.inverted())
+
+    def on_mesh_pan_motion(self, event):
+        if self._mesh_pan_start is None or event.x is None or event.y is None:
+            return
+        x, y, xlim, ylim, inverse = self._mesh_pan_start
+        delta = inverse.transform((event.x, event.y)) - inverse.transform((x, y))
+        self.ax_mesh.set_xlim(xlim[0] - delta[0], xlim[1] - delta[0])
+        self.ax_mesh.set_ylim(ylim[0] - delta[1], ylim[1] - delta[1])
+        self.canvas_mesh.draw_idle()
+
+    def on_mesh_pan_release(self, event):
+        if event.button in (2, 3):
+            self._mesh_pan_start = None
 
     def on_toggle_ruler(self, checked):
         self.ruler_active = checked
@@ -1288,6 +1335,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_ruler_click(self, event):
         if (
             not self.ruler_active
+            or self._mesh_pan_start is not None
             or event.inaxes != self.ax_mesh
             or event.button != 1
             or event.xdata is None
@@ -1330,6 +1378,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def on_ruler_motion(self, event):
         if (
             not self.ruler_active
+            or self._mesh_pan_start is not None
             or self.ruler_p1 is None
             or event.inaxes != self.ax_mesh
             or event.xdata is None
@@ -1363,6 +1412,8 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
     def redraw_mesh_views(self):
         self.btn_mesh_diagnostic.setEnabled(self.current_mesh_result is not None)
         if self.current_mesh_result is None:
+            from bundle_mesh_reset import draw_fragments
+            draw_fragments(self)
             return
         res = self.current_mesh_result
         prev_xlim = self.ax_mesh.get_xlim() if self._mesh_drawn else None
@@ -1389,7 +1440,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.ax_mesh.add_collection(LineCollection(lines, colors=c, linewidths=0.5, alpha=0.85))
 
             gid = k + 1
-            is_active = gid in self.mesh_subpanel.selected_block_ids() if self.mesh_subpanel.scope_mode=="block" else self.highlighted_block_id == gid
+            is_active = gid in self.mesh_subpanel.selected_block_ids() if self.mesh_subpanel.scope_mode in ('block','template') else self.highlighted_block_id == gid
             is_custom = gid in self.block_custom_configs
             tid = self.get_template_for_block(gid)
             has_tmpl = tid in self.template_configs
@@ -1414,6 +1465,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 ha="center",
                 va="center",
                 bbox=dict(boxstyle="round,pad=0.2", facecolor=badge_col, alpha=0.9, edgecolor=border_col, linewidth=0.8),
+                visible=self.chk_mesh_block_labels.isChecked(),
             )
 
         if prev_xlim is not None and prev_ylim is not None:
@@ -1423,13 +1475,10 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
             self.ax_mesh.autoscale_view()
             self._mesh_drawn = True
 
-        self.ax_mesh.set_aspect("equal", adjustable="box")
-        self.ax_mesh.set_xlabel("X (мм)")
-        self.ax_mesh.set_ylabel("Y (мм)")
-        self.ax_mesh.set_title(f"Сетка выбранной области: {len(res.blocks)} блоков")
+        self.configure_mesh_axes()
         from mesh_interface_overlay import draw_interface_overlay
         draw_interface_overlay(self.ax_mesh,res,
-            selected=bool(self.mesh_subpanel.selected_block_ids()) if self.mesh_subpanel.scope_mode=='block' else self.highlighted_block_id is not None,
+            selected=bool(self.mesh_subpanel.selected_block_ids()) if self.mesh_subpanel.scope_mode in ('block','template') else self.highlighted_block_id is not None,
             custom=bool(self.block_custom_configs))
         self.draw_mesh_diagnostics()
         self.canvas_mesh.draw_idle()
@@ -1448,24 +1497,26 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
         return QMessageBox.question(self,'Проблемы стыков',text,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
 
     def on_select_mesh_block(self,event):
-        if event.inaxes is not self.ax_mesh or event.button!=1 or self.current_mesh_result is None:return
+        if event.inaxes is not self.ax_mesh or event.button!=1:return
         if self.btn_ruler.isChecked() or getattr(self.toolbar_mesh,'mode','') or getattr(self,'_mesh_diagnostic',None):return
         from matplotlib.path import Path
         from PySide6.QtCore import QSignalBlocker
-        for i,(x,y) in enumerate(self.current_mesh_result.blocks):
+        blocks = enumerate(self.current_mesh_result.blocks,1) if self.current_mesh_result is not None else sorted(self._mesh_fragments.items())
+        for gid,(x,y) in blocks:
             outline=np.column_stack((np.r_[x[0],x[1:,-1],x[-1,-2::-1],x[-2:0:-1,0]],np.r_[y[0],y[1:,-1],y[-1,-2::-1],y[-2:0:-1,0]]))*1e3
             if Path(outline).contains_point((event.xdata,event.ydata)):
                 tree=self.mesh_subpanel.tree_blocks
                 with QSignalBlocker(tree):
                     if 'control' not in str(event.key) and 'ctrl' not in str(event.key):tree.clearSelection()
                     for item in tree.findItems('',Qt.MatchContains|Qt.MatchRecursive,0):
-                        if item.data(0,Qt.UserRole)==('block',i+1):item.setSelected(not item.isSelected())
+                        if item.data(0,Qt.UserRole)==('block',gid):item.setSelected(not item.isSelected())
                 from bundle_block_editor import selected
                 selected(self.mesh_subpanel)
                 break
 
     def highlight_mesh_block(self, global_block_id):
         self.highlighted_block_id = global_block_id
+        if global_block_id is not None:self.active_plot_block_idx=max(0,global_block_id-1)
         self.redraw_mesh_views()
 
     def save_quality_report(self, report):

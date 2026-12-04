@@ -17,7 +17,7 @@ def install(panel,layout):
     panel.spin_corner_divisions.setToolTip('Делит участки стержень–оболочка углового подканала. Каждый новый блок получает заданное ni: число ячеек увеличивается. Стыки с соседями и слой сохраняются. Больше блоков не гарантирует лучшее качество.')
     panel.row(layout,'Дробление угловых блоков:',panel.spin_corner_divisions)
     panel.lbl_wall_topology=QLabel(panel);panel.lbl_wall_topology.setWordWrap(True);layout.addWidget(panel.lbl_wall_topology)
-    panel.btn_wall_preview=QPushButton('Предпросмотр разбиения у оболочки',panel)
+    panel.btn_wall_preview=QPushButton('Показать разбиение без сетки',panel)
     panel.btn_wall_preview.clicked.connect(lambda:preview(panel));layout.addWidget(panel.btn_wall_preview)
     panel.combo_wall_partition.currentIndexChanged.connect(lambda:change(panel))
     panel.spin_corner_divisions.valueChanged.connect(lambda:change(panel))
@@ -32,7 +32,7 @@ def sync(panel):
     kinds={panel.parent_window.model.subchannels[sid].sub_type for sid in panel.parent_window.model.selected_subchannels}
     panel.combo_wall_partition.setEnabled(bool(kinds.intersection(('peripheral','corner'))))
     panel.spin_corner_divisions.setEnabled(cfg['partition']=='curved' and 'corner' in kinds)
-    panel.btn_wall_preview.setEnabled(bool(kinds.intersection(('peripheral','corner'))))
+    panel.btn_wall_preview.setEnabled(bool(panel.parent_window.model.selected_subchannels))
     panel.lbl_wall_topology.setText('Общая настройка для подканалов у оболочки. ×1: угловой 8/10 блоков; ×2: 14/18; ×3: 20/26; ×4: 26/34. Центральный блок не создаётся.' if cfg['partition']=='curved' else 'Текущее разбиение: периферийный 6 блоков, угловой 8 или 10.')
 
 
@@ -79,21 +79,19 @@ def preview(panel):
     # Do not replace an actual, current mesh with a geometry-only diagram.
     if owner.current_mesh_result is not None and owner.can_export_mesh():
         owner.append_mesh_message('Разбиение видно на актуальной построенной сетке.');return
-    from meshbuilder.geometry.peripheral_common import wall_layout,sample_row
+    from bundle_partition_preview import outlines
     try:
-        layouts=[(sid,wall_layout(owner.model,sid)[0]) for sid in sorted(owner.model.selected_subchannels)
-                 if owner.model.subchannels[sid].sub_type in ('peripheral','corner')]
+        layouts=outlines(owner.model,panel.combo_center_method.currentData())
     except ValueError as error:
         QMessageBox.warning(owner,'Предпросмотр разбиения',str(error));return
     ax=owner.ax_mesh;ax.clear();count=0
     for sid,rows in layouts:
-        for row in rows:
-            arc,mid=sample_row(row,49);arc=arc*1000;mid=mid*1000
+        for arc,mid in rows:
+            arc=arc*1000;mid=mid*1000
             ax.plot(arc[:,0],arc[:,1],color='#126878',lw=1.3)
             ax.plot(mid[:,0],mid[:,1],color='#5c4b85',lw=1.)
             for k in (0,-1):ax.plot([arc[k,0],mid[k,0]],[arc[k,1],mid[k,1]],color='#49566a',lw=.8)
         count+=len(rows)
-    ax.set_aspect('equal');ax.set_xlabel('X, мм');ax.set_ylabel('Y, мм')
-    ax.set_title(f'Предпросмотр разбиения у оболочки: {count} блоков · без ячеек')
+    owner.configure_mesh_axes()
+    owner.append_mesh_message(f'Предпросмотр разбиения: {len(layouts)} подканалов, {count} блоков · без ячеек')
     owner._mesh_drawn=False;owner.canvas_mesh.draw_idle()
-    panel.lbl_wall_topology.setText(panel.lbl_wall_topology.text().split('\nВыбрано:')[0]+f'\nВыбрано: {len(layouts)} стеночных подканалов, {count} блоков.')

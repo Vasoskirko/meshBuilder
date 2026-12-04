@@ -30,7 +30,9 @@ def integer(value,label,lo,hi):
 def params(data):
     from bundle_local_core import DEFAULTS
     if not isinstance(data,dict):raise BundleProjectError('Параметры сетки: требуется объект')
-    data=dict(DEFAULTS,**data)
+    from mesh_azimuth import FIELDS
+    azimuth_defaults={name:getattr(MeshParams(),name) for name in FIELDS}
+    data=dict(azimuth_defaults,**dict(DEFAULTS,**data))
     defaults=asdict(MeshParams());keys(data,defaults,'Параметры сетки')
     for k,v in data.items():
         if type(defaults[k]) is float:
@@ -196,7 +198,7 @@ def capture_project(owner):
     core.update(mode=p.combo_core_mode.currentData(),mesh_lines=bool(p.combo_mesh_lines.currentData()),
         core_lines=bool(p.combo_core_lines.currentData()) if p.combo_core_mode.currentData()=='fixed_count' else bool(getattr(p,'_fixed_core_line_index',0)),
         center=p.combo_center_method.currentData(),unit=p.cell_unit)
-    if p.scope_mode!='all' and hasattr(p,'_global_core_state'):
+    if hasattr(p,'_global_core_state'):
         from bundle_block_editor import CORE_WIDGETS
         global_core=p._global_core_state
         for local,key in CORE_WIDGETS.items():core[key]=global_core[local]

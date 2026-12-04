@@ -1,5 +1,6 @@
 """Peripheral bases and corner remainders; normal laws use the common mesh engine."""
 from functools import lru_cache
+from mesh_azimuth import parameter
 import numpy as np
 from .peripheral_six import _geometry, _select_center
 
@@ -41,17 +42,18 @@ def _peripheral_rows(model,sid):
     rows=[]
     for i,(origin,r,lo,hi,start,stop) in enumerate(specs):
         if origin is None:
-            def sample(n,lo=lo.copy(),hi=hi.copy()):return world(lo+np.linspace(0,1,n)[:,None]*(hi-lo))
+            def sample(n,lo=lo.copy(),hi=hi.copy()):return world(lo+parameter(n)[:,None]*(hi-lo))
             rod_id=-1
         else:
             def sample(n,origin=origin.copy(),r=r,lo=lo,hi=hi):
-                theta=np.linspace(lo,hi,n)
+                theta=np.linspace(lo,hi,n) if np.ndim(n)==0 else lo+(hi-lo)*parameter(n)
                 return world(origin+r*np.column_stack((np.cos(theta),np.sin(theta))))
             rod_id=rods[0 if i<2 else 1].rod_id
         arc=sample(3);opposite=world(np.asarray([start,stop]));v=arc[1]-arc[0];d=opposite[0]-arc[0]
         reverse=bool(v[0]*d[1]-v[1]*d[0]<0)
         rows.append(dict(sample=sample,opposite=opposite[::-1] if reverse else opposite,
-                         reverse=reverse,rod_id=rod_id,wall_side=sub.wall_side))
+                         reverse=reverse,rod_id=rod_id,wall_side=sub.wall_side,
+                         azimuth_reversed=bool(np.linalg.norm(start-centre)>np.linalg.norm(stop-centre))))
     return rows,world(centre)
 
 
@@ -63,7 +65,7 @@ def generate_wall_subchannel(model,sid,params,auto_fill_core=False,hermite_tfi=F
     if len(params)!=len(rows):raise ValueError('Число наборов параметров не соответствует стеночным блокам.')
     blocks=[];widths=[];actual=[];geometry=[];reference=[]
     for row,p in zip(rows,params):
-        p.validate();arc,opposite=sample_row(row,p.ni)
+        p.validate();arc,opposite=sample_row(row,p.ni,p)
         ref,opposite_ref=sample_row(row,3)
         if p.law=='wall_core':
             from mesh_core import layer_distribution
@@ -105,7 +107,18 @@ def attach_physical_plan(result,model):
     return replace(result,blocks=list(plan.blocks),physical_plan=plan)
 
 
-def sample_row(row,n):
+def sample_row(row,n,p=None):
+    if p is not None and p.azimuth_law!='uniform':
+        from mesh_azimuth import nodes
+        u=nodes(p,n)
+        if row.get('azimuth_reversed',False):u=1-u[::-1]
+        arc=row['sample'](u)
+        if row['reverse']:arc=arc[::-1]
+        if 'opposite_sample' in row:opposite=row['opposite_sample'](u)
+        else:
+            v=1-u[::-1] if row['reverse'] else u
+            opposite=row['opposite'][0]+v[:,None]*(row['opposite'][1]-row['opposite'][0])
+        return arc,opposite
     arc=row['sample'](n)
     if row['reverse']:arc=arc[::-1]
     opposite=row['opposite_sample'](n) if 'opposite_sample' in row else np.linspace(row['opposite'][0],row['opposite'][1],n)
@@ -140,10 +153,10 @@ def _current_wall_layout(model,sid):
         delta=float(np.arctan2(np.sin(theta1-theta0),np.cos(theta1-theta0)))
         if abs(delta)<1e-8 or abs(delta)>=np.pi/2:raise ValueError('Недопустимый угловой остаток.')
         def circle(n,origin=origin.copy(),radius=radius,theta0=theta0,delta=delta):
-            theta=theta0+np.linspace(0,1,n)*delta
+            theta=theta0+parameter(n)*delta
             return origin+radius*np.column_stack((np.cos(theta),np.sin(theta)))
         def shell(n,endpoint=endpoint.copy(),projected=projected.copy()):
-            return np.linspace(endpoint,projected,n)
+            return np.linspace(endpoint,projected,n) if np.ndim(n)==0 else endpoint+parameter(n)[:,None]*(projected-endpoint)
         def middle(n,circle=circle,shell=shell):return (circle(n)+shell(n))/2
         for sample,rid in ((circle,rod.rod_id),(shell,-1)):
             arc=sample(3);opp=middle(3);v=arc[1]-arc[0];d=opp[0]-arc[0]

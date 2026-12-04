@@ -34,7 +34,7 @@ class PeripheralGuiTests(unittest.TestCase):
         w,p=self.window();self.build(w)
         self.assertEqual(w.left_stack.currentIndex(),1);self.assertFalse(hasattr(w,'peripheral_panel'))
         self.assertEqual(p.combo_templates.count(),3);self.assertEqual(w.table_blocks.rowCount(),6)
-        self.assertIn('оболочки',p.lbl_azimuth_step.text());self.assertNotIn('60°',p.lbl_azimuth_step.text())
+        self.assertIn('На стенке канала',p.lbl_azimuth_step.text());self.assertNotIn('60°',p.lbl_azimuth_step.text())
         p.fields['ni'].setValue(11);self.assertFalse(w.can_export_mesh())
         with patch('bundle_subchannel_builder.QFileDialog.getSaveFileName') as chooser:
             w.on_export_plot3d();w.on_export_starccm_dialog();chooser.assert_not_called()

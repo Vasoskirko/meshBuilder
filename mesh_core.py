@@ -111,9 +111,11 @@ def generate_mesh(p):
     a, b = np.array([0.0, 0.0]), np.array([p.pitch, 0.0])
     c = np.array([p.pitch / 2, p.pitch * np.sqrt(3) / 2])
     o, m = (a + b + c) / 3, (a + b) / 2
-    theta = np.linspace(np.arctan2(o[1], o[0]), 0, p.ni)
+    from mesh_azimuth import nodes as azimuth_nodes
+    u=azimuth_nodes(p)
+    theta = np.linspace(np.arctan2(o[1], o[0]), 0, p.ni) if p.azimuth_law=='uniform' else np.arctan2(o[1],o[0])*(1-u)
     arc = p.d_rod / 2 * np.column_stack((np.cos(theta), np.sin(theta)))
-    opposite = o + np.linspace(0, 1, p.ni)[:, None] * (m - o)
+    opposite = o + u[:, None] * (m - o)
     reference = arc[:, None, :] + np.array([0.0, 1.0])[None, :, None] * (opposite - arc)[:, None, :]
     layer = p.law == "wall_core"
     if layer:

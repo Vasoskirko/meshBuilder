@@ -10,11 +10,17 @@ CORE_WIDGETS=dict(local_core_growth='core_growth',local_core_size='core_max_size
 
 def targets(panel):
     if panel.scope_mode!='block':return []
-    ids=[]
-    for item in panel.tree_blocks.selectedItems():
-        data=item.data(0,Qt.UserRole)
-        if data and data[0]=='block':ids.append(data[1])
-    return sorted(set(ids)) or ([panel.combo_blocks.currentData()] if panel.combo_blocks.currentData() is not None else [])
+    ids=targets_for_tree(panel)
+    return ids or ([panel.combo_blocks.currentData()] if panel.combo_blocks.currentData() is not None else [])
+
+
+def display_targets(panel):
+    if panel.scope_mode == 'all':
+        return sorted(panel.parent_window.instances_lookup)
+    if panel.scope_mode == 'template':
+        tid = panel.combo_templates.currentData()
+        return sorted(gid for gid, inst in panel.parent_window.instances_lookup.items() if inst.template_id == tid)
+    return targets(panel)
 
 
 def effective(panel,gid):
@@ -40,20 +46,28 @@ def save(panel,explicit=()):
     p=panel.read_params();panel.sync_global_axial(p);w=panel.parent_window
     baseline=getattr(panel,'_display_params',p)
     changed={k:v for k,v in asdict(p).items() if v!=getattr(baseline,k) or k in explicit}
-    from mesh_project import merge_project_inputs
-    if panel.scope_mode=='all':w.base_params=merge_project_inputs(w.base_params,p)
+    # Height edits are global, even when a subchannel or block is selected.
+    for key in ('z_len','nz'):changed.pop(key,None)
+    if panel.scope_mode=='all':
+        w.base_params=replace(w.base_params,**changed)
+        for mapping in (w.template_configs,w.block_custom_configs):
+            for key,old in list(mapping.items()):mapping[key]=replace(old,**changed)
     elif panel.scope_mode=='template':
         tid=panel.combo_templates.currentData()
-        if tid is not None and (changed or tid in w.template_configs):w.template_configs[tid]=merge_project_inputs(w.template_configs.get(tid,w.base_params),p)
+        if tid is not None and (changed or tid in w.template_configs):
+            w.template_configs[tid]=replace(w.template_configs.get(tid,w.base_params),**changed)
+            for gid in display_targets(panel):
+                if gid in w.block_custom_configs:w.block_custom_configs[gid]=replace(w.block_custom_configs[gid],**changed)
     else:
         for gid in targets(panel):
             old=effective(panel,gid)
-            # For a single editor commit retain the same semantics; batch only
-            # patches changed fields, preserving each block's other settings.
-            value=replace(old,**changed) if len(targets(panel))>1 else merge_project_inputs(old,p)
+            # Single and batch edits both patch only intentional changes. In
+            # particular, committing a core edit must not normalize wall data.
+            value=replace(old,**changed)
             if changed or gid in w.block_custom_configs:w.block_custom_configs[gid]=value
     panel._display_params=p
-    panel._loaded_params=w.base_params if panel.scope_mode=='all' else w.template_configs.get(panel.combo_templates.currentData(),w.base_params) if panel.scope_mode=='template' else effective(panel,targets(panel)[0]) if targets(panel) else p
+    ids=display_targets(panel)
+    panel._loaded_params=effective(panel,ids[0]) if ids else w.base_params
 
 
 def core_state(panel):
@@ -75,10 +89,25 @@ def save_core(panel,explicit=()):
     explicit=set(explicit)|{key for key,widget in CORE_WIDGETS.items() if widget in pending}
     data=core_state(panel);w=panel.parent_window
     if panel.scope_mode!='all' and not explicit and data==getattr(panel,'_display_core',data):return
-    if panel.scope_mode=='all':panel._global_core_state=data
+    previous=getattr(panel,'_display_core',data)
+    patch={k:v for k,v in data.items() if v!=previous.get(k) or k in explicit}
+    if panel.scope_mode=='all':
+        state=dict(getattr(panel,'_global_core_state',data));state.update(patch)
+        panel._global_core_state=state
+        for mapping in (w.template_configs,w.block_custom_configs):
+            for key,old in list(mapping.items()):
+                if old.local_core_mode!='inherit':mapping[key]=replace(old,**patch)
     elif panel.scope_mode=='template':
         tid=panel.combo_templates.currentData()
-        if tid is not None:w.template_configs[tid]=replace(w.template_configs.get(tid,w.base_params),**data)
+        if tid is not None:
+            old=w.template_configs.get(tid,w.base_params)
+            inherited=effective_core(panel,display_targets(panel)[0]) if display_targets(panel) else data
+            settings={k:getattr(old,k) for k in DEFAULTS} if old.local_core_mode!='inherit' else dict(inherited)
+            settings.update(patch)
+            w.template_configs[tid]=replace(old,**settings)
+            for gid in display_targets(panel):
+                if gid in w.block_custom_configs and w.block_custom_configs[gid].local_core_mode!='inherit':
+                    w.block_custom_configs[gid]=replace(w.block_custom_configs[gid],**patch)
     else:
         previous=getattr(panel,'_display_core',data)
         patch={k:v for k,v in data.items() if v!=previous.get(k) or k in explicit}
@@ -88,15 +117,16 @@ def save_core(panel,explicit=()):
             settings={k:inherited[k] for k in DEFAULTS};settings.update(patch)
             if patch:w.block_custom_configs[gid]=replace(old,**settings)
     panel._display_core=data
-    if panel.scope_mode=='block' and targets(panel):panel._loaded_params=effective(panel,targets(panel)[0])
-    elif panel.scope_mode=='template':panel._loaded_params=w.template_configs.get(panel.combo_templates.currentData(),w.base_params)
+    ids=display_targets(panel)
+    panel._loaded_params=effective(panel,ids[0]) if ids else w.base_params
     if hasattr(panel,'_display_params'):
         panel._display_params=replace(panel._display_params,**{k:getattr(panel._loaded_params,k) for k in DEFAULTS})
 
 
 def load_core(panel,p):
     if not hasattr(panel,'_global_core_state'):panel._global_core_state=core_state(panel)
-    data=effective_core(panel,targets(panel)[0]) if panel.scope_mode=='block' and targets(panel) else panel._global_core_state if p.local_core_mode=='inherit' else {k:getattr(p,k) for k in DEFAULTS}
+    ids=display_targets(panel)
+    data=effective_core(panel,ids[0]) if ids else panel._global_core_state if p.local_core_mode=='inherit' else {k:getattr(p,k) for k in DEFAULTS}
     before=panel.updating;panel.updating=True
     try:
         for k,v in CORE_WIDGETS.items():panel.fields[v].setValue(data[k])
@@ -107,20 +137,13 @@ def load_core(panel,p):
 
 
 def selected(panel):
-    if panel.updating:return
-    ids=targets_for_tree(panel)
-    if not ids:return
-    blockers=[QSignalBlocker(panel.radio_block),QSignalBlocker(panel.radio_all),QSignalBlocker(panel.radio_template),QSignalBlocker(panel.combo_blocks)]
-    panel.scope_mode='block';panel.radio_block.setChecked(True)
-    panel.combo_blocks.setCurrentIndex(panel.combo_blocks.findData(ids[0]))
-    del blockers
-    panel.load_active_scope_to_ui()
-    panel.parent_window.highlight_mesh_block(ids[0])
+    from bundle_mesh_selection import select_tree
+    select_tree(panel)
 
 
 def targets_for_tree(panel):
-    return sorted({item.data(0,Qt.UserRole)[1] for item in panel.tree_blocks.selectedItems()
-                   if item.data(0,Qt.UserRole) and item.data(0,Qt.UserRole)[0]=='block'})
+    from bundle_mesh_selection import selected_ids
+    return selected_ids(panel)
 
 
 def mixed_description(panel):
@@ -128,15 +151,17 @@ def mixed_description(panel):
     if len(ids)<2:return ''
     values=[asdict(effective(panel,gid)) for gid in ids]
     names=dict(ni='ni',nj='число ячеек по нормали',h1='первый шаг',hmax='предельный шаг',law='закон',mode='способ задания',shape='параметр роста',wall_layers='слои призмы',layer_thickness='толщина слоя',layer_growth='рост слоя',local_core_mode='режим ядра',local_core_layers='слои ядра',local_core_transition='переход в ядро',local_core_growth='рост ядра',local_core_size='шаг ядра')
+    names.update(azimuth_law='азимутальный закон',azimuth_focus='направление сгущения',azimuth_strength='азимутальный параметр')
     mixed=[label for k,label in names.items() if any(v[k]!=values[0][k] for v in values[1:])]
     return f'Выбрано блоков: {len(ids)}. Меняются только отредактированные поля. '+('Разные значения: '+', '.join(mixed) if mixed else 'Значения одинаковы.')
 
 
 def show_mixed_fields(panel):
-    ids=targets(panel)
+    ids=display_targets(panel)
     fields={'ni':'ni','nj':'layers','h1':'h1','hmax':'hmax','wall_layers':'layer_cells',
             'layer_thickness':'layer_thickness','layer_growth':'layer_growth'}
     fields.update(CORE_WIDGETS)
+    fields.update(shape='growth_limit',azimuth_strength='azimuth_strength')
     configs=[]
     for gid in ids:
         p=effective(panel,gid);data=asdict(p)
@@ -157,10 +182,21 @@ def show_mixed_fields(panel):
         with QSignalBlocker(w):
             if hasattr(w,'setMixed'):w.setMixed()
             else:edit.setText('Разные значения')
+    combos={panel.law:lambda p:'hyperbolic' if p['law'] in ('tanh','sinh') else p['law'],
+            panel.hyper_func:lambda p:p['law'] if p['law'] in ('tanh','sinh') else panel.hyper_func.currentData(),
+            panel.goal:lambda p:p['mode'],panel.azimuth.law:lambda p:p['azimuth_law'],
+            panel.azimuth.focus:lambda p:p['azimuth_focus'],
+            panel.combo_core_mode:lambda p:p['local_core_mode'],
+            panel.combo_core_lines:lambda p:p['local_core_hermite']}
+    for combo,value in combos.items():
+        if not hasattr(combo,'setMixed'):continue
+        values=[value(p) for p in configs]
+        if len(values)>1 and any(v!=values[0] for v in values[1:]):combo.setMixed()
+        else:combo.clearMixed()
 
 # Mixed text is a valid display state, not an invalid numeric draft. The stored
 # anchor value remains available until the user enters a replacement.
-from PySide6.QtWidgets import QSpinBox
+from PySide6.QtWidgets import QSpinBox,QComboBox
 from PySide6.QtGui import QValidator
 from number_field import NumberField
 
@@ -200,9 +236,46 @@ class MixedNumberField(NumberField):
         if self.text()!='Разные значения':super()._finish()
 
 
+class AzimuthCellCount(MixedSpinBox):
+    """Display cells while keeping the legacy ni node-count API and projects."""
+    def textFromValue(self,value):
+        return 'Разные значения' if self._mixed else str(value-1)
+    def valueFromText(self,text):
+        if text=='Разные значения':return self.value()
+        value,valid=self.locale().toInt(text)
+        return value+1 if valid else self.value()
+    def validate(self,text,pos):
+        if text=='Разные значения':return QValidator.Acceptable,text,pos
+        from PySide6.QtGui import QIntValidator
+        validator=QIntValidator(self.minimum()-1,self.maximum()-1)
+        validator.setLocale(self.locale())
+        return validator.validate(text,pos)
+
+
+class MixedComboBox(QComboBox):
+    """Show a mixed value without exposing a fake value to the mesh engine."""
+    marker='__mesh_mixed__'
+    def setMixed(self):
+        with QSignalBlocker(self):
+            index=self.findData(self.marker)
+            if self.currentIndex()!=index or index<0:self._mixed_anchor=super().currentData()
+            if index<0:
+                self.addItem('Разные значения',self.marker);index=self.count()-1
+            self.setCurrentIndex(index)
+    def currentData(self,role=Qt.UserRole):
+        data=super().currentData(role)
+        return getattr(self,'_mixed_anchor',None) if role==Qt.UserRole and data==self.marker else data
+    def clearMixed(self):
+        index=self.findData(self.marker)
+        if index>=0:
+            with QSignalBlocker(self):
+                if self.currentIndex()==index:self.setCurrentIndex(self.findData(self._mixed_anchor))
+                self.removeItem(index)
+
+
 def core_build_options(panel):
     """Snapshot global defaults; local overrides are resolved against the result."""
-    data=core_state(panel) if panel.scope_mode=='all' else getattr(panel,'_global_core_state',None)
+    data=getattr(panel,'_global_core_state',None)
     if data is None:data=core_state(panel)
     return dict(core_mode=data['local_core_mode'],growth=data['local_core_growth'],
                 max_size=data['local_core_size'],max_cells=data['local_core_limit'],

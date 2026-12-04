@@ -84,11 +84,14 @@ def project_from_dict(data):
         _keys(data,("format","version","build_target","units","geometry","distribution","core","export"),"project")
         if data["format"]!=FORMAT or type(data["version"]) is not int or data["version"]!=1:raise ProjectError("Неизвестный формат или версия проекта")
         _keys(data["units"],("geometry","cells"),"units");_keys(data["geometry"],GEOMETRY_KEYS,"geometry")
-        _keys(data["distribution"],DISTRIBUTION_KEYS,"distribution");_keys(data["export"],("filename",),"export")
+        from mesh_azimuth import FIELDS
+        if not isinstance(data['distribution'],dict):raise ProjectError('distribution: требуется JSON-объект')
+        distribution={**{k:DEFAULT_PARAMS[k] for k in FIELDS},**data['distribution']}
+        _keys(distribution,DISTRIBUTION_KEYS,"distribution");_keys(data["export"],("filename",),"export")
         core=None
         if data["core"] is not None:
             _keys(data["core"],("growth","max_size","max_cells"),"core");core=ProjectCore(**data["core"])
-        project=MeshProject(_params({**data["geometry"],**data["distribution"],**data["export"]}),core,data["build_target"],data["units"]["geometry"],data["units"]["cells"])
+        project=MeshProject(_params({**data["geometry"],**distribution,**data["export"]}),core,data["build_target"],data["units"]["geometry"],data["units"]["cells"])
         project.validate();return ProjectLoad(project,FORMAT)
     if data.get("module")=="core_fill":raise ProjectError("Это CLI-отчёт .core.json, не проект")
     _keys(data,("version","parameters"),"legacy",("geometry_unit","cell_unit","unit","resolved_parameters"))
@@ -147,7 +150,7 @@ def rebuild_project(project):
 def merge_project_inputs(base,current):
     """Keep unexposed saved fields; always overwrite active GUI inputs."""
     if base is None or (base.law,base.mode)!=(current.law,current.mode):return current
-    keys=list(GEOMETRY_KEYS)+["law","mode"]
+    keys=list(GEOMETRY_KEYS)+["law","mode","azimuth_law","azimuth_focus","azimuth_strength"]
     if current.law=="wall_core":
         keys.append("wall_layers")
         if current.mode != "layer_first_growth":keys.append("layer_thickness")

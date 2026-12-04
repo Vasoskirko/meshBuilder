@@ -41,6 +41,8 @@ class BundleDiagnosticsMixin:
             self.spin_diagnostic_threshold.setValue(spec['default'])
             self.spin_diagnostic_threshold.setSuffix(spec['unit'])
         self.spin_diagnostic_threshold.setToolTip('Выделяются значения '+spec['symbol']+' порога; невалидные ячейки выделяются всегда.')
+        from bundle_mesh_toolbar import METRIC_HELP
+        self.lbl_mesh_metric_help.setText(METRIC_HELP[self.combo_mesh_diagnostic.currentData()])
         self.clear_mesh_diagnostics()
 
     def clear_mesh_diagnostics(self,*args):
@@ -120,13 +122,14 @@ class BundleDiagnosticsMixin:
         if self._project_busy():return
         self.validate_mesh_inputs()
         if self.current_mesh_result is None:
-            QMessageBox.warning(self,'Вариант A','Сначала постройте актуальную сетку.');return
+            QMessageBox.warning(self,'Сравнение сеток','Сначала постройте актуальную сетку.');return
         result=self.current_mesh_result
         self._mesh_variant_a=dict(mesh=result,summary=self._mesh_variant_summary(),geometry=self._comparison_geometry(),
                                  coordinates_bytes=sum(x.nbytes+y.nbytes for x,y in result.blocks))
         self.chk_mesh_variant_a.setEnabled(True)
-        self.append_mesh_message(f'Вариант A запомнен: {self._mesh_variant_a["summary"]["cells"]:,} ячеек. '
-            f'Удерживаются дополнительные данные: минимум {size_text(self._mesh_variant_a["coordinates_bytes"])} координат 2D плюс связанные данные результата. Очистите A, чтобы освободить их.')
+        self.btn_mesh_compare.setEnabled(True);self.btn_mesh_forget.setEnabled(True)
+        self.append_mesh_message(f'Сетка для сравнения сохранена: {self._mesh_variant_a["summary"]["cells"]:,} ячеек. '
+            f'Удерживаются дополнительные данные: минимум {size_text(self._mesh_variant_a["coordinates_bytes"])} координат 2D плюс связанные данные результата. Удалите сохранённую сетку, чтобы освободить память.')
         if self.chk_mesh_variant_a.isChecked():self.redraw_mesh_views()
         else:self.chk_mesh_variant_a.setChecked(True)
 
@@ -136,6 +139,7 @@ class BundleDiagnosticsMixin:
             if artist.get_gid()=='mesh-variant-a':artist.remove()
         self.canvas_mesh.draw_idle()
         self.chk_mesh_variant_a.setChecked(False);self.chk_mesh_variant_a.setEnabled(False)
+        self.btn_mesh_compare.setEnabled(False);self.btn_mesh_forget.setEnabled(False)
         if self.current_mesh_result is not None:self.redraw_mesh_views()
 
     def comparison_point_count(self):
@@ -157,14 +161,14 @@ class BundleDiagnosticsMixin:
         self.validate_mesh_inputs()
         variant=getattr(self,'_mesh_variant_a',None)
         if not variant or self.current_mesh_result is None:
-            QMessageBox.warning(self,'Сравнение','Запомните вариант A, затем постройте актуальный вариант B.');return
+            QMessageBox.warning(self,'Сравнение','Сохраните сетку для сравнения, затем постройте новую.');return
         a,b=variant['summary'],self._mesh_variant_summary()
         def value(x):return '—' if x is None else f'{x:,.5g}'
-        lines=['СРАВНЕНИЕ СЕТОК',f'{"Показатель":<30} {"A":>14} {"B (текущая)":>14}','─'*62]
+        lines=['СРАВНЕНИЕ СЕТОК',f'{"Показатель":<30} {"Сохранённая":>14} {"Текущая":>14}','─'*62]
         for label,key in (('Ячейки 3D','cells'),('Блоки','blocks'),('Высота, м','height'),('Осевые слои nz','nz'),
                           ('Минимальный якобиан','jacobian'),('Макс. отклонение углов, °','angle'),('Макс. пропорции 3D','aspect')):
             lines.append(f'{label:<30} {value(a[key]):>14} {value(b[key]):>14}')
-        lines.append('A: '+('полная сетка' if a['complete'] else 'только слой')+'; B: '+('полная сетка' if b['complete'] else 'только слой'))
-        if variant['geometry']!=self._comparison_geometry():lines.append('Геометрия/выбор подканалов различаются: серое наложение A скрыто, числа не означают улучшение одной задачи.')
-        lines.append('Рисунок разрежен только для отображения. Экспорт использует B; A не восстанавливает актуальность B.')
+        lines.append('Сохранённая: '+('полная сетка' if a['complete'] else 'только слой')+'; текущая: '+('полная сетка' if b['complete'] else 'только слой'))
+        if variant['geometry']!=self._comparison_geometry():lines.append('Геометрия/выбор подканалов различаются: серое наложение сохранённой сетки скрыто, числа не означают улучшение одной задачи.')
+        lines.append('Рисунок разрежен только для отображения. Экспорт использует текущую сетку; сохранённая сетка не восстанавливает её актуальность.')
         self.append_mesh_message('\n'.join(lines))
