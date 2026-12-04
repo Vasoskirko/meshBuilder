@@ -75,6 +75,9 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         self.btn_back.clicked.connect(self.parent_window.switch_to_geometry_mode)
         top_bar.addWidget(self.btn_back)
         layout.addLayout(top_bar)
+        heading=QLabel('Параметры сетки',self)
+        heading.setStyleSheet('font-weight: bold; font-size: 14px;')
+        layout.addWidget(heading)
 
         # -------------------------------------------------------------
         # ГРУППА 1: Область применения параметров
@@ -155,19 +158,19 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         # -------------------------------------------------------------
         # ГРУППА 2: Параметры сетки по высоте (Z) и узлы
         # -------------------------------------------------------------
-        grp_geom = QGroupBox("1. Сетка по высоте · для всей модели", self)
+        grp_geom = QGroupBox("По высоте", self)
         b_geom = QVBoxLayout(grp_geom)
         b_geom.setSpacing(6)
 
         self.lbl_assembly_info = QLabel("Геометрия пучка берётся автоматически из сечения ТВС.", self)
         self.lbl_assembly_info.setWordWrap(True)
-        b_geom.addWidget(self.lbl_assembly_info)
+        self.lbl_assembly_info.hide()
 
         row_z = QHBoxLayout()
         lbl_z = QLabel("Z (мм):")
         lbl_z.setToolTip("Общая высота всей сетки; не переопределяется шаблоном или блоком.")
         w_z = self.number("z_len", 0.05, 1e-3, 1e-18, 1000.0, onchange=self.on_field_changed)
-        lbl_nz = QLabel("nz (слоёв):")
+        lbl_nz = QLabel("Nz (кол-во слоёв):")
         lbl_nz.setToolTip("Общее число осевых ячеек для всех блоков.")
         w_nz = self.integer("nz", 10, 1, 1000000, onchange=self.on_field_changed)
         row_z.addWidget(lbl_z)
@@ -181,34 +184,28 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         b_geom.addWidget(self.lbl_z_step)
         layout.addWidget(grp_geom)
 
-        self.azimuth_group = QGroupBox('2. Сетка вдоль дуги / стенки', self)
+        self.azimuth_group = QGroupBox('2. Сетка по азимуту/стенке', self)
         b_azimuth = QVBoxLayout(self.azimuth_group)
 
-        row_ni = QHBoxLayout()
-        lbl_ni = QLabel("Узлов по дуге (ni):")
         w_ni = self.integer("ni", 120, 2, onchange=self.on_field_changed)
-        row_ni.addWidget(lbl_ni)
-        row_ni.addWidget(w_ni, 1)
-        b_azimuth.addLayout(row_ni)
         self.lbl_azimuth_cells = QLabel(self)
-        b_azimuth.addWidget(self.lbl_azimuth_cells)
+        self.lbl_azimuth_cells.hide()
 
         self.lbl_azimuth_step = QLabel(self)
         self.lbl_azimuth_step.setWordWrap(True)
-        b_azimuth.addWidget(self.lbl_azimuth_step)
         from mesh_azimuth_ui import AzimuthControls
-        self.azimuth=AzimuthControls(self, mixed=True)
+        self.azimuth=AzimuthControls(self, mixed=True, compact=True,cells=w_ni)
         self.fields['azimuth_strength'] = self.azimuth.strength
-        self.azimuth.setTitle('Распределение узлов')
         self.azimuth.changed.connect(self.on_field_changed)
         b_azimuth.addWidget(self.azimuth)
+        b_azimuth.addWidget(self.lbl_azimuth_step)
 
         layout.addWidget(self.azimuth_group)
 
         # -------------------------------------------------------------
         # ГРУППА 3: Распределение ячеек по нормали
         # -------------------------------------------------------------
-        grp_dist = QGroupBox("3. Сетка по нормали от стенки", self)
+        grp_dist = QGroupBox("3. По нормали", self)
         self.normal_group = grp_dist
         b_dist = QVBoxLayout(grp_dist)
         b_dist.setSpacing(6)
@@ -434,8 +431,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
         return w
 
     def integer(self, key, val, minimum=0, maximum=5000, onchange=None):
-        from bundle_block_editor import MixedSpinBox
-        w = MixedSpinBox()
+        from bundle_block_editor import MixedSpinBox,AzimuthCellCount
+        w = AzimuthCellCount() if key=='ni' else MixedSpinBox()
         w.setRange(minimum, maximum)
         w.setValue(val)
         w.setKeyboardTracking(False)
@@ -684,41 +681,20 @@ class MeshSubpanel(QWidget if HAS_QT else object):
             return
         self.parent_window.validate_mesh_inputs()
         self.update_tree_status()
+        from bundle_azimuth_ranges import update
+        update(self)
 
     def update_live_advisor_hint(self):
         try:
             z_val = self.fields["z_len"].value()
             nz_val = max(1, self.fields["nz"].value())
             dz_mm = (z_val * 1e3) / nz_val
-            self.lbl_z_step.setText(f"💡 Шаг по высоте: Δz = {dz_mm:.2f} мм ({nz_val} слоёв)")
+            self.lbl_z_step.setText(f"💡 Шаг по высоте: {dz_mm:.5g} мм")
         except Exception:
             pass
 
-        try:
-            ni_val = self.fields["ni"].value()
-            mixed_ni = self.fields['ni'].lineEdit().text() == 'Разные значения'
-            self.lbl_azimuth_cells.setText('Ячеек вдоль дуги: разные значения' if mixed_ni else
-                                           f"Ячеек вдоль дуги: {max(0, ni_val - 1)}")
-            m = getattr(self.parent_window, "model", None)
-            rods_d = m.rods if m else None
-            if m and any(m.subchannels[sid].sub_type in ('peripheral','corner') for sid in m.selected_subchannels):
-                from meshbuilder.geometry.peripheral_common import wall_layout
-                arcs=[];walls=[]
-                for sid in m.selected_subchannels:
-                    if m.subchannels[sid].sub_type not in ('peripheral','corner'):continue
-                    rows,_=wall_layout(m,sid)
-                    for row in rows:
-                        step=float(np.linalg.norm(np.diff(row['sample'](129),axis=0),axis=1).sum())/max(1,ni_val-1)/UNITS[self.cell_unit]
-                        (walls if row['rod_id']<0 else arcs).append(step)
-                self.lbl_azimuth_step.setText(f'Стеночные блоки при ni={ni_val}: Δφ ≈ {min(arcs):.2f}–{max(arcs):.2f} {self.cell_unit}; вдоль оболочки ≈ {min(walls):.2f}–{max(walls):.2f} {self.cell_unit}.')
-            else:
-                self.lbl_azimuth_step.setText(
-                    evaluate_azimuth_hint_for_assembly(ni_val, rods_d, unit=self.cell_unit, uscale=1.0 / UNITS[self.cell_unit])
-                )
-            if self.azimuth.law.currentData()!='uniform':
-                self.lbl_azimuth_step.setText('Средний шаг: '+self.lbl_azimuth_step.text()+'\nПри сгущении размеры неодинаковы; проверяйте их на построенной сетке.')
-        except Exception:
-            pass
+        from bundle_azimuth_ranges import update
+        update(self)
 
         law = self.current_law()
         mode = self.goal.currentData() or "first_count"

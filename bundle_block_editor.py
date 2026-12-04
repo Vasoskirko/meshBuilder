@@ -236,6 +236,22 @@ class MixedNumberField(NumberField):
         if self.text()!='Разные значения':super()._finish()
 
 
+class AzimuthCellCount(MixedSpinBox):
+    """Display cells while keeping the legacy ni node-count API and projects."""
+    def textFromValue(self,value):
+        return 'Разные значения' if self._mixed else str(value-1)
+    def valueFromText(self,text):
+        if text=='Разные значения':return self.value()
+        value,valid=self.locale().toInt(text)
+        return value+1 if valid else self.value()
+    def validate(self,text,pos):
+        if text=='Разные значения':return QValidator.Acceptable,text,pos
+        from PySide6.QtGui import QIntValidator
+        validator=QIntValidator(self.minimum()-1,self.maximum()-1)
+        validator.setLocale(self.locale())
+        return validator.validate(text,pos)
+
+
 class MixedComboBox(QComboBox):
     """Show a mixed value without exposing a fake value to the mesh engine."""
     marker='__mesh_mixed__'
