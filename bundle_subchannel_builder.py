@@ -1464,6 +1464,7 @@ class BundleBuilderWindow(BundleMeshJobsMixin, BundleDiagnosticsMixin, BundleBui
                 ha="center",
                 va="center",
                 bbox=dict(boxstyle="round,pad=0.2", facecolor=badge_col, alpha=0.9, edgecolor=border_col, linewidth=0.8),
+                visible=self.chk_mesh_block_labels.isChecked(),
             )
 
         if prev_xlim is not None and prev_ylim is not None:

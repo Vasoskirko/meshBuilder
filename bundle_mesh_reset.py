@@ -77,6 +77,7 @@ def draw_fragments(owner):
         ax.add_collection(LineCollection([v[i,jj] for i in ii]+[v[ii,j] for j in jj],
                                         colors=colors[(gid-1)%len(colors)],linewidths=.5))
         ax.text(float(x.mean()*1000),float(y.mean()*1000),f'Б{gid}',ha='center',va='center',fontsize=7.5,
+                visible=owner.chk_mesh_block_labels.isChecked(),
                 color='white' if gid in selected else '#111',
                 bbox=dict(boxstyle='round,pad=.2',facecolor='#087ac1' if gid in selected else 'white',edgecolor='#555'))
     if limits and blocks:ax.set_xlim(limits[0]);ax.set_ylim(limits[1])
