@@ -20,3 +20,5 @@ STAR-CCM+ в комплект не входит. Он нужен отдельн�
 Руководство: https://github.com/Vasoskirko/meshBuilder#readme
 Версии: https://github.com/Vasoskirko/meshBuilder/releases
 Сведения о составе сборки: BUILD_INFO.json в этой папке.
+
+Лицензии библиотек сохранены в _internal/*dist-info и _internal/licenses.
