@@ -129,6 +129,8 @@ class BundleMeshJobsMixin:
         if defer_export_close(self):event.ignore();return
         if getattr(self,'_mesh_thread',None) is not None:
             self._close_after_mesh_job=True;self._cancel_mesh_job();event.ignore();return
+        self._close_after_mesh_job=False
+        if self.project_guard.defer('закрытием окна',self.close):event.ignore();return
         super().closeEvent(event)
 
 

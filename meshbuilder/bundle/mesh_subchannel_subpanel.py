@@ -1010,6 +1010,8 @@ class MeshSubpanel(QWidget if HAS_QT else object):
             lbl = f"Блок {inst.global_block_id} (Подканал S{inst.subchannel_id}, сектор {inst.block_index+1})"
             self.combo_blocks.addItem(lbl, inst.global_block_id)
 
+        from meshbuilder.bundle.bundle_mesh_bindings import remember
+        remember(self.parent_window,templates,instances)
         from meshbuilder.bundle.bundle_mesh_selection import populate
         populate(self, templates, instances)
         self.update_tree_status()
