@@ -8,3 +8,6 @@ __pycache__/
 unittest.log
 file_inventory.csv
 gui_audit.json
+
+/build/
+/dist/
