@@ -4,7 +4,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import time
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 from PySide6.QtCore import QObject,QTimer,Qt,QThread,QCoreApplication,QEvent
 from PySide6.QtWidgets import QApplication,QDialog
 from PySide6.QtTest import QTest
@@ -53,24 +53,27 @@ class WorkerJoinLifecycleTests(unittest.TestCase):
         owner._export_job=job
         deleted=[]
         job.worker.destroyed.connect(lambda:deleted.append(QThread.currentThread()==self.app.thread()),Qt.DirectConnection)
-        finishing=threading.Event();release=threading.Event();timed_out=[]
-        self.addCleanup(release.set)
-        # Delay real thread exit after finished is emitted. The GUI must keep
-        # processing events while the worker still performs its final cleanup.
-        def cleanup():
-            finishing.set()
-            if not release.wait(10):timed_out.append(True)
-        job.thread.finished.connect(cleanup,Qt.DirectConnection)
-        job.start()
-        self.wait_for(finishing.is_set)
-        self.assertIs(owner._export_job,job)
-        success.assert_not_called();failure.assert_not_called()
-        ticks=[];timer=QTimer(owner);timer.setInterval(1);timer.timeout.connect(lambda:ticks.append(1));timer.start()
-        self.wait_for(lambda:len(ticks)>=3)
-        success.assert_not_called()
-        release.set();self.wait_for(lambda:owner._export_job is None)
+        original_wait=job.thread.wait
+        ready=False;waits=[]
+        def join(timeout=None):
+            waits.append(timeout)
+            return original_wait(0) if ready else False
+        # Hold join readiness without adding a Python callback to Qt's native
+        # thread-finalization path, where it would itself contend for the GIL.
+        with patch.object(job.thread,'wait',side_effect=join):
+            job.start()
+            try:
+                self.wait_for(lambda:bool(waits))
+                self.assertIs(owner._export_job,job)
+                success.assert_not_called();failure.assert_not_called()
+                ticks=[];timer=QTimer(owner);timer.setInterval(1);timer.timeout.connect(lambda:ticks.append(1));timer.start()
+                self.wait_for(lambda:len(ticks)>=3)
+                success.assert_not_called()
+            finally:
+                ready=True
+                self.wait_for(lambda:owner._export_job is None)
         success.assert_called_once_with(42);failure.assert_not_called()
-        self.assertEqual(timed_out,[])
+        self.assertEqual(set(waits),{0})
         QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
         self.assertEqual(deleted,[True])
 
